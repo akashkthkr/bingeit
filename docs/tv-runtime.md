@@ -40,4 +40,13 @@ So "no server" is achievable on this model.
 - Seeking into parts of a large file that have not downloaded yet.
 - Memory behaviour on a multi-gigabyte 4K file.
 - How much `/tmp` space is available and whether it survives app restarts.
-- Whether the service may run a compiled engine instead of JavaScript.
+
+## Compiled engines are not allowed
+
+The service cannot start any other program: `child_process` fails with
+`EACCES` for `/bin/sh` and for a script written to `/tmp`. A native torrent
+engine (Rust, Go, C++) therefore cannot run on a retail TV.
+
+What remains open for a faster core is WebAssembly: Node 12 can load WASM
+inside the service, so hot paths such as piece hashing could be written in
+Rust and compiled to WASM while JavaScript keeps owning the sockets.
