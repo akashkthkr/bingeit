@@ -23,7 +23,21 @@ a web app whose background service reports its own capabilities over HTTP.
 - `tizen install` fails without a message if the `.wgt` file name contains a
   space; keep the widget `<name>` free of spaces.
 
+## Torrent spike result
+
+`spike/torrent` bundles a JavaScript torrent client into the service and
+plays the Creative Commons film Sintel through a plain `<video>` element.
+
+- The service joined the swarm from the TV (42 peers) with no helper machine.
+- 129 MB arrived in under 20 seconds, peaking around 200 Mbps.
+- The TV's player started and kept playing from the service's local HTTP
+  stream (`http://127.0.0.1:<port>/<file>`).
+
+So "no server" is achievable on this model.
+
 ## Not yet proven
 
-- A torrent actually downloading and playing through the TV's player.
+- Seeking into parts of a large file that have not downloaded yet.
+- Memory behaviour on a multi-gigabyte 4K file.
 - How much `/tmp` space is available and whether it survives app restarts.
+- Whether the service may run a compiled engine instead of JavaScript.

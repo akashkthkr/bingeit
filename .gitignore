@@ -8,3 +8,4 @@ spike/**/*.wgt
 spike/**/.sign/
 author-signature.xml
 signature*.xml
+spike/torrent/app/service/service.js
