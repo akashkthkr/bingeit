@@ -6,3 +6,5 @@ coverage/
 spike/**/*.wgt
 .manifest.tmp
 spike/**/.sign/
+author-signature.xml
+signature*.xml
