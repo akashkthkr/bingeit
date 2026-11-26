@@ -17,3 +17,4 @@ spike/native-addon/Cargo.lock
 spike/wasm-sha1/Cargo.lock
 spike/sha1-race/app/*.wgt
 spike/sha1-race/node_modules/
+spike/sha1-race/app/service/race.json
