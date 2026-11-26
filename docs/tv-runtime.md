@@ -66,14 +66,20 @@ need it, because the one CPU-heavy operation — SHA-1 over every piece — is
 already served by Node's built-in `crypto` (OpenSSL C++), which ships with the
 runtime and is not subject to `noexec`.
 
-Measured SHA-1 throughput over 256 MiB in 16 KiB blocks (laptop, same code
-paths the TV uses):
+All three were raced **on the TV's own CPU** (`spike/probe` benchmark build),
+hashing 64 MiB in 16 KiB blocks. A real Rust SHA-1 was compiled to wasm32
+(1.9 KB, verified bit-for-bit against `crypto` on seven sizes) and loaded in
+the service:
 
-| Implementation                     | Throughput |
-|------------------------------------|-----------:|
-| Node `crypto` (built-in C++)       | ~1721 MiB/s |
-| Pure JavaScript SHA-1              |  ~230 MiB/s |
+| Implementation                        | Throughput | vs built-in |
+|---------------------------------------|-----------:|------------:|
+| Node `crypto` (built-in C++/OpenSSL)  | 157 MiB/s |     — |
+| Rust -> WebAssembly                   |  36 MiB/s | 4.4x slower |
+| Pure JavaScript                       |  27 MiB/s | 5.8x slower |
 
-The engine therefore uses `crypto` for hashing (free C++ speed) and keeps
-everything else — sockets, peer protocol, piece selection — in JavaScript,
-which is I/O-bound and not helped by WASM. A WASM core is not planned.
+WASM is *4.4x slower than the built-in C++* on this hardware: the TV's V8 8.5
+(2020) has a weak WASM JIT, while OpenSSL's ARM SHA-1 is hand-tuned assembly.
+
+**Conclusion:** the engine uses `crypto` for hashing (the fastest option on
+the TV, by far) and keeps sockets, peer protocol and piece selection in
+JavaScript (I/O-bound). Rust/WASM is not used anywhere -- it would be slower.
