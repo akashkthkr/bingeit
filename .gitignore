@@ -9,3 +9,5 @@ spike/**/.sign/
 author-signature.xml
 signature*.xml
 spike/torrent/app/service/service.js
+spike/probe/service/probe.node
+spike/native-addon/target/

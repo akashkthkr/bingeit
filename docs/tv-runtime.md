@@ -41,12 +41,39 @@ So "no server" is achievable on this model.
 - Memory behaviour on a multi-gigabyte 4K file.
 - How much `/tmp` space is available and whether it survives app restarts.
 
-## Compiled engines are not allowed
+## Compiled native code is not allowed (two independent walls)
 
-The service cannot start any other program: `child_process` fails with
-`EACCES` for `/bin/sh` and for a script written to `/tmp`. A native torrent
-engine (Rust, Go, C++) therefore cannot run on a retail TV.
+Both ways to run compiled code were tried on the real TV and both are blocked
+by the platform, not by tooling:
 
-What remains open for a faster core is WebAssembly: Node 12 can load WASM
-inside the service, so hot paths such as piece hashing could be written in
-Rust and compiled to WASM while JavaScript keeps owning the sockets.
+1. **External program.** `child_process` fails with `EACCES` for `/bin/sh`
+   and for a script written to `/tmp`. So a standalone Rust/Go/C++ binary
+   cannot be spawned.
+2. **Native Node addon.** A real `armv7` N-API addon was cross-compiled and
+   shipped in the app. Loading it from the app dir, `/tmp`, and the writable
+   share dir all fail with `failed to map segment from shared object` — the
+   signature of a `noexec` mount refusing an executable memory mapping. So a
+   `.node` addon cannot be loaded either.
+
+Getting past this needs root (firmware modification), which is out of scope
+and risks the TV. On a retail set, the service runs interpreted code only.
+
+## WebAssembly works, but buys almost nothing here
+
+`WebAssembly` is available in the service and ran a compiled module correctly.
+It is the one way to run compiled logic. But the torrent hot path does not
+need it, because the one CPU-heavy operation — SHA-1 over every piece — is
+already served by Node's built-in `crypto` (OpenSSL C++), which ships with the
+runtime and is not subject to `noexec`.
+
+Measured SHA-1 throughput over 256 MiB in 16 KiB blocks (laptop, same code
+paths the TV uses):
+
+| Implementation                     | Throughput |
+|------------------------------------|-----------:|
+| Node `crypto` (built-in C++)       | ~1721 MiB/s |
+| Pure JavaScript SHA-1              |  ~230 MiB/s |
+
+The engine therefore uses `crypto` for hashing (free C++ speed) and keeps
+everything else — sockets, peer protocol, piece selection — in JavaScript,
+which is I/O-bound and not helped by WASM. A WASM core is not planned.
