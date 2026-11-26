@@ -11,7 +11,12 @@ a web app whose background service reports its own capabilities over HTTP.
 | UDP | Works (socket bound on an ephemeral port) |
 | HTTP server | Works, reachable from the UI and from other machines on the LAN |
 | Writable storage | `/tmp` and `/opt/usr/home/owner/share/tmp`; the app folder and `/` are read-only |
-| Memory | 1.87 GB total, about 90 MB reported free at probe time; `process.memoryUsage()` is denied |
+| CPU | Samsung "Pontus": 4x Cortex-A72 @ 1.7 GHz, 32-bit (armv7l) userland, no CPU quota, all 4 cores usable (4 jobs ran 3.68x faster than 1) |
+| CPU crypto features | `neon aes pmull sha1 sha2 crc32`, but neither the service's OpenSSL nor the web engine's WebCrypto uses the SHA-1 instructions |
+| Memory | 1.78 GB total; MemAvailable ~390 MB, MemFree ~34 MB; `process.memoryUsage()` is denied |
+| libuv pool | 4 threads, fixed before our code runs (`UV_THREADPOOL_SIZE` set in `service.js` has no effect) |
+| Threads | `worker_threads` work (115 ms to start one); `SharedArrayBuffer` and `Atomics` available |
+| UI engine | Chromium 85 (`file:` origin, secure context, WebCrypto available, 4 hardware threads) |
 | Signing | A plain Tizen developer certificate installs fine in Developer Mode |
 
 ## Consequences
@@ -40,6 +45,26 @@ So "no server" is achievable on this model.
 - Seeking into parts of a large file that have not downloaded yet.
 - Memory behaviour on a multi-gigabyte 4K file.
 - How much `/tmp` space is available and whether it survives app restarts.
+
+## Where the 157 MiB/s came from
+
+The scout in `spike/sha1-race` measured single-core SHA-1 on the TV properly:
+
+| Workload (one core, `crypto.createHash`) | MiB/s |
+|---|---:|
+| 16 KiB pieces | 157-181 |
+| 256 KiB pieces | 226 |
+| 1 MiB pieces | 228 |
+| 4 MiB pieces | 232 |
+| One 32 MiB update (raw ceiling) | 224 |
+
+So one Cortex-A72 core does about 230 MiB/s (~7 cycles/byte, a software
+path). The 157 figure is per-call overhead at tiny 16 KiB pieces. Real
+torrent pieces are 256 KiB or larger.
+
+The web engine's WebCrypto is similar per core (240-282 MiB/s), but moving
+bytes from the service to the UI over loopback runs at only 82 MiB/s, so the
+UI process is not a useful place to verify pieces the service downloaded.
 
 ## Compiled native code is not allowed (two independent walls)
 
