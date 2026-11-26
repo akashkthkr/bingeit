@@ -3,3 +3,6 @@ dist/
 coverage/
 *.wgt
 .DS_Store
+spike/**/*.wgt
+.manifest.tmp
+spike/**/.sign/
