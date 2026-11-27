@@ -3,7 +3,8 @@
 // main thread, keeps it in the rolling cache, and serves reads of any byte
 // range of a file, waiting for pieces as they arrive.
 //
-// Leech-only for now: we never unchoke peers, so nothing is uploaded.
+// Download-only, by product decision (docs/ROADMAP.md, Won't do): we never
+// unchoke a peer, so nothing is ever uploaded. A test guards this.
 import { randomBytes } from 'crypto';
 import { EventEmitter } from 'events';
 import { promises as fs } from 'fs';

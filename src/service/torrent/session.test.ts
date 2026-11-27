@@ -3,6 +3,7 @@ import net from 'net';
 import os from 'os';
 import path from 'path';
 import { Readable } from 'stream';
+import Protocol from 'bittorrent-protocol';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createHashPool, type HashPool } from '../hashing/hash-pool';
 import type { PieceStore, PieceStoreOptions } from '../storage/piece-store';
@@ -75,9 +76,45 @@ afterEach(() => {
   for (const socket of sockets.splice(0)) socket.destroy();
 });
 
+/** A peer that only wants to download from us: records whether we ever unchoke it or send a piece. */
+async function leecher(infoHash: string) {
+  const seen = { handshake: false, unchoke: 0, pieces: 0 };
+  const server = net.createServer((socket) => {
+    sockets.push(socket);
+    socket.on('error', () => {});
+    const wire = new Protocol();
+    socket.pipe(wire).pipe(socket);
+    wire.on('handshake', () => {
+      seen.handshake = true;
+      wire.handshake(infoHash, randomData(20, 98).toString('hex'), { dht: false });
+      wire.interested();
+    });
+    wire.on('unchoke', () => {
+      seen.unchoke++;
+      wire.request(0, 0, 16384, () => {});
+    });
+    wire.on('piece', () => seen.pieces++);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  seeders.push({ stop: () => new Promise<void>((resolve) => server.close(() => resolve())) } as unknown as Seeder);
+  return { address: `127.0.0.1:${(server.address() as net.AddressInfo).port}`, seen };
+}
+
 const magnetOf = (infoHash: string) => `magnet:?xt=urn:btih:${infoHash}&dn=Test`;
 
 describe('openSession', () => {
+  it('never uploads: a peer that wants our pieces is never unchoked and gets nothing (product rule)', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(4 * PIECE, 35) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(await seed(t));
+    expectBytes(await readAll(session.createReadStream((await session.ready()).files[0]!)), t.data);
+    const peer = await leecher(t.info.infoHash);
+    session.addPeer(peer.address);
+    for (let i = 0; i < 50 && !peer.seen.handshake; i++) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(peer.seen).toEqual({ handshake: true, unchoke: 0, pieces: 0 });
+  });
+
   it('fetches metadata for a magnet link from a peer, then streams the file', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(10 * PIECE + 500, 1) }], PIECE);
     const session = open({ source: { magnet: magnetOf(t.info.infoHash) } });
