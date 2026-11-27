@@ -6,7 +6,8 @@ import { cleanCache, type CleanupResult } from './storage/cleanup';
 import { fromMagnet, fromTorrentFile, pickVideoFile, type TorrentFileEntry, type TorrentInfo } from './torrent/metadata';
 import { openSession, type Session, type SessionOptions, type SessionStats } from './torrent/session';
 
-export type Source = { magnet: string } | { torrent: Buffer };
+/** `fileIndex` picks one file of a multi-file torrent (an episode in a season pack); otherwise the largest video plays. */
+export type Source = ({ magnet: string } | { torrent: Buffer }) & { fileIndex?: number };
 
 export interface EngineOptions {
   cacheRoot: string;
@@ -58,7 +59,16 @@ interface Title {
   phase: 'finding' | 'ready' | 'failed';
   info?: TorrentInfo;
   fileIndex?: number;
+  /** Asked for before the metadata said how many files there are. */
+  wanted?: number;
   error?: string;
+}
+
+/** The asked-for file if it exists, else the largest video. */
+function chooseFile(info: TorrentInfo, wanted: number | undefined): number | undefined {
+  if (wanted !== undefined && wanted >= 0 && wanted < info.files.length) return wanted;
+  const video = pickVideoFile(info.files);
+  return video ? info.files.indexOf(video) : undefined;
 }
 
 function idOf(source: Source): string {
@@ -73,7 +83,7 @@ export function createEngine(options: EngineOptions): Engine {
     cleanCache(cacheRoot, { budgetBytes: options.cacheBudgetBytes, maxAgeMs: options.maxAgeMs, now: now(), active: new Set(active) });
 
   function withTrackers(source: Source): Source {
-    if ('torrent' in source) return source;
+    if ('torrent' in source) return { torrent: source.torrent };
     return { magnet: source.magnet + options.trackers.map((t) => `&tr=${encodeURIComponent(t)}`).join('') };
   }
 
@@ -87,7 +97,14 @@ export function createEngine(options: EngineOptions): Engine {
     start: () => clean(current ? [current.id] : []),
     async play(source) {
       const id = idOf(source);
-      if (current?.id === id) return { id };
+      if (current?.id === id) {
+        const title = current;
+        if (source.fileIndex !== undefined) {
+          if (title.info === undefined) title.wanted = source.fileIndex;
+          else if (source.fileIndex < title.info.files.length) title.fileIndex = source.fileIndex;
+        }
+        return { id };
+      }
       await stop();
       await clean([id]);
       const session = openSession({
@@ -100,12 +117,13 @@ export function createEngine(options: EngineOptions): Engine {
         ...(discover ? { discover } : {}),
       });
       const title: Title = { id, session, phase: 'finding' };
+      if (source.fileIndex !== undefined) title.wanted = source.fileIndex;
       current = title;
       session.ready().then(
         (info) => {
           title.info = info;
-          const video = pickVideoFile(info.files);
-          if (video) title.fileIndex = info.files.indexOf(video);
+          const file = chooseFile(info, title.wanted);
+          if (file !== undefined) title.fileIndex = file;
           title.phase = 'ready';
         },
         (error: Error) => {

@@ -81,6 +81,12 @@ describe('engine API', () => {
     expect(json(await call('GET', '/api/status'))).toEqual({ phase: 'idle' });
   });
 
+  it('passes the file to play on to the engine', async () => {
+    await call('POST', '/api/play', JSON.stringify({ magnet: magnet(), fileIndex: 0 }));
+    for (let i = 0; i < 200 && json(await call('GET', '/api/status')).phase !== 'ready'; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(json(await call('GET', '/api/status')).fileIndex).toBe(0);
+  });
+
   it('streams the whole film, a range, a suffix, and answers HEAD', async () => {
     const id = await playReady();
     const whole = await call('GET', `/stream/${id}`);

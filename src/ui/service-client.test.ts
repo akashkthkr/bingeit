@@ -84,6 +84,8 @@ describe('engineClient', () => {
     const fetch = vi.fn(() => reply(200, { id: 'abc' }));
     expect(await engineClient({ fetch }).play('magnet:?xt=urn:btih:abc')).toBe('abc');
     expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${SERVICE_PORT}/api/play`, { method: 'POST', body: '{"magnet":"magnet:?xt=urn:btih:abc"}' });
+    await engineClient({ fetch }).play('m', 3);
+    expect(fetch).toHaveBeenLastCalledWith(`http://127.0.0.1:${SERVICE_PORT}/api/play`, { method: 'POST', body: '{"magnet":"m","fileIndex":3}' });
   });
 
   it('passes on the engine\'s refusal', async () => {

@@ -35,7 +35,7 @@ export async function connect(deps: ClientDeps, { attempts = 40, delayMs = 250 }
 
 /** The engine API, for screens that start and watch a title. */
 export interface EngineClient {
-  play(magnet: string): Promise<string>;
+  play(magnet: string, fileIndex?: number): Promise<string>;
   status(): Promise<EngineStatus>;
   stop(): Promise<void>;
   streamUrl(id: string): string;
@@ -45,8 +45,8 @@ export interface EngineClient {
 
 export function engineClient(deps: Pick<ClientDeps, 'fetch'>): EngineClient {
   return {
-    async play(magnet) {
-      const res = await deps.fetch(`${ENGINE}/api/play`, { method: 'POST', body: JSON.stringify({ magnet }) });
+    async play(magnet, fileIndex) {
+      const res = await deps.fetch(`${ENGINE}/api/play`, { method: 'POST', body: JSON.stringify({ magnet, fileIndex }) });
       const body = (await res.json()) as { id?: string; error?: string };
       if (!res.ok) throw new Error(body.error);
       return body.id as string;

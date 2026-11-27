@@ -46,15 +46,16 @@ function readBody(req: http.IncomingMessage): Promise<string | undefined> {
 async function play(req: http.IncomingMessage, res: http.ServerResponse, engine: Engine): Promise<void> {
   const text = await readBody(req);
   if (text === undefined) return send(res, 413, { error: 'request too large' });
-  let magnet: unknown;
+  let body: { magnet?: unknown; fileIndex?: unknown };
   try {
-    magnet = (JSON.parse(text) as { magnet?: unknown }).magnet;
+    body = JSON.parse(text) as typeof body;
   } catch {
     return send(res, 400, { error: 'body must be JSON' });
   }
+  const { magnet, fileIndex } = body;
   if (typeof magnet !== 'string') return send(res, 400, { error: 'magnet is required' });
   try {
-    send(res, 200, await engine.play({ magnet }));
+    send(res, 200, await engine.play(typeof fileIndex === 'number' ? { magnet, fileIndex } : { magnet }));
   } catch (error) {
     send(res, 400, { error: (error as Error).message });
   }

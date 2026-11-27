@@ -122,6 +122,31 @@ describe('createEngine', () => {
     expect((await fs.readdir(root)).sort()).toEqual([a.info.infoHash, b.info.infoHash].sort());
   });
 
+  it('plays the file asked for, such as one episode of a season pack, and switches file without restarting', async () => {
+    const t = await seeded([{ name: 'e01.mkv', data: randomData(2 * PIECE, 6) }, { name: 'e02.mkv', data: randomData(3 * PIECE, 7) }]);
+    peers = [t.address];
+    const e = make();
+    const { id } = await e.play({ torrent: t.torrent, fileIndex: 0 });
+    expect((await untilReady(e)).fileIndex).toBe(0);
+    await e.play({ torrent: t.torrent, fileIndex: 1 });
+    expect(playing(e).fileIndex).toBe(1);
+    expect(e.open(id)?.file.name).toBe('e02.mkv');
+    await e.play({ torrent: t.torrent, fileIndex: 9 }); // no such file: keep the current one
+    expect(playing(e).fileIndex).toBe(1);
+  });
+
+  it('remembers the file asked for while metadata is still coming, and falls back to the largest video for a bad index', async () => {
+    const t = await seeded([{ name: 'e01.mkv', data: randomData(2 * PIECE, 8) }, { name: 'e02.mkv', data: randomData(3 * PIECE, 9) }]);
+    peers = [t.address];
+    const e = make();
+    await e.play({ magnet: `magnet:?xt=urn:btih:${t.info.infoHash}`, fileIndex: 7 });
+    await e.play({ magnet: `magnet:?xt=urn:btih:${t.info.infoHash}`, fileIndex: 0 });
+    expect((await untilReady(e)).fileIndex).toBe(0);
+    await e.stop();
+    await e.play({ magnet: `magnet:?xt=urn:btih:${t.info.infoHash}`, fileIndex: 7 });
+    expect((await untilReady(e)).fileIndex).toBe(1);
+  });
+
   it('reports a title with no video file, and stops back to idle', async () => {
     const t = await seeded([{ name: 'notes.txt', data: randomData(PIECE, 5) }]);
     peers = [t.address];
