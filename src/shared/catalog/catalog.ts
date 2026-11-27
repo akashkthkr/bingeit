@@ -2,6 +2,7 @@
 // torrents from Torrentio and subtitles from OpenSubtitles, all public Stremio
 // add-ons with no account. They allow cross-origin requests, so the screens
 // can call them directly.
+import { findFreeStreams, type FreeStream } from './free';
 import { parseTorrentioStream, rankStreams, type StreamOption, type TorrentioStream } from './streams';
 
 export type Kind = 'movie' | 'series' | 'anime';
@@ -180,6 +181,9 @@ export function createCatalog(fetchJson: FetchJson) {
       const { streams } = (await fetchJson(`${TORRENTIO}/stream/${target.kind}/${target.id}.json`)) as { streams: TorrentioStream[] };
       return rankStreams(streams.map(parseTorrentioStream).filter((s): s is StreamOption => s !== undefined));
     },
+
+    /** Free HD copies outside torrents (the Internet Archive), tried first. */
+    free: (title: TitleCard): Promise<FreeStream[]> => findFreeStreams(title, fetchJson),
 
     /** English first: the default the player turns on. */
     async subtitles(target: Playable): Promise<Subtitle[]> {

@@ -108,6 +108,14 @@ describe('createCatalog', () => {
   });
 });
 
+describe('createCatalog free', () => {
+  it('looks for a free HD copy outside torrents', async () => {
+    const fetchJson = vi.fn((url: string) => Promise.resolve(url.includes('advancedsearch') ? { response: { docs: [] } } : {}));
+    expect(await createCatalog(fetchJson).free({ id: 'tt1', kind: 'movie', name: 'Nosferatu', year: '1922' })).toEqual([]);
+    expect(fetchJson.mock.calls[0]![0]).toContain('archive.org/advancedsearch');
+  });
+});
+
 describe('mergeSearch', () => {
   const card = (name: string, kind: TitleCard['kind'], imdbId?: string, id = name): TitleCard => ({ id, kind, name, ...(imdbId ? { imdbId } : {}) });
 

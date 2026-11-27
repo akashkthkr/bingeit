@@ -21,5 +21,6 @@ export function reportingCatalog(catalog: Catalog, log: (message: string) => voi
     detail: wrap('detail', catalog.detail, (d) => `${d.name}, ${d.episodes.length} episodes`),
     streams: wrap('streams', catalog.streams, count),
     subtitles: wrap('subtitles', catalog.subtitles, count),
+    free: wrap('free', catalog.free, count),
   };
 }

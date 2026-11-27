@@ -11,6 +11,7 @@ describe('reportingCatalog', () => {
       detail: vi.fn(() => Promise.resolve({ id: 'a', kind: 'movie' as const, name: 'A', genres: [], cast: [], episodes: [] })),
       streams: vi.fn(() => Promise.reject(new Error('offline'))),
       subtitles: vi.fn(() => Promise.resolve([])),
+      free: vi.fn(() => Promise.resolve([])),
     };
     const c = reportingCatalog(inner, log);
     expect(await c.rows()).toHaveLength(1);
@@ -18,6 +19,7 @@ describe('reportingCatalog', () => {
     await c.detail({ id: 'a', kind: 'movie', name: 'A' });
     await expect(c.streams({ kind: 'movie', id: 'a' })).rejects.toThrow('offline');
     await c.subtitles({ kind: 'movie', id: 'a' });
+    await c.free({ id: 'a', kind: 'movie', name: 'A' });
     expect(inner.search).toHaveBeenCalledWith('x');
     expect(log.mock.calls.map((c) => c[0])).toEqual([
       'catalog rows: Popular movies 1',
@@ -25,6 +27,7 @@ describe('reportingCatalog', () => {
       'catalog detail: A, 0 episodes',
       'catalog streams failed: offline',
       'catalog subtitles: 0',
+      'catalog free: 0',
     ]);
   });
 });
