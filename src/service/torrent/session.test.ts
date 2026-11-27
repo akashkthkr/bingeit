@@ -406,6 +406,31 @@ describe('openSession', () => {
     expect(session.stats().playhead).toBe(0);
   });
 
+  it('raises its limits when told, e.g. after winning the start-up race', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(4 * PIECE, 31) }], PIECE);
+    const session = open({ source: { torrent: t.torrent }, maxPeers: 1, maxPendingBytes: PIECE });
+    session.addPeer(await seed(t, { stallAfterBlocks: 0 }));
+    const good = await seed(t);
+    session.addPeer(good); // waits: one connection at a time
+    const film = (await session.ready()).files[0]!;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(session.stats().peers).toBe(1);
+    session.setLimits({ maxPeers: 5 });
+    session.setLimits({ maxPendingBytes: 4 * PIECE });
+    expectBytes(await readAll(session.createReadStream(film)), t.data);
+  });
+
+  it('discard closes and deletes its cache folder, also before metadata arrived', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 32) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(await seed(t));
+    await readAll(session.createReadStream((await session.ready()).files[0]!));
+    await session.discard();
+    await expect(fs.stat(path.join(root, t.info.infoHash))).rejects.toMatchObject({ code: 'ENOENT' });
+    const early = open({ source: { magnet: magnetOf('e'.repeat(40)) } });
+    await early.discard();
+  });
+
   it('drops a peer that sends garbage', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(PIECE, 13) }], PIECE);
     const session = open({ source: { torrent: t.torrent } });

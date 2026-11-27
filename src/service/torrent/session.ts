@@ -16,7 +16,7 @@ import utPex from 'ut_pex';
 import { deferred } from '../../shared/deferred';
 import type { HashPool } from '../hashing/hash-pool';
 import { touch } from '../storage/cleanup';
-import { openPieceStore, type PieceStore, type PieceStoreOptions } from '../storage/piece-store';
+import { openPieceStore, removeDir, type PieceStore, type PieceStoreOptions } from '../storage/piece-store';
 import { fromInfoDictionary, fromMagnet, fromTorrentFile, type TorrentFileEntry, type TorrentInfo } from './metadata';
 import { streamingOrder } from './order';
 import { Picker } from './picker';
@@ -87,7 +87,11 @@ export interface Session {
   /** Bytes downloaded in one run from where the player is reading. */
   readyAhead(file: TorrentFileEntry): number;
   stats(): SessionStats;
+  /** Raises or lowers the connection and RAM limits, e.g. for the winner of the start-up race. */
+  setLimits(limits: { maxPeers?: number; maxPendingBytes?: number }): void;
   close(): Promise<void>;
+  /** Closes and deletes what was cached: a version that lost the start-up race. */
+  discard(): Promise<void>;
 }
 
 interface Peer {
@@ -120,8 +124,11 @@ function parseSource(source: SessionOptions['source']): { infoHash: string; anno
 }
 
 export function openSession(options: SessionOptions): Session {
-  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 60, pipeline = 32, handshakeTimeoutMs = 15_000, requestTimeoutMs = 20_000, openStore = openPieceStore, now = Date.now } = options;
+  const { cacheRoot, cacheBytes, hashPool, connect, port, pipeline = 32, handshakeTimeoutMs = 15_000, requestTimeoutMs = 20_000, openStore = openPieceStore, now = Date.now } = options;
   let pendingBytes = 0;
+  // Changeable: a version on trial in the start-up race gets less until it wins.
+  let maxPeers = options.maxPeers ?? 60;
+  let maxPendingBytes = options.maxPendingBytes ?? PENDING_BYTES;
   const arrivals: Array<{ at: number; bytes: number }> = [];
   const peerId = Buffer.concat([Buffer.from('-BI0100-'), randomBytes(12)]).toString('hex');
   const events = new EventEmitter();
@@ -177,7 +184,7 @@ export function openSession(options: SessionOptions): Session {
     const keep = new Set(wanted);
     for (const piece of picker.active()) if (!keep.has(piece)) picker.reset(piece);
     const inRam = pendingBytes + picker.active().length * pieceLength;
-    const room = Math.floor(((options.maxPendingBytes ?? PENDING_BYTES) - inRam) / pieceLength);
+    const room = Math.floor((maxPendingBytes - inRam) / pieceLength);
     const picks = picker.pick(peer.id, {
       maxNew: inRam === 0 ? Math.max(1, room) : Math.max(0, room),
       order: wanted,
@@ -462,6 +469,20 @@ export function openSession(options: SessionOptions): Session {
         pendingBytes, assembling: picker === undefined ? 0 : picker.active().length, requests, playhead,
         wanted: store === undefined ? 0 : order().length,
       };
+    },
+    setLimits(limits) {
+      if (limits.maxPeers !== undefined) maxPeers = limits.maxPeers;
+      if (limits.maxPendingBytes !== undefined) maxPendingBytes = limits.maxPendingBytes;
+      connectMore();
+      fillAll();
+    },
+    async discard() {
+      await this.close();
+      try {
+        await removeDir(path.join(cacheRoot, (parsed as NonNullable<typeof parsed>).infoHash));
+      } catch {
+        // never got as far as making its folder
+      }
     },
     async close() {
       if (closed) return;
