@@ -8,6 +8,8 @@ import { useKeys } from '../remote/use-keys';
 export interface PlayRequest {
   title: string;
   magnet: string;
+  /** The torrent's release name, to find subtitles timed for it. */
+  release: string;
   fileIndex?: number;
   /** Where to look for subtitles. */
   subtitles: Playable;
@@ -59,7 +61,7 @@ export function Detail(props: DetailProps) {
   }
 
   function play(s: StreamOption, name: string, subtitles: Playable): void {
-    props.onPlay({ title: name, magnet: magnetOf(s), ...(s.fileIndex === undefined ? {} : { fileIndex: s.fileIndex }), subtitles });
+    props.onPlay({ title: name, magnet: magnetOf(s), release: s.release, ...(s.fileIndex === undefined ? {} : { fileIndex: s.fileIndex }), subtitles });
   }
 
   async function playEpisode(e: Episode): Promise<void> {

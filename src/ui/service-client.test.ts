@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SERVICE_APP_ID, SERVICE_PORT, type Health } from '../shared/protocol';
-import { browserDeps, connect, engineClient, jsonFetcher, launchService } from './service-client';
+import { browserDeps, connect, engineClient, jsonFetcher, launchService, textFetcher } from './service-client';
 
 const health: Health = { app: 'bingeit', version: '1.0.0', runtime: 'node v12.16.3', uptimeSeconds: 3 };
 const ok = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
@@ -115,5 +115,13 @@ describe('jsonFetcher', () => {
     const get = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify({ url }), { status: url.endsWith('bad') ? 500 : 200 })));
     expect(await jsonFetcher(get)('https://x/ok')).toEqual({ url: 'https://x/ok' });
     await expect(jsonFetcher(get)('https://x/bad')).rejects.toThrow('500 from https://x/bad');
+  });
+});
+
+describe('textFetcher', () => {
+  it('returns the body as text, and fails on an HTTP error', async () => {
+    const get = vi.fn((url: string) => Promise.resolve(new Response('1\n', { status: url.endsWith('bad') ? 404 : 200 })));
+    expect(await textFetcher(get)('https://s/ok')).toBe('1\n');
+    await expect(textFetcher(get)('https://s/bad')).rejects.toThrow('404 from https://s/bad');
   });
 });

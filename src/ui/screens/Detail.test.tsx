@@ -35,7 +35,7 @@ describe('Detail for a film', () => {
     expect(screen.getByTestId('cast').textContent).toBe('With Leonardo DiCaprio, Elliot Page');
     expect(screen.getByRole('button', { name: /Play/ }).textContent).toBe('Play · 2160p');
     press(OK);
-    expect(onPlay).toHaveBeenCalledWith({ title: 'Inception', magnet: 'magnet:?xt=urn:btih:b&dn=Release%20b', subtitles: { kind: 'movie', id: 'tt1' } });
+    expect(onPlay).toHaveBeenCalledWith({ title: 'Inception', magnet: 'magnet:?xt=urn:btih:b&dn=Release%20b', release: 'Release b', subtitles: { kind: 'movie', id: 'tt1' } });
   });
 
   it('lists the other versions to pick from', async () => {
@@ -102,7 +102,7 @@ describe('Detail for a series', () => {
     expect(screen.getByRole('status').textContent).toBe('Finding versions…');
     await tick();
     expect(streams).toHaveBeenCalledWith({ kind: 'series', id: 'tt2:2:1' });
-    expect(onPlay).toHaveBeenCalledWith({ title: 'The Office · S2 E1 · The Dundies', magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', fileIndex: 3, subtitles: { kind: 'series', id: 'tt2:2:1' } });
+    expect(onPlay).toHaveBeenCalledWith({ title: 'The Office · S2 E1 · The Dundies', magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', release: 'Release e', fileIndex: 3, subtitles: { kind: 'series', id: 'tt2:2:1' } });
     press(UP);
   });
 

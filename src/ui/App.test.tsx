@@ -20,7 +20,7 @@ function catalog(): Catalog {
     search: vi.fn(() => Promise.resolve([])),
     detail: vi.fn(() => Promise.resolve({ ...card, genres: [], cast: [], episodes: [] })),
     streams: vi.fn(() => Promise.resolve([{ infoHash: 'h', quality: '1080p' as const, height: 1080, seeds: 9, release: 'R' }])),
-    subtitles: vi.fn(() => Promise.resolve([])),
+    subtitles: vi.fn(() => Promise.resolve([{ id: '1', lang: 'eng', url: 'https://subs/1' }])),
   };
 }
 function engine(overrides: Partial<EngineClient> = {}): EngineClient {
@@ -33,6 +33,7 @@ function engine(overrides: Partial<EngineClient> = {}): EngineClient {
     ...overrides,
   };
 }
+const fetchText = vi.fn(() => Promise.resolve('1\n00:00:01,000 --> 00:00:02,000\nHi\n'));
 function player(): VideoPlayer {
   return { open: vi.fn(() => Promise.resolve({ durationMs: 1000 })), play: vi.fn(), pause: vi.fn(), seek: vi.fn(() => Promise.resolve()), currentMs: () => 0, onEvent: vi.fn(), close: vi.fn() };
 }
@@ -46,7 +47,7 @@ afterEach(() => {
 describe('App', () => {
   it('shows that the engine is starting, then the home screen', async () => {
     let resolve!: (h: Health) => void;
-    render(() => <App connect={() => new Promise((r) => (resolve = r))} engine={engine()} catalog={catalog()} createPlayer={player} />);
+    render(() => <App connect={() => new Promise((r) => (resolve = r))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} />);
     expect(screen.getByRole('status').textContent).toBe('Starting the engine…');
     resolve(health);
     await tick();
@@ -54,7 +55,7 @@ describe('App', () => {
   });
 
   it('shows the failure when the engine does not start', async () => {
-    render(() => <App connect={() => Promise.reject(new Error('The BingeIt engine did not start'))} engine={engine()} catalog={catalog()} createPlayer={player} />);
+    render(() => <App connect={() => Promise.reject(new Error('The BingeIt engine did not start'))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} />);
     await tick();
     expect(screen.getByRole('alert').textContent).toBe('The BingeIt engine did not start');
   });
@@ -62,7 +63,7 @@ describe('App', () => {
   it('goes home → title → playing, and Back steps back through it, stopping the download', async () => {
     const e = engine();
     const p = player();
-    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={catalog()} createPlayer={() => p} />);
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={catalog()} createPlayer={() => p} fetchText={fetchText} />);
     await tick();
     press(OK); // open Inception
     await tick();
@@ -71,6 +72,7 @@ describe('App', () => {
     expect(e.play).toHaveBeenCalledWith('magnet:?xt=urn:btih:h&dn=R', undefined);
     await tick();
     expect(p.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/abc');
+    expect(fetchText).toHaveBeenCalledWith('https://subs/1'); // English subtitles for what plays
     expect(document.body.classList.contains('playing')).toBe(true);
     press(BACK);
     await tick();
@@ -84,7 +86,7 @@ describe('App', () => {
 
   it('opens search from home, and only the screen on top hears the remote', async () => {
     const c = catalog();
-    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} />);
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} />);
     await tick();
     press(UP);
     press(OK);
@@ -105,7 +107,7 @@ describe('App', () => {
 
   it('cancels while finding peers, and reports a title the engine refuses', async () => {
     const slow = engine({ status: vi.fn(() => Promise.resolve({ phase: 'finding' as const, id: 'abc', stats })) });
-    render(() => <App connect={() => Promise.resolve(health)} engine={slow} catalog={catalog()} createPlayer={player} />);
+    render(() => <App connect={() => Promise.resolve(health)} engine={slow} catalog={catalog()} createPlayer={player} fetchText={fetchText} />);
     await tick();
     press(OK);
     await tick();
@@ -117,7 +119,7 @@ describe('App', () => {
     expect(visible()?.querySelector('.detail')).toBeTruthy();
     cleanup();
     const refusing = engine({ play: vi.fn(() => Promise.reject(new Error('not a magnet link'))) });
-    render(() => <App connect={() => Promise.resolve(health)} engine={refusing} catalog={catalog()} createPlayer={player} />);
+    render(() => <App connect={() => Promise.resolve(health)} engine={refusing} catalog={catalog()} createPlayer={player} fetchText={fetchText} />);
     await tick();
     press(OK);
     await tick();

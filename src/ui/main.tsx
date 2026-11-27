@@ -5,7 +5,7 @@ import { App } from './App';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
 import { reportingCatalog } from './reporting';
 import { registerMediaKeys, type TizenInput } from './remote/keys';
-import { browserDeps, connect, engineClient, jsonFetcher, type TizenApi } from './service-client';
+import { browserDeps, connect, engineClient, jsonFetcher, textFetcher, type TizenApi } from './service-client';
 import './styles.css';
 
 const tv = globalThis as { tizen?: TizenApi & TizenInput; webapis?: { avplay?: AvPlayApi } };
@@ -19,5 +19,6 @@ window.addEventListener('unhandledrejection', (event) => engine.log(`ui rejectio
 const catalog = reportingCatalog(createCatalog(jsonFetcher(deps.fetch)), engine.log);
 const createPlayer = choosePlayer.bind(null, tv.webapis, document);
 const start = () => connect(deps);
+const fetchText = textFetcher(deps.fetch);
 
-render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} />, document.getElementById('root') as HTMLElement);
+render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} />, document.getElementById('root') as HTMLElement);

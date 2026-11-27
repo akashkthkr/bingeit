@@ -89,3 +89,12 @@ export function jsonFetcher(get: (url: string) => Promise<Response>): (url: stri
     return res.json();
   };
 }
+
+/** Text over fetch, for subtitle files; an HTTP error is a failure. */
+export function textFetcher(get: (url: string) => Promise<Response>): (url: string) => Promise<string> {
+  return async (url) => {
+    const res = await get(url);
+    if (!res.ok) throw new Error(`${res.status} from ${url}`);
+    return res.text();
+  };
+}

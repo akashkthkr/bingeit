@@ -1,6 +1,7 @@
 import { For, Match, Switch, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
 import type { Catalog, TitleCard } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
+import { loadSubtitles } from '../shared/subtitles/load';
 import { PlayerScreen } from './player/PlayerScreen';
 import type { VideoPlayer } from './player/video-player';
 import { KeysActive, useKeys } from './remote/use-keys';
@@ -26,6 +27,8 @@ export interface AppProps {
   engine: EngineClient;
   catalog: Catalog;
   createPlayer(): VideoPlayer;
+  /** Downloads a subtitle file. */
+  fetchText(url: string): Promise<string>;
   bandwidthBps?: number;
 }
 
@@ -62,7 +65,16 @@ export function App(props: AppProps) {
       case 'playing':
         // The video plane sits behind the page: let it show through.
         document.body.classList.add('playing');
-        return <PlayerScreen player={props.createPlayer()} url={props.engine.streamUrl(entry.id)} title={entry.request.title} onClose={stopPlaying} report={props.engine.log} />;
+        return (
+          <PlayerScreen
+            player={props.createPlayer()}
+            url={props.engine.streamUrl(entry.id)}
+            title={entry.request.title}
+            onClose={stopPlaying}
+            report={props.engine.log}
+            subtitles={() => loadSubtitles(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText)}
+          />
+        );
       case 'problem':
         return <ProblemScreen message={entry.message} onBack={pop} />;
     }
