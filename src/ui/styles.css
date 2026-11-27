@@ -75,7 +75,10 @@ img.broken { visibility: hidden; }
 /* Tiles are placed by transform (from the tokens, in code) and only ever animate transform and opacity: moving one never relays out or repaints its row. */
 
 /* Tiles: posters that expand in place to 16:9 and play the trailer */
-.tile { position: absolute; left: 0; top: 0; width: var(--tile-w); height: var(--tile-h); border-radius: 16px; transition: transform 260ms var(--ease); }
+.tile { position: relative; width: var(--tile-w); height: var(--tile-h); border-radius: 16px; transition: transform 260ms var(--ease); }
+/* In the rows, tiles are placed by transform from their row's corner; elsewhere (search, a person's titles,
+   More like this) they sit in the page's flow. */
+.strip .tile { position: absolute; left: 0; top: 0; }
 .tile .art { position: absolute; inset: 0; border-radius: 16px; overflow: hidden; background: var(--surface); }
 .tile .poster { position: relative; width: var(--tile-w); height: 100%; object-fit: cover; }
 .tile .fallback { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 14px; font-size: 20px; font-weight: 700; line-height: 1.2;

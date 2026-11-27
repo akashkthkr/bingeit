@@ -34,6 +34,16 @@ describe('trailer frames on the TV', () => {
   });
 });
 
+describe('tiles', () => {
+  it('sit in the page\'s flow, and only the rows place theirs absolutely (by transform)', () => {
+    const css = (SHEETS[0] as { css: string }).css;
+    // Absolute tiles in a grid take no room: search results and a person's titles fell on each other.
+    expect(css).toMatch(/(^|\n)\.tile \{ position: relative;/);
+    expect(css).toMatch(/\.strip \.tile \{ position: absolute; left: 0; top: 0; \}/);
+    expect(css).not.toMatch(/(^|\n)\.tile \{[^}]*position: absolute/);
+  });
+});
+
 describe('stylesheets on Chromium 85', () => {
   for (const { name, css } of SHEETS) {
     it(`${name} uses nothing Chromium 85 lacks`, () => {
