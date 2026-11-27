@@ -91,6 +91,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let seekTimer: ReturnType<typeof setTimeout> | undefined;
   let lastHint = -Infinity;
+  let seekStarted: number | undefined;
   let streak = 0;
   let lastSkip = { at: -Infinity, direction: 0 };
 
@@ -131,6 +132,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
     clearTimeout(seekTimer);
     seekTimer = setTimeout(async () => {
       hint(to);
+      report(`seek to ${formatTime(to)}`);
+      seekStarted = Date.now();
       await player.seek(to);
       setPosition(to);
       setTarget(undefined);
@@ -226,6 +229,10 @@ export function PlayerScreen(props: PlayerScreenProps) {
     player.onEvent((event) => {
       if (event.type === 'time') {
         if (started()) setRolling(true);
+        if (seekStarted !== undefined && target() === undefined) {
+          report(`seek done in ${Date.now() - seekStarted} ms`);
+          seekStarted = undefined;
+        }
         if (target() === undefined) setPosition(event.ms);
       } else if (event.type === 'buffering') {
         report(event.on ? 'buffering' : 'buffered');
