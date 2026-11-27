@@ -131,12 +131,13 @@ p { margin: 0; font-size: 32px; color: var(--muted); }
 .loading-body h1 { font-size: 72px; margin-bottom: 12px; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6); }
 .loading-subtitle { font-size: 34px; color: #d6d6e0; margin-bottom: 40px; }
 .loading-status { display: flex; align-items: center; gap: 20px; font-size: 36px; font-weight: 600; color: var(--text); margin-bottom: 20px; }
-.spinner { width: 36px; height: 36px; border-radius: 50%; border: 5px solid rgba(255, 255, 255, 0.2); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+.spinner { will-change: transform; width: 36px; height: 36px; border-radius: 50%; border: 5px solid rgba(255, 255, 255, 0.2); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .loading-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
 .loading-fill { height: 100%; border-radius: 5px; background: var(--accent); transition: width 400ms ease-out; }
-.loading-fill.indeterminate { position: absolute; animation: sweep 1.4s ease-in-out infinite; }
-@keyframes sweep { from { left: -30%; } to { left: 100%; } }
+.loading-fill.indeterminate { width: 30%; animation: sweep 1.4s ease-in-out infinite; will-change: transform; }
+/* Transform only: moving `left` relaid the page every frame and stuttered on the TV. */
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .loading-stats { margin-top: 20px; font-size: 28px; color: #c8c8d4; font-variant-numeric: tabular-nums; }
 /* Over video: compact, the picture stays visible. */
 .loading-panel.overlay { inset: auto; top: 72px; right: 120px; width: 560px; height: auto; border-radius: 16px; background: rgba(0, 0, 0, 0.72); }
