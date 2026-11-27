@@ -82,6 +82,16 @@ describe('Picker', () => {
     expect(picker.pick('c', { order: [2], peerHas: all, have: () => false, max: 0, urgent: 1 })).toEqual([]);
   });
 
+  it('frees one block when its request fails, leaving the peer\'s others', () => {
+    const picker = new Picker(layout);
+    picker.pick('a', { order: [0], peerHas: all, have: () => false, max: 2 });
+    picker.forget('a', 0, BLOCK_SIZE);
+    picker.forget('a', 3, 0); // not active: harmless
+    expect(picker.pick('b', { order: [0], peerHas: all, have: () => false, max: 2 })).toEqual([
+      { piece: 0, offset: BLOCK_SIZE, length: BLOCK_SIZE },
+    ]);
+  });
+
   it('starts a piece over after it fails its hash check', () => {
     const picker = new Picker(layout);
     picker.pick('a', { order: [0], peerHas: all, have: () => false, max: 2 });

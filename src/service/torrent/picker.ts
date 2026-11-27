@@ -125,6 +125,11 @@ export class Picker {
     for (const a of this.assemblies.values()) for (const holders of a.holders) holders.delete(peer);
   }
 
+  /** One request failed (timeout, cancelled): only that block is free again. */
+  forget(peer: string, piece: number, offset: number): void {
+    this.assemblies.get(piece)?.holders[offset / BLOCK_SIZE]?.delete(peer);
+  }
+
   /** The piece failed its hash check: start it over. */
   reset(piece: number): void {
     this.assemblies.delete(piece);
