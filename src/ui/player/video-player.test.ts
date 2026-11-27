@@ -34,6 +34,28 @@ describe('createAvPlayer (Samsung AVPlay)', () => {
     expect(api.setStreamingProperty).toHaveBeenCalledWith('SET_MODE_4K', 'TRUE');
   });
 
+  it('switches to the English audio track when a dubbed one comes first', async () => {
+    const track = (index: number, type: string, language: string) => ({ index, type, extra_info: JSON.stringify({ language }) });
+    const api = fakeAvPlay({
+      getTotalTrackInfo: vi.fn(() => [track(0, 'VIDEO', ''), track(1, 'AUDIO', 'pol'), track(2, 'AUDIO', 'eng'), track(3, 'TEXT', 'eng')]),
+      setSelectTrack: vi.fn(),
+    });
+    await createAvPlayer(api).open('u');
+    expect(api.setSelectTrack).toHaveBeenCalledWith('AUDIO', 2);
+  });
+
+  it('leaves the audio alone when English is already first, absent, or the firmware has no track info', async () => {
+    const track = (index: number, language: string) => ({ index, type: 'AUDIO', extra_info: language === 'bad' ? '{' : JSON.stringify({ language }) });
+    for (const tracks of [[track(1, 'en'), track(2, 'pol')], [track(1, 'pol'), track(2, 'bad')], []]) {
+      const api = fakeAvPlay({ getTotalTrackInfo: vi.fn(() => tracks), setSelectTrack: vi.fn() });
+      await createAvPlayer(api).open('u');
+      expect(api.setSelectTrack).not.toHaveBeenCalled();
+    }
+    await createAvPlayer(fakeAvPlay()).open('u'); // no track API at all
+    const throwing = fakeAvPlay({ getTotalTrackInfo: vi.fn(() => { throw new Error('not ready'); }) });
+    await expect(createAvPlayer(throwing).open('u')).resolves.toEqual({ durationMs: 5000 });
+  });
+
   it('plays, pauses, seeks and reads the position', async () => {
     const api = fakeAvPlay();
     const player = createAvPlayer(api);

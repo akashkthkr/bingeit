@@ -35,8 +35,30 @@ export interface AvPlayApi {
   seekTo(ms: number, ok: () => void, fail: (error: Error) => void): void;
   getDuration(): number;
   getCurrentTime(): number;
+  /** Every track in the file; extra_info is JSON with e.g. {"language":"eng"}. */
+  getTotalTrackInfo?(): Array<{ index: number; type: string; extra_info: string }>;
+  setSelectTrack?(type: 'AUDIO' | 'TEXT', index: number): void;
   stop(): void;
   close(): void;
+}
+
+const isEnglish = (extraInfo: string) => {
+  try {
+    return /^(eng?|english)$/i.test(String((JSON.parse(extraInfo) as { language?: unknown }).language));
+  } catch {
+    return false;
+  }
+};
+
+/** Multi-language releases often start on a dubbed track: switch to English if there is one and it is not first. */
+function preferEnglishAudio(avplay: AvPlayApi): void {
+  try {
+    const audio = (avplay.getTotalTrackInfo?.() ?? []).filter((t) => t.type === 'AUDIO');
+    const english = audio.find((t) => isEnglish(t.extra_info));
+    if (english && english !== audio[0]) avplay.setSelectTrack?.('AUDIO', english.index);
+  } catch {
+    // older firmware without track info: keep the default track
+  }
 }
 
 export function createAvPlayer(avplay: AvPlayApi): VideoPlayer {
@@ -58,7 +80,12 @@ export function createAvPlayer(avplay: AvPlayApi): VideoPlayer {
         onstreamcompleted: () => emit({ type: 'ended' }),
         onerror: (type) => emit({ type: 'error', message: type }),
       });
-      return new Promise((resolve, reject) => avplay.prepareAsync(() => resolve({ durationMs: avplay.getDuration() }), reject));
+      return new Promise((resolve, reject) =>
+        avplay.prepareAsync(() => {
+          preferEnglishAudio(avplay);
+          resolve({ durationMs: avplay.getDuration() });
+        }, reject),
+      );
     },
     play: () => avplay.play(),
     pause: () => avplay.pause(),
