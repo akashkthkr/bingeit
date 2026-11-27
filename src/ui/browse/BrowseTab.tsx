@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, useContext, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSelector, createSignal, on, onCleanup, useContext, type JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import { LAYOUT, SIZE, u } from '../design/tokens';
@@ -132,6 +132,10 @@ export function BrowseTab(props: BrowseTabProps) {
     }),
   );
 
+  // Each key touches only what changes: with selectors, a move notifies the tile losing focus and the one
+  // gaining it, not every tile (on the TV, re-running every tile's bindings cost ~50-70 ms a key).
+  const isFocused = createSelector(where);
+
   useKeys((action) => {
     if (r() < 0 && props.header) {
       if (props.header.key(action)) return;
@@ -202,10 +206,13 @@ export function BrowseTab(props: BrowseTabProps) {
           </Show>
           <For each={rows()}>
             {(line, i) => {
-              const focused = () => r() === i();
               const step = line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep;
-              /** The column widened at rest in this row, or -1: the tiles after it move aside. */
-              const wide = () => (!line.grid && focused() && settled().at === `${i()}:${col(line)}` ? col(line) : -1);
+              /** The column widened at rest in this row, or -1: the tiles after it move aside. A memo: it
+               * changes when focus settles or leaves, so the tiles' positions do not follow every key. */
+              const wide = createMemo(() => {
+                const at = settled().at;
+                return !line.grid && at !== undefined && at === where() && at.startsWith(`${i()}:`) ? Number(at.slice(at.indexOf(':') + 1)) : -1;
+              });
               return (
                 <section class="row" classList={{ above: i() < r(), grid: line.grid }} style={{ top: u(tops()[i()] as number) }} data-testid="row">
                   <Show when={line.title}>
@@ -220,14 +227,14 @@ export function BrowseTab(props: BrowseTabProps) {
                         {(list) => (
                           <For each={list()}>
                             {(card, c) => {
-                              const on = () => focused() && c() === col(line);
+                              const on = () => isFocused(`${i()}:${c()}`);
                               // One preview per rest: created once, not on every read (each is a video player).
                               const preview = createMemo(() => (on() && !line.grid && resting() === card.id && trailers.usable(card) && props.preview ? props.preview(card) : undefined));
                               return (
                                 <Tile
                                   card={card}
                                   focused={on()}
-                                  expanded={on() && wide() === c()}
+                                  expanded={wide() === c()}
                                   x={c() * step + (wide() >= 0 && c() > wide() ? LAYOUT.wideExtra : 0)}
                                   rank={line.spec.type === 'top10' ? c() + 1 : undefined}
                                   progress={props.progressOf?.(card)}
