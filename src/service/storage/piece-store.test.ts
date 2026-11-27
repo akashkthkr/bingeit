@@ -42,6 +42,12 @@ describe('openPieceStore', () => {
     expect(store.stats()).toEqual({ capacityPieces: 4, storedPieces: 2, evicted: 0 });
   });
 
+  it('gives pieces written at the same time different slots', async () => {
+    store = await openPieceStore(options());
+    await Promise.all([0, 1, 2, 3].map((i) => store!.write(i, piece(i))));
+    for (const i of [0, 1, 2, 3]) expect(await store.read(i)).toEqual(piece(i));
+  });
+
   it('overwrites a piece in place', async () => {
     store = await openPieceStore(options());
     await store.write(1, piece(1));
@@ -93,6 +99,15 @@ describe('openPieceStore', () => {
     expect(await second).toEqual(Buffer.alloc(4, 1));
     await store.write(7, piece(7));
     expect(store.stored().sort()).toEqual([6, 7]);
+  });
+
+  it('discards a piece found to be bad, freeing its slot', async () => {
+    store = await openPieceStore(options());
+    await store.write(2, piece(2));
+    store.discard(2);
+    store.discard(3);
+    expect(store.has(2)).toBe(false);
+    expect(store.stats().storedPieces).toBe(0);
   });
 
   it('rejects reads of pieces it does not hold, and bad ranges', async () => {

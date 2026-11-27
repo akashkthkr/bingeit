@@ -32,6 +32,8 @@ export interface PieceStore {
   write(piece: number, data: Uint8Array): Promise<void>;
   read(piece: number, offset?: number, length?: number): Promise<Buffer>;
   setPlayhead(piece: number): void;
+  /** Forgets a piece, e.g. one that failed re-verification after a restart. */
+  discard(piece: number): void;
   onEvict(listener: (piece: number) => void): void;
   stats(): PieceStoreStats;
   flush(): Promise<void>;
@@ -85,6 +87,7 @@ export async function openPieceStore(options: PieceStoreOptions): Promise<PieceS
   const file = await fs.open(dataFile, slots.size > 0 ? 'r+' : 'w+');
 
   const reading = new Map<number, number>(); // piece -> reads in progress
+  const writing = new Map<number, number>(); // piece -> slot its bytes are going to
   const listeners: Array<(piece: number) => void> = [];
   let playhead = 0;
   let evicted = 0;
@@ -92,7 +95,7 @@ export async function openPieceStore(options: PieceStoreOptions): Promise<PieceS
 
   const sizeOf = (piece: number) => (piece === pieceCount - 1 ? lastPieceLength : pieceLength);
   const free = () => {
-    const used = new Set(slots.values());
+    const used = new Set([...slots.values(), ...writing.values()]);
     for (let slot = 0; slot < capacity; slot++) if (!used.has(slot)) return slot;
     return undefined;
   };
@@ -136,8 +139,15 @@ export async function openPieceStore(options: PieceStoreOptions): Promise<PieceS
       if (!Number.isInteger(piece) || piece < 0 || piece >= pieceCount) throw new RangeError(`no piece ${piece}`);
       if (data.length !== sizeOf(piece)) throw new RangeError(`piece ${piece} must be ${sizeOf(piece)} bytes, got ${data.length}`);
       const slot = slotFor(piece);
-      slots.delete(piece); // not readable while its bytes change
-      await file.write(data, 0, data.length, slot * pieceLength);
+      // Reserved until written, so a write running alongside cannot take the same slot;
+      // and not readable while its bytes change.
+      slots.delete(piece);
+      writing.set(piece, slot);
+      try {
+        await file.write(data, 0, data.length, slot * pieceLength);
+      } finally {
+        writing.delete(piece);
+      }
       slots.set(piece, slot);
     },
     async read(piece, offset = 0, length = sizeOf(piece) - offset) {
@@ -158,6 +168,9 @@ export async function openPieceStore(options: PieceStoreOptions): Promise<PieceS
     },
     setPlayhead(piece) {
       playhead = piece;
+    },
+    discard(piece) {
+      slots.delete(piece);
     },
     onEvict(listener) {
       listeners.push(listener);
