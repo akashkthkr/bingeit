@@ -10,11 +10,15 @@ TARGET="${TARGET:-QN85QN90BAFXZA}"
 
 node scripts/build.mjs --dev
 "$SDB" connect "$TV" >/dev/null 2>&1 || true
+# A running service keeps the old code even after a reinstall: stop the app first.
+"$SDB" shell "0 kill BingeItApp" >/dev/null 2>&1 || true
 (cd dist/app && "$TIZEN" package -t wgt -s bingeit -- . >/dev/null)
 "$TIZEN" install -n BingeIt.wgt -t "$TARGET" -- dist/app | grep -q successfully || { echo "install failed"; exit 1; }
 "$SDB" shell "0 was_execute BingeItApp.BingeIt" >/dev/null
 for i in $(seq 1 30); do
-  if body="$(curl -sf -m 2 "http://$TV:8642/api/health")"; then echo "engine: $body"; exit 0; fi
+  body="$(curl -sf -m 2 "http://$TV:8642/api/health" || true)"
+  # Fresh start only: an old instance would report a long uptime.
+  if printf '%s' "$body" | python3 -c 'import json,sys; sys.exit(0 if json.load(sys.stdin)["uptimeSeconds"] < 120 else 1)' 2>/dev/null; then echo "engine: $body"; exit 0; fi
   sleep 1
 done
 echo "engine did not answer"; exit 1
