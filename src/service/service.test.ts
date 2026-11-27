@@ -42,6 +42,13 @@ describe('createService', () => {
     expect(res.body).toContain('iframe_api');
   });
 
+  it('passes images through for the screens, only from the catalogue\'s image hosts', async () => {
+    service = createService(options);
+    const port = await service.start();
+    expect((await request(port, 'GET', `/img?u=${encodeURIComponent('https://evil.example/x.jpg')}`)).status).toBe(403);
+    expect((await request(port, 'GET', '/img')).status).toBe(403);
+  });
+
   it('answers a CORS preflight with 204', async () => {
     service = createService(options);
     const port = await service.start();

@@ -17,6 +17,7 @@ export interface HostDeps {
   storage: Storage;
   screen: { width: number; height: number };
   fonts: Record<string, string>;
+  imagesThroughEngine: boolean;
   dev: boolean;
 }
 
@@ -31,7 +32,7 @@ function snapshot(storage: Storage): Record<string, string> {
 
 export function startHost(deps: HostDeps): void {
   const canvas = deps.canvas.transferControlToOffscreen();
-  deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: snapshot(deps.storage), fonts: deps.fonts, dev: deps.dev }, [canvas]);
+  deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: snapshot(deps.storage), fonts: deps.fonts, imagesThroughEngine: deps.imagesThroughEngine, dev: deps.dev }, [canvas]);
   const forward = (up: boolean) => (event: Event) => {
     const keyCode = (event as KeyboardEvent).keyCode;
     // The app's keys are the app's: not the page's (no scrolling, no going back in history).

@@ -12,6 +12,12 @@ export interface InitMessage {
   storage: Record<string, string>;
   /** Font family -> a URL the worker can load (blob URLs: package files are the page's to read). */
   fonts: Record<string, string>;
+  /**
+   * Images through the engine's pass-through (/img): in a desktop browser, where the posters' host sends
+   * no CORS header and a worker may not read them. The TV's access policy lets the worker read them
+   * directly, which keeps the engine's share of the TV's CPU for streaming.
+   */
+  imagesThroughEngine: boolean;
   /** A development build: dev remote, frame probe. */
   dev: boolean;
 }

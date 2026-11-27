@@ -1,6 +1,7 @@
 import http from 'http';
 import type { Engine } from './engine';
 import { handleEngineRoute } from './http/api';
+import { serveImage } from './http/images';
 import { TRAILER_PAGE } from './http/trailer-page';
 import { route, type RouteContext } from './routes';
 
@@ -29,10 +30,14 @@ async function respond(req: http.IncomingMessage, res: http.ServerResponse, cont
     return;
   }
   // A server-side request always has a method and URL; Node types them as optional.
-  const { pathname } = new URL(String(req.url), 'http://loopback');
+  const { pathname, searchParams } = new URL(String(req.url), 'http://loopback');
   if (pathname === '/trailer.html') {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.end(TRAILER_PAGE);
+    return;
+  }
+  if (pathname === '/img') {
+    serveImage(res, searchParams.get('u') ?? '');
     return;
   }
   if (pathname === '/api/blackbox' && context.diagnostics) {

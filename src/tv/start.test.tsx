@@ -19,7 +19,7 @@ describe('startApp', () => {
     const { sent, s } = scope();
     let deps: AppDeps | undefined;
     const heard: string[] = [];
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, fonts: { Manrope: 'blob:manrope' }, dev: false }, s, (d) => {
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, fonts: { Manrope: 'blob:manrope' }, imagesThroughEngine: false, dev: false }, s, (d) => {
       deps = d;
       useKeys((action) => heard.push(action));
       return <Text>Hello from the worker</Text>;
@@ -37,7 +37,7 @@ describe('startApp', () => {
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
     const { frames, fetch, s } = scope();
     let clock = 0;
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, dev: true }, s, () => <Text>x</Text>, () => clock);
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, imagesThroughEngine: true, dev: true }, s, () => <Text>x</Text>, () => clock);
     keys.press(39, false);
     while (!fetch.mock.calls.some(([url]) => String(url).endsWith('/api/log'))) {
       clock += 16;

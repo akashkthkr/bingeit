@@ -54,7 +54,7 @@ describe('the page entry', () => {
     await main(window, true);
     expect(launch).toHaveBeenCalled();
     expect(registerKey).toHaveBeenCalled();
-    expect(posted[0]).toMatchObject({ type: 'init', screen: { width: window.innerWidth, height: window.innerHeight }, dev: true });
+    expect(posted[0]).toMatchObject({ type: 'init', screen: { width: window.innerWidth, height: window.innerHeight }, imagesThroughEngine: false, dev: true });
     const fonts = (posted[0] as { fonts: Record<string, string> }).fonts;
     expect(Object.keys(fonts)).toEqual(['Manrope', 'Bricolage Grotesque', 'Fraunces']);
     expect(fonts.Manrope).toBe('blob:manrope');

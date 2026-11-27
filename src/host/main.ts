@@ -16,7 +16,7 @@ export async function main(win: Window & typeof globalThis, dev: boolean): Promi
   launchService(tv.tizen);
   const canvas = win.document.getElementById('screen') as HTMLCanvasElement & { transferControlToOffscreen(): OffscreenCanvas };
   const fonts = await fontUrls({ [FONT.body]: manrope, [FONT.display]: bricolage, [FONT.logo]: fraunces }, () => new win.XMLHttpRequest() as unknown as Xhr, (blob) => win.URL.createObjectURL(blob));
-  startHost({ canvas, worker: new AppWorker(), keys: win.document, storage: win.localStorage, screen: { width: win.innerWidth, height: win.innerHeight }, fonts, dev });
+  startHost({ canvas, worker: new AppWorker(), keys: win.document, storage: win.localStorage, screen: { width: win.innerWidth, height: win.innerHeight }, fonts, imagesThroughEngine: tv.tizen === undefined, dev });
   if (dev) {
     const engine = engineClient({ fetch: (url, init) => win.fetch(url, init) });
     // Keys from the laptop (scripts/remote.sh) reach the page as if from the remote; `mute` keeps the TV quiet.

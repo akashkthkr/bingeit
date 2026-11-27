@@ -4,6 +4,7 @@ import { createRenderer, loadFonts } from '@solidtv/solid';
 import type { JSX } from 'solid-js';
 import type { InitMessage, ToHost } from '../shared/host-protocol';
 import { createFrameProbe } from '../ui/perf/frame-probe';
+import { imageSource } from './images';
 import { engineClient, type EngineClient } from '../ui/service-client';
 import { Keys, createKeyHub, type KeyHub } from './keys';
 import { workerPlatform, type FontSet } from './platform';
@@ -20,6 +21,8 @@ export interface WorkerScope {
 
 export interface AppDeps {
   storage: Storage;
+  /** Where to read an image from (see InitMessage.imagesThroughEngine). */
+  image(url: string): string;
   engine: EngineClient;
   fetch(url: string): Promise<Response>;
 }
@@ -35,6 +38,6 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const keys = createKeyHub(now, probe ? (at, ms) => probe.key(at, ms) : undefined);
   await loadFonts(Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl })) as never);
   const storage = workerStorage(init.storage, (message) => scope.postMessage(message));
-  render(() => <Keys.Provider value={keys}>{app({ storage, engine, fetch })}</Keys.Provider>);
+  render(() => <Keys.Provider value={keys}>{app({ storage, engine, fetch, image: imageSource(init.imagesThroughEngine) })}</Keys.Provider>);
   return keys;
 }
