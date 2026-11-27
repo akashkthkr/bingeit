@@ -8,6 +8,7 @@ import { createFrameProbe } from '../ui/perf/frame-probe';
 import { registerFonts, type MakeFace } from './fonts';
 import { probeGpu, type StageLike } from './perf/gpu-probe';
 import { watchWorkerTasks, type TaskScope } from './perf/long-tasks';
+import { probeStage, type ProbedStage } from './perf/stage-probe';
 import { withHint, type Hint } from './images/hint';
 import { useSizedImages } from './images/decoder-thread';
 import { createPreparer, type TextureManagerLike } from './images/prepare';
@@ -55,7 +56,10 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // the same clock as the keys instead.
   const probe = init.dev ? createFrameProbe({ requestAnimationFrame: (f) => scope.requestAnimationFrame(() => f(now())), now }, engine.log, watchWorkerTasks(scope as TaskScope, now)) : undefined;
   const keys = createKeyHub(now, probe ? (at, ms) => probe.key(at, ms) : undefined);
-  if (init.dev) probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
+  if (init.dev) {
+    probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
+    probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
+  }
   await registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace);
   const canvasFonts = Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.

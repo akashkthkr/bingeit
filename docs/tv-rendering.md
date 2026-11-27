@@ -146,6 +146,31 @@ cost) and the worker's long tasks:
   poster-sized textures upload; bigger ones wait for a still frame. At rest the images one key away are
   decoded and uploaded ahead.
 
+## Is the renderer the bottleneck? (measured 2026-11-27)
+
+Lightning was chosen for what it brings, not because it was shown to be faster than our own drawing code
+(they tied in the spike). So its own work inside each frame was timed on the TV (`src/tv/perf/stage-probe.ts`),
+on the full Home screen, across 14 bursts of keys. Frames with something animating, of a 16.7 ms frame:
+
+| Lightning's work per frame | Median | 95th percentile | Worst |
+|---|---|---|---|
+| All of it | 1-4 ms | 2-13 ms | 25 ms |
+| Stepping the animations | | 0-2 ms | |
+| Updating the tree (layout, transforms, bounds) | | 0-10 ms | |
+| Filling and issuing the draw calls | | 0-5 ms | |
+
+Beside it, in the same bursts:
+
+- **Key handlers** (our logic, Solid, making nodes): 0 ms along a row; 10-16 ms at the median between rows,
+  83 ms at worst.
+- **Uploads on still frames:** up to 12-23 ms in one frame.
+- **Draw calls:** 38-50 quads in 42-59 draw calls. Every image is its own texture, so nothing batches.
+
+**Conclusion:** the usual frame spends 1-4 ms in Lightning. A renderer of our own could win back a millisecond
+or two of that, which no viewer would see. The late frames come from work that lands in a moving frame
+whatever draws it: a key between rows making nodes (10-83 ms), the tree update after many nodes change (up to
+10 ms), and uploads at the rest. Lightning stays; that work moves out of the moving frames.
+
 ## Risks and how we check them
 
 - **GPU memory:** a texture budget in the renderer, with decoded backdrops limited as in
