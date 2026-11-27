@@ -1,0 +1,30 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Catalog } from '../shared/catalog/catalog';
+import { reportingCatalog } from './reporting';
+
+describe('reportingCatalog', () => {
+  it('logs what each call returned, and failures, passing results and errors through', async () => {
+    const log = vi.fn();
+    const inner: Catalog = {
+      rows: vi.fn(() => Promise.resolve([{ title: 'Popular movies', items: [{ id: 'a', kind: 'movie' as const, name: 'A' }] }])),
+      search: vi.fn(() => Promise.resolve([])),
+      detail: vi.fn(() => Promise.resolve({ id: 'a', kind: 'movie' as const, name: 'A', genres: [], cast: [], episodes: [] })),
+      streams: vi.fn(() => Promise.reject(new Error('offline'))),
+      subtitles: vi.fn(() => Promise.resolve([])),
+    };
+    const c = reportingCatalog(inner, log);
+    expect(await c.rows()).toHaveLength(1);
+    await c.search('x');
+    await c.detail({ id: 'a', kind: 'movie', name: 'A' });
+    await expect(c.streams({ kind: 'movie', id: 'a' })).rejects.toThrow('offline');
+    await c.subtitles({ kind: 'movie', id: 'a' });
+    expect(inner.search).toHaveBeenCalledWith('x');
+    expect(log.mock.calls.map((c) => c[0])).toEqual([
+      'catalog rows: Popular movies 1',
+      'catalog search: 0',
+      'catalog detail: A, 0 episodes',
+      'catalog streams failed: offline',
+      'catalog subtitles: 0',
+    ]);
+  });
+});
