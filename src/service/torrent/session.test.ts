@@ -365,6 +365,31 @@ describe('openSession', () => {
     stream.destroy();
   });
 
+  it('reports the cached parts of a file and how much is ready ahead of the player', async () => {
+    const t = await makeTorrent([{ name: 'a.srt', data: randomData(1000, 26) }, { name: 'film.mkv', data: randomData(6 * PIECE, 27) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(await seed(t, { missing: [3] }));
+    const film = (await session.ready()).files[1]!;
+    expect(session.cachedRanges(film)).toEqual([]);
+    expect(session.readyAhead(film)).toBe(0);
+    session.prefetch(film); // the player is at the start
+    for (let i = 0; i < 200 && session.cachedRanges(film).length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+    const pieceEnd = (p: number) => (p + 1) * PIECE - 1000;
+    // pieces 0-2 and 4-6 of the torrent; piece 3 is missing
+    expect(session.cachedRanges(film)).toEqual([
+      [0, pieceEnd(2)],
+      [pieceEnd(3), 6 * PIECE],
+    ]);
+    expect(session.readyAhead(film)).toBe(pieceEnd(2));
+    // Reading on, the player reaches the missing piece and waits: nothing is ready ahead of it.
+    const stream = session.createReadStream(film);
+    for (let i = 0; i < 200 && session.stats().playhead !== 3; i++) await new Promise((r) => setTimeout(r, 10));
+    stream.resume();
+    for (let i = 0; i < 200 && session.stats().playhead !== 3; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(session.readyAhead(film)).toBe(0);
+    stream.destroy();
+  });
+
   it('drops a peer that sends garbage', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(PIECE, 13) }], PIECE);
     const session = open({ source: { torrent: t.torrent } });

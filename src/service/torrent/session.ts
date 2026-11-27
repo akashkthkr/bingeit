@@ -78,6 +78,10 @@ export interface Session {
   prefetch(file: TorrentFileEntry): void;
   /** Bytes from the start of the file that are downloaded and verified, in one run. */
   buffered(file: TorrentFileEntry): number;
+  /** The file's downloaded parts, as [start, end) byte ranges within the file. */
+  cachedRanges(file: TorrentFileEntry): Array<[number, number]>;
+  /** Bytes downloaded in one run from where the player is reading. */
+  readyAhead(file: TorrentFileEntry): number;
   stats(): SessionStats;
   close(): Promise<void>;
 }
@@ -409,6 +413,28 @@ export function openSession(options: SessionOptions): Session {
       let piece = firstPiece(file);
       while (piece <= lastPieceOf(file) && s.has(piece)) piece++;
       return Math.max(0, Math.min(file.length, piece * pieceLength - file.offset));
+    },
+    cachedRanges(file) {
+      const s = store as PieceStore;
+      const { pieceLength } = info as TorrentInfo;
+      const ranges: Array<[number, number]> = [];
+      for (let piece = firstPiece(file); piece <= lastPieceOf(file); piece++) {
+        if (!s.has(piece)) continue;
+        const start = Math.max(0, piece * pieceLength - file.offset);
+        const end = Math.min(file.length, (piece + 1) * pieceLength - file.offset);
+        const last = ranges[ranges.length - 1];
+        if (last && last[1] === start) last[1] = end;
+        else ranges.push([start, end]);
+      }
+      return ranges;
+    },
+    readyAhead(file) {
+      const s = store as PieceStore;
+      const { pieceLength } = info as TorrentInfo;
+      const from = Math.max(playhead, firstPiece(file));
+      let piece = from;
+      while (piece <= lastPieceOf(file) && s.has(piece)) piece++;
+      return Math.max(0, Math.min(file.length, piece * pieceLength - file.offset) - Math.max(0, from * pieceLength - file.offset));
     },
     stats() {
       let handshaken = 0;

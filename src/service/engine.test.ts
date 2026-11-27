@@ -95,6 +95,8 @@ describe('createEngine', () => {
     // The film starts downloading before anything reads it.
     for (let i = 0; i < 200 && playing(e).bufferedBytes !== 4 * PIECE; i++) await new Promise((r) => setTimeout(r, 10));
     expect(playing(e).bufferedBytes).toBe(4 * PIECE);
+    expect(playing(e).cached).toEqual([[0, 1]]);
+    expect(playing(e).aheadBytes).toBe(4 * PIECE);
     expect(status.files).toEqual([
       { index: 0, name: 'sample.mkv', length: PIECE },
       { index: 1, name: 'film.mkv', length: 4 * PIECE },

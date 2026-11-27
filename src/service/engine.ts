@@ -43,6 +43,10 @@ export type EngineStatus =
       /** Of that file: its size, and how much from its start is downloaded. */
       fileLength?: number;
       bufferedBytes?: number;
+      /** Downloaded parts of that file as [start, end) fractions of its length, for the player's bar. */
+      cached?: Array<[number, number]>;
+      /** Bytes ready in one run from where the player is reading. */
+      aheadBytes?: number;
       stats?: SessionStats;
       error?: string;
     };
@@ -72,6 +76,16 @@ function chooseFile(info: TorrentInfo, wanted: number | undefined): number | und
   if (wanted !== undefined && wanted >= 0 && wanted < info.files.length) return wanted;
   const video = pickVideoFile(info.files);
   return video ? info.files.indexOf(video) : undefined;
+}
+
+function fileStatus(session: Session, file: TorrentFileEntry, fileIndex: number) {
+  return {
+    fileIndex,
+    fileLength: file.length,
+    bufferedBytes: session.buffered(file),
+    cached: session.cachedRanges(file).map(([a, b]): [number, number] => [a / file.length, b / file.length]),
+    aheadBytes: session.readyAhead(file),
+  };
 }
 
 function idOf(source: Source): string {
@@ -152,7 +166,7 @@ export function createEngine(options: EngineOptions): Engine {
         ...(info ? { name: info.name, files: info.files.map((f, index) => ({ index, name: f.name, length: f.length })) } : {}),
         ...(fileIndex === undefined || info === undefined
           ? {}
-          : { fileIndex, fileLength: (info.files[fileIndex] as TorrentFileEntry).length, bufferedBytes: current.session.buffered(info.files[fileIndex] as TorrentFileEntry) }),
+          : fileStatus(current.session, info.files[fileIndex] as TorrentFileEntry, fileIndex)),
         ...(error === undefined ? {} : { error }),
       };
     },
