@@ -9,6 +9,9 @@ Early development: the app installs on the TV, the screens start the
 background engine and talk to it over loopback. What the TV can and cannot
 do is recorded in `docs/tv-runtime.md`; experiments live in `spike/`.
 
+What is built, next and deferred: `docs/ROADMAP.md`. How we work:
+`docs/PROCESS.md`.
+
 ## Layout
 
 - `src/service/`: the engine, the app's Tizen background service. Bundled
