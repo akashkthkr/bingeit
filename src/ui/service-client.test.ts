@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SERVICE_APP_ID, SERVICE_PORT, type Health } from '../shared/protocol';
-import { browserDeps, connect, engineClient, launchService } from './service-client';
+import { browserDeps, connect, engineClient, jsonFetcher, launchService } from './service-client';
 
 const health: Health = { app: 'bingeit', version: '1.0.0', runtime: 'node v12.16.3', uptimeSeconds: 3 };
 const ok = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
@@ -107,5 +107,13 @@ describe('engineClient', () => {
     engineClient({ fetch }).log('player: opened');
     expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${SERVICE_PORT}/api/log`, { method: 'POST', body: 'player: opened' });
     await Promise.resolve();
+  });
+});
+
+describe('jsonFetcher', () => {
+  it('returns the parsed body, and fails on an HTTP error', async () => {
+    const get = vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify({ url }), { status: url.endsWith('bad') ? 500 : 200 })));
+    expect(await jsonFetcher(get)('https://x/ok')).toEqual({ url: 'https://x/ok' });
+    await expect(jsonFetcher(get)('https://x/bad')).rejects.toThrow('500 from https://x/bad');
   });
 });

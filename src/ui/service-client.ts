@@ -80,3 +80,12 @@ export function browserDeps(tizen: TizenApi | undefined): ClientDeps {
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
 }
+
+/** JSON over fetch for the catalogue; an HTTP error is a failure, not a body. */
+export function jsonFetcher(get: (url: string) => Promise<Response>): (url: string) => Promise<unknown> {
+  return async (url) => {
+    const res = await get(url);
+    if (!res.ok) throw new Error(`${res.status} from ${url}`);
+    return res.json();
+  };
+}

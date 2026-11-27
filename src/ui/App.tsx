@@ -1,53 +1,72 @@
-import { Match, Switch, createResource, createSignal, onCleanup } from 'solid-js';
+import { For, Match, Switch, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
+import type { Catalog, TitleCard } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
 import { PlayerScreen } from './player/PlayerScreen';
 import type { VideoPlayer } from './player/video-player';
-import { Home } from './screens/Home';
+import { KeysActive, useKeys } from './remote/use-keys';
+import { Browse } from './screens/Browse';
+import { Detail, type PlayRequest } from './screens/Detail';
+import { Search } from './screens/Search';
 import { Starting } from './screens/Starting';
-import { TEST_TITLES, type TestTitle } from './screens/test-titles';
 import type { EngineClient } from './service-client';
 
-type Screen =
-  | { kind: 'home' }
-  | { kind: 'starting'; title: TestTitle }
-  | { kind: 'playing'; title: TestTitle; id: string }
+/** Until the engine measures the real connection: the TV downloaded at up to ~200 Mbps. */
+export const DEFAULT_BANDWIDTH_BPS = 40e6;
+
+type Entry =
+  | { kind: 'browse' }
+  | { kind: 'search' }
+  | { kind: 'detail'; card: TitleCard }
+  | { kind: 'starting'; request: PlayRequest }
+  | { kind: 'playing'; request: PlayRequest; id: string }
   | { kind: 'problem'; message: string };
 
 export interface AppProps {
   connect(): Promise<Health>;
   engine: EngineClient;
+  catalog: Catalog;
   createPlayer(): VideoPlayer;
-  titles?: TestTitle[];
+  bandwidthBps?: number;
 }
 
 export function App(props: AppProps) {
   const [health] = createResource(() => props.connect());
-  const [screen, setScreen] = createSignal<Screen>({ kind: 'home' });
+  // Screens stack up; the ones below stay mounted so Back returns to where you were.
+  const [stack, setStack] = createSignal<Entry[]>([{ kind: 'browse' }]);
+  const push = (entry: Entry) => setStack((s) => [...s, entry]);
+  const pop = () => setStack((s) => s.slice(0, -1));
+  const replaceTop = (entry: Entry) => setStack((s) => [...s.slice(0, -1), entry]);
 
-  function pick(title: TestTitle): void {
-    setScreen({ kind: 'starting', title });
-    props.engine.play(title.magnet).catch((error: Error) => setScreen({ kind: 'problem', message: error.message }));
+  function play(request: PlayRequest): void {
+    push({ kind: 'starting', request });
+    props.engine.play(request.magnet, request.fileIndex).catch((error: Error) => replaceTop({ kind: 'problem', message: error.message }));
   }
 
-  function leave(): void {
+  function stopPlaying(): void {
     document.body.classList.remove('playing');
-    setScreen({ kind: 'home' });
+    pop();
     void props.engine.stop();
   }
-
-  const playing = () => {
-    const s = screen();
-    return s.kind === 'playing' ? s : undefined;
-  };
-  const starting = () => {
-    const s = screen();
-    return s.kind === 'starting' ? s : undefined;
-  };
-  const problem = () => {
-    const s = screen();
-    return s.kind === 'problem' ? s : undefined;
-  };
   onCleanup(() => document.body.classList.remove('playing'));
+
+  function screen(entry: Entry): JSX.Element {
+    switch (entry.kind) {
+      case 'browse':
+        return <Browse catalog={props.catalog} onOpen={(card) => push({ kind: 'detail', card })} onSearch={() => push({ kind: 'search' })} />;
+      case 'search':
+        return <Search catalog={props.catalog} onOpen={(card) => push({ kind: 'detail', card })} onBack={pop} />;
+      case 'detail':
+        return <Detail catalog={props.catalog} card={entry.card} bandwidthBps={props.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS} onPlay={play} onBack={pop} />;
+      case 'starting':
+        return <Starting engine={props.engine} title={entry.request.title} onReady={(id) => replaceTop({ kind: 'playing', request: entry.request, id })} onCancel={stopPlaying} />;
+      case 'playing':
+        // The video plane sits behind the page: let it show through.
+        document.body.classList.add('playing');
+        return <PlayerScreen player={props.createPlayer()} url={props.engine.streamUrl(entry.id)} title={entry.request.title} onClose={stopPlaying} report={props.engine.log} />;
+      case 'problem':
+        return <ProblemScreen message={entry.message} onBack={pop} />;
+    }
+  }
 
   return (
     <Switch>
@@ -65,33 +84,34 @@ export function App(props: AppProps) {
           <p role="status">Starting the engine…</p>
         </main>
       </Match>
-      <Match when={playing()}>
-        {(s) => {
-          // The video plane sits behind the page: let it show through.
-          document.body.classList.add('playing');
-          return <PlayerScreen player={props.createPlayer()} url={props.engine.streamUrl(s().id)} title={s().title.title} onClose={leave} report={props.engine.log} />;
-        }}
-      </Match>
-      <Match when={starting()}>
-        {(s) => (
-          <Starting
-            engine={props.engine}
-            title={s().title.title}
-            onReady={(id) => setScreen({ kind: 'playing', title: s().title, id })}
-            onCancel={leave}
-          />
-        )}
-      </Match>
-      <Match when={problem()}>
-        {(s) => (
-          <main class="app">
-            <p role="alert">{s().message}</p>
-          </main>
-        )}
-      </Match>
-      <Match when={screen().kind === 'home'}>
-        <Home titles={props.titles ?? TEST_TITLES} onPick={pick} />
+      <Match when={true}>
+        <For each={stack()}>
+          {(entry, i) => {
+            const top = () => i() === stack().length - 1;
+            return (
+              <KeysActive.Provider value={top}>
+                <div class="layer" classList={{ hidden: !top() }}>
+                  {screen(entry)}
+                </div>
+              </KeysActive.Provider>
+            );
+          }}
+        </For>
       </Match>
     </Switch>
+  );
+}
+
+
+function ProblemScreen(props: { message: string; onBack(): void }) {
+  useKeys((action) => {
+    if (action === 'back' || action === 'select') props.onBack();
+  });
+  return (
+    <main class="app">
+      <h1>Something went wrong</h1>
+      <p role="alert">{props.message}</p>
+      <p class="hint">Press OK or Back to return.</p>
+    </main>
   );
 }
