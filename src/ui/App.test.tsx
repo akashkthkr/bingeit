@@ -532,7 +532,7 @@ describe('App', () => {
       expect(document.querySelectorAll('.opt').length).toBeGreaterThan(1);
     });
 
-    it('switches a film to its free copy, and plays its free copy without a version button', async () => {
+    it('switches a film to its free copy, and offers the versions from there too', async () => {
       const c = catalog();
       c.free = vi.fn(() => Promise.resolve([{ url: 'https://archive/f.mp4', height: 720, sizeBytes: 1, source: 'Internet Archive', license: 'CC' }]));
       const e = engine();
@@ -567,7 +567,8 @@ describe('App', () => {
       press(OK); // the free copy
       await tick();
       expect(p.open).toHaveBeenLastCalledWith('https://archive/f.mp4');
-      expect(controls()).toEqual(['Audio & Subtitles']);
+      // From the free copy, the torrents are a Version away, as in the mock.
+      expect(controls()).toEqual(['Audio & Subtitles', 'Version · 720p']);
     });
   });
 

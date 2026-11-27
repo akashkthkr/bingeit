@@ -355,7 +355,7 @@ export function App(props: AppProps) {
             episodes={episodes}
             currentEpisode={entry.request.playKey}
             onEpisode={(episode) => playEpisode(entry.request, episode)}
-            versions={entry.request.directUrl ? undefined : () => versionsOf(entry.request)}
+            versions={() => versionsOf(entry.request)}
             onVersion={(choice, atMs) => switchVersion(entry.request, choice, atMs)}
           />
         );
