@@ -22,6 +22,8 @@ export interface SearchProps {
   catalog: Pick<Catalog, 'search' | 'rows'>;
   onOpen(card: TitleCard): void;
   onBack(): void;
+  /** Up from the keyboard's top row: to the tabs. */
+  onUp?(): void;
 }
 
 type Pane = 'keys' | 'results';
@@ -80,6 +82,7 @@ export function Search(props: SearchProps) {
       if (col === width - 1 && shown().length > 0) return void setPane('results');
       return void setKey({ row, col: Math.min(width - 1, col + 1) });
     }
+    if (action === 'up' && row === 0) return void props.onUp?.();
     const next = Math.min(KEY_ROWS.length - 1, Math.max(0, row + (action === 'up' ? -1 : 1)));
     // The action row has three wide keys: map columns across proportionally.
     const nextWidth = (KEY_ROWS[next] as string[]).length;

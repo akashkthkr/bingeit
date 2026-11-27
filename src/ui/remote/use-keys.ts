@@ -12,7 +12,9 @@ export function useKeys(handler: (action: Action) => void): void {
   const active = useContext(KeysActive);
   const listener = (event: KeyboardEvent) => {
     const action = actionFor(event);
-    if (action === undefined || !active()) return;
+    // A key one part of the screen took (it called preventDefault) is not handled again by another,
+    // e.g. when Up moves focus from the rows to the tabs in the middle of the same key press.
+    if (action === undefined || event.defaultPrevented || !active()) return;
     event.preventDefault();
     handler(action);
   };

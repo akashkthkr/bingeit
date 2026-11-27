@@ -3,6 +3,7 @@ import { render } from 'solid-js/web';
 import { createCatalog } from '../shared/catalog/catalog';
 import { App } from './App';
 import { createHistory } from './history/history';
+import { createLibrary } from './library/library';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
 import { reportingCatalog, sourceErrorLogger } from './reporting';
 import { startDevRemote } from './remote/dev-remote';
@@ -26,8 +27,9 @@ const createPlayer = choosePlayer.bind(null, tv.webapis, document);
 const start = () => connect(deps);
 const fetchText = textFetcher(deps.fetch);
 const history = createHistory(window.localStorage);
+const library = createLibrary(window.localStorage);
 
 // Development builds: key presses from a laptop (scripts/remote.sh).
 if (import.meta.env.BINGEIT_DEV) startDevRemote(deps.fetch, document);
 
-render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} />, document.getElementById('root') as HTMLElement);
+render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} />, document.getElementById('root') as HTMLElement);

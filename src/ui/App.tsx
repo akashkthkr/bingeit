@@ -1,23 +1,48 @@
-import { For, Match, Switch, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
-import type { Catalog, TitleCard } from '../shared/catalog/catalog';
+import { For, Match, Show, Switch, createEffect, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
+import type { Catalog, Kind, Playable, TitleCard } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
 import { subtitleMenu } from '../shared/subtitles/load';
 import { PlayerScreen } from './player/PlayerScreen';
 import type { VideoPlayer } from './player/video-player';
 import { KeysActive, useKeys } from './remote/use-keys';
-import { Browse } from './screens/Browse';
+import { BrowseTab } from './browse/BrowseTab';
+import { badgesFrom } from './browse/meta';
+import { homeRows, kindRows } from './browse/rows';
+import type { Progress } from './browse/Tile';
 import { Detail, type PlayRequest } from './screens/Detail';
 import { Search } from './screens/Search';
 import { Starting } from './screens/Starting';
-import type { History } from './history/history';
+import type { History, WatchEntry } from './history/history';
+import type { Library } from './library/library';
 import type { EngineClient } from './service-client';
+import type { TabId } from './shell/Nav';
+import { Shell } from './shell/Shell';
+import { Splash } from './shell/Splash';
+import { Toast, createToasts } from './shell/Toast';
 
 /** Until the engine measures the real connection: the TV downloaded at up to ~200 Mbps. */
 export const DEFAULT_BANDWIDTH_BPS = 40e6;
 
+/** The launch screen stays at least this long, then fades out over FADE_MS. */
+export const SPLASH_MS = 1600;
+const FADE_MS = 500;
+const TAB_KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
+
+/** "S1:E3 · 27 min left" and how far in, for Continue watching. */
+export function progressOf(entry: WatchEntry): Progress {
+  const episode = /:(\d+):(\d+)$/.exec(entry.playKey);
+  const left = Math.max(1, Math.round((entry.durationMs - entry.positionMs) / 60_000));
+  return { label: `${episode ? `S${episode[1]}:E${episode[2]} · ` : ''}${left} min left`, fraction: entry.positionMs / entry.durationMs };
+}
+
+/** Where to look up a title's versions for its badges: the film, or a series' first episode. */
+export function badgeTarget(card: TitleCard): Playable {
+  if (card.kind === 'movie') return { kind: 'movie', id: card.id };
+  return { kind: 'series', id: card.kind === 'anime' ? `${card.id}:1` : `${card.id}:1:1` };
+}
+
 type Entry =
-  | { kind: 'browse' }
-  | { kind: 'search' }
+  | { kind: 'shell' }
   | { kind: 'detail'; card: TitleCard }
   | { kind: 'starting'; request: PlayRequest }
   | { kind: 'playing'; request: PlayRequest; url: string }
@@ -31,18 +56,94 @@ export interface AppProps {
   /** Downloads a subtitle file. */
   fetchText(url: string): Promise<string>;
   history: History;
+  library: Library;
   bandwidthBps?: number;
+  now?: () => Date;
 }
 
 export function App(props: AppProps) {
   const [health] = createResource(() => props.connect());
   // Screens stack up; the ones below stay mounted so Back returns to where you were.
-  const [stack, setStack] = createSignal<Entry[]>([{ kind: 'browse' }]);
+  const [stack, setStack] = createSignal<Entry[]>([{ kind: 'shell' }]);
+  const toasts = createToasts();
+  // The launch screen: at least SPLASH_MS and until the engine answers, then a fade; then gone.
+  const [splash, setSplash] = createSignal<'on' | 'leaving' | 'gone'>('on');
+  const [minimumShown, setMinimumShown] = createSignal(false);
+  const minimum = setTimeout(() => setMinimumShown(true), SPLASH_MS);
+  let fade: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    if (splash() !== 'on' || !minimumShown() || health.loading) return;
+    setSplash('leaving');
+    fade = setTimeout(() => setSplash('gone'), FADE_MS);
+  });
+  onCleanup(() => {
+    clearTimeout(minimum);
+    clearTimeout(fade);
+  });
   const push = (entry: Entry) => setStack((s) => [...s, entry]);
   const pop = () => setStack((s) => s.slice(0, -1));
   const replaceTop = (entry: Entry) => setStack((s) => [...s.slice(0, -1), entry]);
   const [watching, setWatching] = createSignal(props.history.continueWatching());
-  const continueRow = () => (watching().length > 0 ? [{ title: 'Continue watching', items: watching().map((e) => e.card) }] : []);
+  // My List and likes change from the title page; Home's personal rows follow.
+  const [kept, setKept] = createSignal([...props.library.myList(), ...props.library.likes()]);
+  onCleanup(props.library.onChange(() => setKept([...props.library.myList(), ...props.library.likes()])));
+  const progress = (card: TitleCard): Progress | undefined => {
+    const entry = watching().find((e) => e.card.id === card.id);
+    return entry ? progressOf(entry) : undefined;
+  };
+  // Quality badges: one version lookup per title for the session.
+  const badges = new Map<string, Promise<string[]>>();
+  const badgesOf = (card: TitleCard): Promise<string[]> => {
+    let found = badges.get(card.id);
+    if (!found) {
+      found = props.catalog.streams(badgeTarget(card)).then(badgesFrom);
+      badges.set(card.id, found);
+    }
+    return found;
+  };
+
+  /** OK on Continue watching: play on from the torrent and moment it stopped; without one, the title's page. */
+  function resume(card: TitleCard): void {
+    const entry = watching().find((e) => e.card.id === card.id) as WatchEntry;
+    const source = entry.source;
+    if (!source) {
+      push({ kind: 'detail', card });
+      return;
+    }
+    play({
+      card,
+      playKey: entry.playKey,
+      title: card.name,
+      magnet: source.magnet,
+      release: source.release,
+      subtitles: { kind: card.kind === 'movie' ? 'movie' : 'series', id: entry.playKey },
+      ...(entry.episodeTitle ? { episodeTitle: entry.episodeTitle } : {}),
+      ...(source.fileIndex === undefined ? {} : { fileIndex: source.fileIndex }),
+      ...(source.height === undefined ? {} : { height: source.height }),
+      ...(source.label === undefined ? {} : { label: source.label }),
+    });
+  }
+
+  function tab(id: TabId, onUp: () => void): JSX.Element {
+    const open = (card: TitleCard) => push({ kind: 'detail', card });
+    if (id === 'search') return <Search catalog={props.catalog} onOpen={open} onBack={onUp} onUp={onUp} />;
+    if (id === 'mylist') {
+      return <BrowseTab rows={() => [{ id: 'mylist', title: 'My List', items: kept().filter((c) => props.library.inList(c.id)) }]} kindChips onOpen={open} onUp={onUp} />;
+    }
+    const kind = TAB_KIND[id];
+    if (kind) return <BrowseTab rows={() => kindRows(props.catalog, kind)} progressOf={progress} badgesOf={badgesOf} onOpen={open} onResume={resume} onUp={onUp} />;
+    return (
+      <BrowseTab
+        rows={() => homeRows(props.catalog, { watching: watching().map((e) => e.card), kept: kept() })}
+        progressOf={progress}
+        badgesOf={badgesOf}
+        kindChips
+        onOpen={open}
+        onResume={resume}
+        onUp={onUp}
+      />
+    );
+  }
 
   function remember(request: PlayRequest, positionMs: number, durationMs: number): void {
     const source = request.directUrl
@@ -105,10 +206,8 @@ export function App(props: AppProps) {
 
   function screen(entry: Entry): JSX.Element {
     switch (entry.kind) {
-      case 'browse':
-        return <Browse catalog={props.catalog} extraRows={continueRow} onOpen={(card) => push({ kind: 'detail', card })} onSearch={() => push({ kind: 'search' })} />;
-      case 'search':
-        return <Search catalog={props.catalog} onOpen={(card) => push({ kind: 'detail', card })} onBack={pop} />;
+      case 'shell':
+        return <Shell content={tab} now={props.now} />;
       case 'detail':
         return <Detail catalog={props.catalog} card={entry.card} bandwidthBps={props.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS} onPlay={play} onBack={pop} />;
       case 'starting':
@@ -148,39 +247,38 @@ export function App(props: AppProps) {
   }
 
   return (
-    <Switch>
-      <Match when={health.error as Error | undefined}>
-        {(error) => (
-          <main class="app">
-            <h1>BingeIt</h1>
-            <p role="alert">{error().message}</p>
-          </main>
-        )}
-      </Match>
-      <Match when={health.loading}>
-        <main class="app">
-          <h1>BingeIt</h1>
-          <p role="status">Starting the engine…</p>
-        </main>
-      </Match>
-      <Match when={true}>
-        <For each={stack()}>
-          {(entry, i) => {
-            const top = () => i() === stack().length - 1;
-            return (
-              <KeysActive.Provider value={top}>
-                <div class="layer" classList={{ hidden: !top() }}>
-                  {screen(entry)}
-                </div>
-              </KeysActive.Provider>
-            );
-          }}
-        </For>
-      </Match>
-    </Switch>
+    <>
+      <Switch>
+        <Match when={health.error as Error | undefined}>
+          {(error) => (
+            <main class="app">
+              <h1>BingeIt</h1>
+              <p role="alert">{error().message}</p>
+            </main>
+          )}
+        </Match>
+        <Match when={!health.loading}>
+          <For each={stack()}>
+            {(entry, i) => {
+              const top = () => i() === stack().length - 1 && splash() !== 'on';
+              return (
+                <KeysActive.Provider value={top}>
+                  <div class="layer" classList={{ hidden: i() !== stack().length - 1 }}>
+                    {screen(entry)}
+                  </div>
+                </KeysActive.Provider>
+              );
+            }}
+          </For>
+        </Match>
+      </Switch>
+      <Toast toasts={toasts} />
+      <Show when={splash() !== 'gone'}>
+        <Splash leaving={splash() === 'leaving'} />
+      </Show>
+    </>
   );
 }
-
 
 function ProblemScreen(props: { message: string; onBack(): void }) {
   useKeys((action) => {

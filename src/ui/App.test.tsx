@@ -2,16 +2,19 @@ import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
-import { App } from './App';
+import { App, SPLASH_MS, badgeTarget, progressOf } from './App';
 import type { VideoPlayer } from './player/video-player';
 import { createHistory } from './history/history';
+import { createLibrary } from './library/library';
 import type { EngineClient } from './service-client';
 
 const health: Health = { app: 'bingeit', version: '1.0.0', runtime: 'node v12.16.3', uptimeSeconds: 1 };
 const stats = { peers: 2, discovered: 9, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, downloadBps: 0, errors: 0 };
 const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode }));
-const UP = 38, OK = 13, BACK = 10009;
+const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
 const tick = () => vi.advanceTimersByTimeAsync(0);
+/** Past the launch screen and its fade. */
+const start = () => vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
 const visible = () => document.querySelector('.layer:not(.hidden)');
 
 const card = { id: 'tt1', kind: 'movie' as const, name: 'Inception' };
@@ -19,7 +22,7 @@ function catalog(): Catalog {
   return {
     rows: vi.fn(() => Promise.resolve([{ title: 'Popular movies', items: [card] }])),
     search: vi.fn(() => Promise.resolve([])),
-    list: vi.fn(() => Promise.resolve([])),
+    list: vi.fn(() => Promise.resolve([card])),
     person: vi.fn(() => Promise.resolve([])),
     detail: vi.fn(() => Promise.resolve({ ...card, genres: [], cast: [], episodes: [] })),
     streams: vi.fn(() => Promise.resolve([{ infoHash: 'h', quality: '1080p' as const, height: 1080, seeds: 9, release: 'R' }])),
@@ -43,6 +46,10 @@ const memory = () => {
   const data = new Map<string, string>();
   return createHistory({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
 };
+const lib = () => {
+  const data = new Map<string, string>();
+  return createLibrary({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
+};
 const fetchText = vi.fn(() => Promise.resolve('1\n00:00:01,000 --> 00:00:02,000\nHi\n'));
 function player(): VideoPlayer {
   return { open: vi.fn(() => Promise.resolve({ durationMs: 1000 })), play: vi.fn(), pause: vi.fn(), seek: vi.fn(() => Promise.resolve()), currentMs: () => 0, onEvent: vi.fn(), close: vi.fn(), audioTracks: vi.fn(() => []), selectAudio: vi.fn() };
@@ -57,24 +64,29 @@ afterEach(() => {
 describe('App', () => {
   it('shows that the engine is starting, then the home screen', async () => {
     let resolve!: (h: Health) => void;
-    render(() => <App connect={() => new Promise((r) => (resolve = r))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} />);
-    expect(screen.getByRole('status').textContent).toBe('Starting the engine…');
+    render(() => <App connect={() => new Promise((r) => (resolve = r))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    expect(screen.getByText('Keep watching')).toBeTruthy(); // the launch screen
+    await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
+    expect(screen.getByTestId('splash')).toBeTruthy(); // stays until the engine answers
     resolve(health);
     await tick();
-    expect(screen.getByTestId('hero-name').textContent).toBe('Inception');
+    expect(screen.getByTestId('splash').classList.contains('gone')).toBe(true);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(screen.queryByTestId('splash')).toBeNull();
+    expect(screen.getByTestId('hero').querySelector('.title-text')?.textContent).toBe('Inception');
   });
 
   it('shows the failure when the engine does not start', async () => {
-    render(() => <App connect={() => Promise.reject(new Error('The BingeIt engine did not start'))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} />);
-    await tick();
+    render(() => <App connect={() => Promise.reject(new Error('The BingeIt engine did not start'))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
     expect(screen.getByRole('alert').textContent).toBe('The BingeIt engine did not start');
   });
 
   it('goes home → title → playing, and Back steps back through it, stopping the download', async () => {
     const e = engine();
     const p = player();
-    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={catalog()} createPlayer={() => p} fetchText={fetchText} history={memory()} />);
-    await tick();
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={catalog()} createPlayer={() => p} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
     press(OK); // open Inception
     await tick();
     expect(visible()?.querySelector('h1')?.textContent).toBe('Inception');
@@ -96,7 +108,7 @@ describe('App', () => {
     expect(visible()?.classList.contains('hidden')).toBe(false);
     expect(visible()?.querySelector('.detail')).toBeTruthy();
     press(BACK);
-    expect(visible()?.querySelector('.browse')).toBeTruthy();
+    expect(visible()?.querySelector('.browse-tab')).toBeTruthy();
   });
 
   it('resumes where a title was stopped and lists it under Continue watching', async () => {
@@ -105,9 +117,10 @@ describe('App', () => {
     const p = player();
     (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 6_000_000 });
     p.currentMs = () => 700_000;
-    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={() => p} fetchText={fetchText} history={history} />);
-    await tick();
-    expect(screen.getAllByRole('heading', { level: 2 })[0]!.textContent).toBe('Continue watching');
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={() => p} fetchText={fetchText} history={history} library={lib()} />);
+    await start();
+    expect(document.querySelector('.row-title')?.textContent).toBe('Continue watching');
+    expect(document.querySelector('.cw')?.textContent).toBe('90 min left');
     press(OK);
     await tick();
     press(OK);
@@ -133,8 +146,8 @@ describe('App', () => {
       return p;
     };
     const connect = vi.fn(() => Promise.resolve(health));
-    render(() => <App connect={connect} engine={e} catalog={catalog()} createPlayer={make} fetchText={fetchText} history={history} />);
-    await tick();
+    render(() => <App connect={connect} engine={e} catalog={catalog()} createPlayer={make} fetchText={fetchText} history={history} library={lib()} />);
+    await start();
     press(OK);
     await tick();
     press(OK);
@@ -151,8 +164,8 @@ describe('App', () => {
     cleanup();
     const failing = vi.fn().mockResolvedValueOnce(health).mockRejectedValue(new Error('The BingeIt engine did not start'));
     players.length = 0;
-    render(() => <App connect={failing} engine={engine()} catalog={catalog()} createPlayer={make} fetchText={fetchText} history={memory()} />);
-    await tick();
+    render(() => <App connect={failing} engine={engine()} catalog={catalog()} createPlayer={make} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
     press(OK);
     await tick();
     press(OK);
@@ -174,8 +187,8 @@ describe('App', () => {
     );
     const e = engine({ status: vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'won', name: 'B release', stats, files: [], fileIndex: 0, fileLength: 10, bufferedBytes: 10 })) });
     const p = player();
-    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} />);
-    await tick();
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
     press(OK);
     await tick();
     press(OK);
@@ -199,9 +212,10 @@ describe('App', () => {
     const p = player();
     (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 6_000_000 });
     p.currentMs = () => 700_000;
-    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={history} />);
-    await tick();
-    press(OK); // Continue watching
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={history} library={lib()} />);
+    await start();
+    press(DOWN); // past Continue watching, which would resume at once: the title page's Play races
+    press(OK);
     await tick();
     press(OK);
     await tick();
@@ -226,8 +240,9 @@ describe('App', () => {
     const history = memory();
     history.save({ card, playKey: 'tt1', positionMs: 600_000, durationMs: 6_000_000, source: { magnet: 'magnet:?dn=odd', release: 'R' } });
     const e = engine();
-    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={player} fetchText={fetchText} history={history} />);
-    await tick();
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={player} fetchText={fetchText} history={history} library={lib()} />);
+    await start();
+    press(DOWN);
     press(OK);
     await tick();
     press(OK);
@@ -240,13 +255,83 @@ describe('App', () => {
     ]);
   });
 
+  it('resumes straight from Continue watching on the torrent and moment it stopped', async () => {
+    const history = memory();
+    history.save({ card: { ...card, kind: 'series' }, playKey: 'tt1:2:5', positionMs: 600_000, durationMs: 3_000_000, episodeTitle: 'S2:E5 · Pilot', source: { magnet: 'magnet:?xt=urn:btih:b', release: 'B', height: 720, label: '720p', fileIndex: 3 } });
+    history.save({ card: { ...card, id: 'tt2', name: 'Plain' }, playKey: 'tt2', positionMs: 600_000, durationMs: 3_000_000, source: { magnet: 'magnet:?xt=urn:btih:c', release: 'C' } });
+    const e = engine();
+    const c = catalog();
+    const p = player();
+    (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 3_000_000 });
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={history} library={lib()} />);
+    await start();
+    expect([...(document.querySelector('[data-testid="row"]') as HTMLElement).querySelectorAll('.cw')].map((x) => x.textContent)).toEqual(['40 min left', 'S2:E5 · 40 min left']);
+    press(RIGHT);
+    press(OK);
+    await tick();
+    expect(e.play).toHaveBeenCalledWith('magnet:?xt=urn:btih:b', 3);
+    expect(c.detail).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(p.seek).toHaveBeenCalledWith(600_000);
+    expect(c.subtitles).toHaveBeenCalledWith({ kind: 'series', id: 'tt1:2:5' });
+    press(BACK);
+    await tick();
+    press(LEFT);
+    press(OK); // a remembered torrent without file index or quality
+    await tick();
+    expect(e.play).toHaveBeenLastCalledWith('magnet:?xt=urn:btih:c', undefined);
+  });
+
+  it('switches to the Movies, TV, Anime and My List tabs, each with its own rows', async () => {
+    const c = catalog();
+    const library = lib();
+    library.toggleList({ ...card, id: 'tt9', name: 'Kept', kind: 'anime' });
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={library} />);
+    await start();
+    press(UP);
+    press(RIGHT); // Movies
+    await tick();
+    expect(c.list).toHaveBeenCalledWith('movie', 'imdbRating');
+    press(RIGHT); press(RIGHT); // TV, Anime
+    await tick();
+    expect(c.list).toHaveBeenCalledWith('anime', 'kitsu-anime-airing');
+    press(RIGHT); // My List
+    expect(visible()?.querySelector('[data-tab="mylist"]:not(.hidden) .row-title')?.textContent).toBe('My List');
+    expect(visible()?.querySelector('[data-tab="mylist"]:not(.hidden) .tile .fallback')?.textContent).toBe('Kept');
+  });
+
+  it('looks up quality badges once per title, for films and first episodes', async () => {
+    const c = catalog();
+    c.streams = vi.fn(() => Promise.resolve([{ infoHash: 'h', quality: '2160p' as const, height: 2160, seeds: 9, release: 'R', hdr: 'hdr10' as const }]));
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([...document.querySelectorAll('.hero .badge')].map((b) => b.textContent)).toEqual(['4K', 'HDR']);
+    press(DOWN); // the same title in the next row: no second lookup
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(c.streams).toHaveBeenCalledTimes(1);
+    expect(badgeTarget({ id: 'tt2', kind: 'series', name: 'S' })).toEqual({ kind: 'series', id: 'tt2:1:1' });
+    expect(badgeTarget({ id: 'kitsu:1', kind: 'anime', name: 'A' })).toEqual({ kind: 'series', id: 'kitsu:1:1' });
+  });
+
+  it('follows My List and likes changing, for the personal rows', async () => {
+    const c = catalog();
+    const library = lib();
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={library} />);
+    await start();
+    library.toggleLike({ ...card, id: 'tt5', genres: ['Horror'] });
+    await tick();
+    expect(c.list).toHaveBeenCalledWith('movie', 'top', { genre: 'Horror' });
+    expect(progressOf({ card, playKey: 'tt1', positionMs: 0, durationMs: 10_000 }).label).toBe('1 min left');
+  });
+
   it('plays a free copy straight from its site, without the engine', async () => {
     const e = engine();
     const p = player();
     const c = catalog();
     c.free = vi.fn(() => Promise.resolve([{ url: 'https://archive.org/download/x/x.mp4', height: 1080, sizeBytes: 1, source: 'Internet Archive', license: 'Public domain' }]));
-    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} />);
-    await tick();
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
     press(OK);
     await tick();
     press(OK);
@@ -257,11 +342,12 @@ describe('App', () => {
 
   it('opens search from home, and only the screen on top hears the remote', async () => {
     const c = catalog();
-    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} />);
-    await tick();
-    press(UP);
-    press(OK);
-    expect(visible()?.querySelector('.search')).toBeTruthy();
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
+    press(UP); // to the tabs
+    press(LEFT); // Search
+    press(DOWN); // into the keyboard
+    expect(visible()?.querySelector('[data-tab="search"]:not(.hidden) .search')).toBeTruthy();
     press(OK); // types "a" in search; home must not open a title
     expect(c.detail).not.toHaveBeenCalled();
     (c.search as ReturnType<typeof vi.fn>).mockImplementation(() => Promise.resolve([card]));
@@ -271,15 +357,16 @@ describe('App', () => {
     press(OK); // the result
     await tick();
     expect(visible()?.querySelector('.detail')).toBeTruthy();
-    press(BACK);
-    press(BACK);
-    expect(visible()?.querySelector('.browse')).toBeTruthy();
+    press(BACK); // the title page
+    press(BACK); // Search gives focus to the tabs
+    press(BACK); // Home
+    expect(document.querySelector('.tab.active')?.getAttribute('aria-label')).toBe('Home');
   });
 
   it('cancels while finding peers, and reports a title the engine refuses', async () => {
     const slow = engine({ status: vi.fn(() => Promise.resolve({ phase: 'finding' as const, id: 'abc', stats })) });
-    render(() => <App connect={() => Promise.resolve(health)} engine={slow} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} />);
-    await tick();
+    render(() => <App connect={() => Promise.resolve(health)} engine={slow} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
     press(OK);
     await tick();
     press(OK);
@@ -290,8 +377,8 @@ describe('App', () => {
     expect(visible()?.querySelector('.detail')).toBeTruthy();
     cleanup();
     const refusing = engine({ play: vi.fn(() => Promise.reject(new Error('not a magnet link'))) });
-    render(() => <App connect={() => Promise.resolve(health)} engine={refusing} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} />);
-    await tick();
+    render(() => <App connect={() => Promise.resolve(health)} engine={refusing} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
     press(OK);
     await tick();
     press(OK);

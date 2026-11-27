@@ -1,0 +1,222 @@
+import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TitleCard } from '../../shared/catalog/catalog';
+import type { StreamOption } from '../../shared/catalog/streams';
+import { BrowseTab, PREVIEW_REST_MS, ROW_HEIGHT, type RowSpec } from './BrowseTab';
+import { badgesFrom, runtimeText } from './meta';
+
+const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
+const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode, cancelable: true }));
+const card = (id: string, extra: Partial<TitleCard> = {}): TitleCard => ({ id, kind: 'movie', name: `Title ${id}`, poster: `p/${id}`, background: `b/${id}`, ...extra });
+const focusedTile = () => document.querySelector('.tile.focused .fallback')?.textContent;
+const hero = () => screen.getByTestId('hero');
+const column = () => (document.querySelector('.column') as HTMLElement).style.transform;
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function mount(rows: RowSpec[], extra: Partial<Parameters<typeof BrowseTab>[0]> = {}) {
+  const onOpen = vi.fn();
+  const onResume = vi.fn();
+  const onUp = vi.fn();
+  render(() => <BrowseTab rows={() => rows} onOpen={onOpen} onResume={onResume} onUp={onUp} {...extra} />);
+  return { onOpen, onResume, onUp };
+}
+
+describe('BrowseTab', () => {
+  it('shows the focused title at the top: kind, logo or name, meta, description', async () => {
+    mount([{ id: 'a', title: 'Row A', items: [card('1', { logo: 'l/1', rating: 8.04, year: '2021', runtime: '155 min', genres: ['Action', 'Sci-Fi', 'Drama', 'War'], description: 'Spice' }), card('2', { kind: 'series' })] }]);
+    expect(hero().querySelector('.kind')?.textContent).toBe('Film');
+    expect(hero().querySelector('img.logo')?.getAttribute('src')).toBe('l/1');
+    expect(hero().querySelector('.meta')?.textContent).toBe('8.020212 h 35 minAction · Sci-Fi · Drama');
+    expect(hero().querySelector('.desc')?.textContent).toBe('Spice');
+    press(RIGHT);
+    expect(hero().querySelector('.title-text')?.textContent).toBe('Title 2'); // no logo: the name
+    expect(hero().querySelector('.kind')?.textContent).toBe('Series');
+  });
+
+  it('moves along a row and between rows, each row keeping its place, sliding rows under the top', () => {
+    const { onOpen, onUp } = mount([
+      { id: 'a', title: 'Row A', items: [card('1'), card('2'), card('3')] },
+      { id: 'b', title: 'Row B', note: 'Because you watch Drama', items: [card('4'), card('5')] },
+    ]);
+    expect(focusedTile()).toBe('Title 1');
+    expect(document.querySelector('.tile.focused')?.classList.contains('expanded')).toBe(true);
+    press(RIGHT); press(RIGHT); press(RIGHT); // stops at the end
+    expect(focusedTile()).toBe('Title 3');
+    expect((document.querySelector('.strip') as HTMLElement).style.transform).toBe('translateX(-632px)');
+    press(DOWN);
+    expect(focusedTile()).toBe('Title 4');
+    expect(column()).toBe(`translateY(${-ROW_HEIGHT}px)`);
+    expect(screen.getAllByTestId('row')[0]?.classList.contains('above')).toBe(true);
+    expect(screen.getByText('Because you watch Drama')).toBeTruthy();
+    press(LEFT); // already first
+    press(DOWN); // already last
+    press(UP);
+    expect(focusedTile()).toBe('Title 3'); // remembered
+    press(OK);
+    expect(onOpen).toHaveBeenCalledWith(card('3'));
+    press(UP);
+    press(BACK);
+    expect(onUp).toHaveBeenCalledTimes(2);
+  });
+
+  it('draws Top 10 ranks, Continue watching progress and kind chips; OK on Continue resumes', () => {
+    const { onResume } = mount(
+      [
+        { id: 'c', title: 'Continue watching', type: 'continue', items: [card('9', { kind: 'series' })] },
+        { id: 't', title: 'Top 10', type: 'top10', items: [card('1'), card('2', { kind: 'anime' })] },
+      ],
+      { kindChips: true, progressOf: (c) => (c.id === '9' ? { label: 'S1:E3 · 27 min left', fraction: 0.44 } : undefined) },
+    );
+    expect(document.querySelector('.cw')?.textContent).toBe('S1:E3 · 27 min left');
+    expect((document.querySelector('.cw i') as HTMLElement).style.width).toBe('44%');
+    press(OK);
+    expect(onResume).toHaveBeenCalledWith(card('9', { kind: 'series' }));
+    press(DOWN);
+    expect([...document.querySelectorAll('.rank')].map((e) => e.textContent)).toEqual(['1', '2']);
+    expect([...document.querySelectorAll('.kind-chip')].map((e) => e.textContent)).toEqual(['SERIES', 'ANIME']);
+    press(RIGHT);
+    expect((document.querySelectorAll('.strip')[1] as HTMLElement).style.transform).toBe('translateX(-426px)');
+  });
+
+  it('opens Continue watching like any row when there is no resume', () => {
+    const onOpen = vi.fn();
+    render(() => <BrowseTab rows={() => [{ id: 'c', title: 'Continue', type: 'continue', items: [card('9')] }]} onOpen={onOpen} onUp={() => {}} />);
+    press(OK);
+    expect(onOpen).toHaveBeenCalled();
+  });
+
+  it('loads rows when shown, with skeletons meanwhile, leaving out rows that come back empty or fail', async () => {
+    let finish: (l: TitleCard[]) => void = () => {};
+    const load = vi.fn(() => new Promise<TitleCard[]>((r) => (finish = r)));
+    mount([
+      { id: 'a', title: 'Slow', load },
+      { id: 'b', title: 'Empty', load: () => Promise.resolve([]) },
+      { id: 'c', title: 'Broken', load: () => Promise.reject(new Error('offline')) },
+      { id: 'd', title: 'Plain' },
+    ]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getAllByTestId('skeleton').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('hero')).toBeNull(); // nothing to show yet
+    press(RIGHT); press(OK); // nothing loaded: nothing happens
+    finish([card('1')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getAllByTestId('row').map((r) => r.querySelector('h3')?.textContent)).toEqual(['Slow', 'Plain']);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the top section for the first loaded row while focus is on one still loading', async () => {
+    mount([
+      { id: 'a', title: 'Loading', load: () => new Promise(() => {}) },
+      { id: 'b', title: 'Ready', items: [card('7')] },
+    ]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hero().querySelector('.title-text')?.textContent).toBe('Title 7');
+  });
+
+  it('starts the trailer only after focus rests on a tile, and only there', async () => {
+    const preview = vi.fn((c: TitleCard) => <i data-testid="preview">{c.id}</i>);
+    mount([{ id: 'a', title: 'A', items: [card('1', { trailer: 'yt1' }), card('2', { trailer: 'yt2' }), card('3')] }], { preview });
+    press(RIGHT);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS - 100);
+    press(LEFT); // moved on before the rest: nothing loaded for tile 2
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
+    expect(screen.getByTestId('preview').textContent).toBe('1');
+    expect(preview.mock.calls.map((c) => c[0].id)).toEqual(['1']);
+    press(RIGHT); press(RIGHT); // tile 3 has no trailer
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
+    expect(screen.queryByTestId('preview')).toBeNull();
+  });
+
+  it('adds quality badges to the top section once focus rests, ignoring a lookup that fails', async () => {
+    const badgesOf = vi.fn((c: TitleCard) => (c.id === '1' ? Promise.resolve(['4K', 'HDR']) : Promise.reject(new Error('x'))));
+    mount([{ id: 'a', title: 'A', items: [card('1'), card('2')] }], { badgesOf });
+    await vi.advanceTimersByTimeAsync(800);
+    expect([...hero().querySelectorAll('.badge')].map((b) => b.textContent)).toEqual(['4K', 'HDR']);
+    press(RIGHT);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(hero().querySelectorAll('.badge')).toHaveLength(0);
+  });
+
+  it('keeps the top section quiet without a badge lookup', async () => {
+    mount([{ id: 'a', title: 'A', items: [card('1')] }]);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(hero().querySelectorAll('.badge')).toHaveLength(0);
+  });
+
+  it('gives the keys to a header above the rows until Down, and Up returns to it', () => {
+    const key = vi.fn((a: string) => a === 'right');
+    const { onUp } = mount([{ id: 'a', title: 'A', items: [card('1')] }], {
+      header: { height: 104, element: (focused) => <div data-testid="header">{focused() ? 'on' : 'off'}</div>, key },
+    });
+    expect(screen.getByTestId('header').textContent).toBe('on');
+    expect(focusedTile()).toBeUndefined();
+    press(RIGHT);
+    expect(key).toHaveBeenCalledWith('right');
+    press(DOWN);
+    expect(screen.getByTestId('header').textContent).toBe('off');
+    expect(column()).toBe('translateY(-104px)');
+    press(UP);
+    expect(screen.getByTestId('header').textContent).toBe('on');
+    press(UP);
+    press(BACK);
+    expect(onUp).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays on the header when there are no rows to go down to', () => {
+    mount([], { header: { height: 104, element: () => <div data-testid="header" />, key: () => false } });
+    press(DOWN);
+    press(OK); // nothing to open
+    expect(column()).toBe('translateY(0px)');
+  });
+
+  it('follows rows that change, keeping focus inside them', () => {
+    const [rows, setRows] = createSignal<RowSpec[]>([
+      { id: 'a', title: 'A', items: [card('1')] },
+      { id: 'b', title: 'B', items: [card('2')] },
+    ]);
+    render(() => <BrowseTab rows={rows} onOpen={() => {}} onUp={() => {}} />);
+    press(DOWN);
+    setRows([{ id: 'a', title: 'A', items: [card('1')] }]);
+    expect(focusedTile()).toBe('Title 1');
+  });
+});
+
+describe('BrowseTab edges', () => {
+  it('ignores keys with no rows at all', () => {
+    const { onOpen } = mount([]);
+    press(LEFT); press(OK);
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('fades images in once loaded and hides ones that fail', () => {
+    mount([{ id: 'a', title: 'A', items: [card('1')] }]);
+    const [first, second] = [...document.querySelectorAll('img.poster')] as HTMLImageElement[];
+    first?.dispatchEvent(new Event('load'));
+    expect(first?.classList.contains('in')).toBe(true);
+    hero().querySelector('img')?.dispatchEvent(new Event('error'));
+    expect(hero().querySelector('img')?.classList.contains('broken')).toBe(true);
+    expect(second).toBeUndefined();
+  });
+});
+
+describe('meta', () => {
+  it('writes running times in hours and minutes, or nothing', () => {
+    expect([runtimeText('155 min'), runtimeText('47 min'), runtimeText(''), runtimeText(undefined)]).toEqual(['2 h 35 min', '47 min', '', '']);
+  });
+
+  it('derives badges from the best version', () => {
+    const s = (height: number, extra: Partial<StreamOption> = {}): StreamOption => ({ infoHash: 'x', quality: '1080p', height, seeds: 1, release: 'r', ...extra });
+    expect(badgesFrom([])).toEqual([]);
+    expect(badgesFrom([s(2160, { hdr: 'hdr10', audio: 'eac3' })])).toEqual(['4K', 'HDR', '5.1']);
+    expect(badgesFrom([s(1080, { audio: 'aac' })])).toEqual(['HD']);
+    expect(badgesFrom([s(480, { audio: 'truehd' })])).toEqual(['SD', '5.1']);
+    expect(badgesFrom([s(720, { audio: 'ac3' })])).toEqual(['HD', '5.1']);
+    expect(badgesFrom([s(720, { audio: 'dts' })])).toEqual(['HD', '5.1']);
+  });
+});

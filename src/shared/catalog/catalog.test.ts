@@ -145,6 +145,23 @@ describe('createCatalog lists', () => {
     expect((await catalog.list('movie', 'top', { skip: 10 })).map((c) => c.name)).toEqual(['Later']);
   });
 
+  it('fetches each catalogue page once per session, and asks again after a failure', async () => {
+    let fail = true;
+    const fetchJson = vi.fn((url: string) => {
+      if (url.includes('series') && fail) {
+        fail = false;
+        return Promise.reject(new Error('offline'));
+      }
+      return Promise.resolve({ metas: [meta('tt1', 'A')] });
+    });
+    const catalog = createCatalog(fetchJson);
+    await Promise.all([catalog.list('movie', 'top'), catalog.list('movie', 'top')]);
+    expect(fetchJson).toHaveBeenCalledTimes(1);
+    await expect(catalog.list('series', 'top')).rejects.toThrow('offline');
+    expect(await catalog.list('series', 'top')).toHaveLength(1);
+    expect(fetchJson).toHaveBeenCalledTimes(3);
+  });
+
   it('finds a person\'s films and series by their name, keeping the ones they are in', async () => {
     const catalog = createCatalog(
       fake({

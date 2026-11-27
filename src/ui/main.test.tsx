@@ -23,7 +23,7 @@ describe('screens entry point', () => {
     vi.stubGlobal('tizen', { tvinputdevice: { registerKey }, application: { launch } });
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
     await import('./main');
-    expect(document.querySelector('#root h1')?.textContent).toBe('BingeIt');
+    expect(document.querySelector('#root [data-testid="splash"]')?.textContent).toContain('Keep watching');
     expect(registerKey).toHaveBeenCalled();
     expect(launch).toHaveBeenCalled();
     window.dispatchEvent(new ErrorEvent('error', { message: 'boom' }));

@@ -162,6 +162,16 @@ describe('Search', () => {
     expect(header()).toBe('Results for “aaaaa” · 1 title');
   });
 
+  it('hands focus to the tabs with Up from the keyboard\'s top row', () => {
+    const onUp = vi.fn();
+    render(() => <Search catalog={{ search: vi.fn(() => Promise.resolve([])), rows: vi.fn(() => Promise.resolve(rows)) }} onOpen={() => {}} onBack={() => {}} onUp={onUp} />);
+    press(DOWN);
+    press(UP);
+    expect(onUp).not.toHaveBeenCalled();
+    press(UP);
+    expect(onUp).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves with Back, and ignores keys it has no use for', () => {
     const { onBack } = mount();
     press(415);

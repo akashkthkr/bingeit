@@ -172,6 +172,7 @@ export function mergeSearch(query: string, lists: TitleCard[][]): TitleCard[] {
 
 export function createCatalog(fetchJson: FetchJson, onSourceError: (source: string, error: Error) => void = () => {}) {
   const metas = async (url: string, kind: Kind) => ((await fetchJson(url)) as { metas: Meta[] }).metas.map((m) => card(m, kind));
+  const pages = new Map<string, Promise<TitleCard[]>>();
 
   return {
     /** Home screen rows; a catalogue that fails is left out. */
@@ -198,7 +199,15 @@ export function createCatalog(fetchJson: FetchJson, onSourceError: (source: stri
     async list(kind: Kind, id: string, options: ListOptions = {}): Promise<TitleCard[]> {
       const extra = [options.genre ? `genre=${encodeURIComponent(options.genre)}` : '', options.skip ? `skip=${options.skip}` : ''].filter(Boolean).join('&');
       const base = kind === 'anime' ? `${KITSU}/catalog/anime` : `${CINEMETA}/catalog/${kind}`;
-      return metas(`${base}/${id}${extra ? `/${extra}` : ''}.json`, kind);
+      const url = `${base}/${id}${extra ? `/${extra}` : ''}.json`;
+      // Rows share pages (Top 10 and Popular): each page is fetched once a session; a failure is asked again.
+      let page = pages.get(url);
+      if (!page) {
+        page = metas(url, kind);
+        pages.set(url, page);
+        page.catch(() => pages.delete(url));
+      }
+      return page;
     },
 
     /** A person's films and series: Cinemeta's search matches cast and crew; keep the ones crediting them. */

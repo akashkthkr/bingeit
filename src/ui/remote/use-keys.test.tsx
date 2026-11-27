@@ -21,6 +21,19 @@ describe('useKeys', () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves a key that another part of the screen already handled', () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    render(() => {
+      useKeys(first);
+      useKeys(second);
+      return <div />;
+    });
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 38, cancelable: true }));
+    expect(first).toHaveBeenCalledWith('up');
+    expect(second).not.toHaveBeenCalled();
+  });
+
   it('stays quiet in a screen that is not on top', () => {
     const handler = vi.fn();
     function Quiet() {

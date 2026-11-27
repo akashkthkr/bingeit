@@ -26,7 +26,11 @@ const screens = createServer((req, res) => {
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(APP, 'index.html');
   res.setHeader('Content-Type', TYPES[extname(file)] || 'application/octet-stream');
   res.setHeader('Cache-Control', 'no-store');
-  res.end(readFileSync(file));
+  let body = readFileSync(file);
+  // The TV's video plane (AVPlay) draws nothing on the TV until it plays; a desktop browser shows the
+  // unknown plugin as a pale box over the page. Without AVPlay the screens use an HTML video instead.
+  if (file.endsWith('index.html')) body = Buffer.from(body.toString().replace(/<object id="av-player"[^>]*><\/object>/, ''));
+  res.end(body);
 });
 screens.listen(PORT, '127.0.0.1', () => {
   console.log(`engine  http://127.0.0.1:${enginePort} (cache in ${process.env.BINGEIT_DATA})`);
