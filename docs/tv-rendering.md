@@ -1,0 +1,136 @@
+# How the screens are drawn: a worker, WebGL, and a thin page
+
+Decision note, 2026-11-27. Status: **decided** (measured on the TV). Product owner: buttery smooth
+is a P0 from day 0, with no compromise on the mock's UX; what doesn't exist, we build and open source.
+
+## The problem, measured
+
+On the TV (Tizen 6.5, Chromium 85) one main thread runs our code, lays out and paints the page, **and
+runs YouTube's player**: there is no separate process for frames here. That thread is about 50 times
+slower than a laptop's.
+
+After every DOM optimisation we could make, Home still skimmed at a median of 37-71 ms a frame, and any
+YouTube load froze it. Our own work per key is down to 8-10 ms. What is left is the browser's layout and
+paint, and YouTube, on the same thread.
+
+## What we measured (frame times on the TV, median / 95th percentile, ms)
+
+| Same moves, same TV | Today: DOM | A: WebGL in a worker (hand-written) | B: Lightning + Solid in a worker |
+|---|---|---|---|
+| Skimming a row, 4 keys/s | 37-71 median | 17 / 17 | 17 / 17-33* |
+| Skimming a row, 8 keys/s | not measured | 17 / 17 | 17 / 17 |
+| One step, then the widening | 17-19 median | 17 / 17 | 17 / 17 |
+| While a YouTube player loads on the main thread | stutters | 17 / 17 (main: 216-354) | 17 / 17 (main: 460, max 771) |
+
+\* The first pass over posters never shown before: each new image is uploaded to the GPU on first
+sight. The scheduler in `docs/loading.md` prepares them ahead, at rest.
+
+Also confirmed on the TV:
+- WebGL 1 in a worker, through OffscreenCanvas (`transferControlToOffscreen`);
+- `requestAnimationFrame` in the worker;
+- `createImageBitmap` with resizing, so images are decoded and scaled off the main thread
+  (a median of 51 ms each in the worker);
+- web fonts in the worker (Manrope drawn by the canvas text engine);
+- cross-origin image loads from the worker: the app's access policy allows them. On a laptop, CORS
+  blocks the posters.
+
+## Decision
+
+**The screens run in a worker and draw with WebGL, using Lightning's renderer (`@solidtv/renderer`)
+through `@solidtv/solid`, behind our `WorkerPlatform`. The page's main thread is a thin host.**
+
+- **Why not keep the DOM?** Layout and paint can't leave the main thread, and on this TV YouTube shares
+  that thread. No amount of tuning gives 60 fps through a YouTube load.
+- **Why Lightning and not our own renderer (A)?** Both hold 60 fps. Lightning brings a mature scene
+  graph, rounded/border/shadow/gradient shaders, text, texture memory management, animations, focus
+  management and a Solid binding, all made for set-top boxes (it runs Sky's and Xfinity's apps). We
+  keep Solid and our logic.
+- **What we build:** Lightning dropped its worker mode ("ThreadX") in v3. Our `WorkerPlatform` brings it
+  back on the current renderer, and we will open source it. What the spike taught it:
+  - the screen's canvas is passed in through the settings;
+  - every other canvas the renderer asks for (text measuring, capability probes) is a fresh scratch
+    `OffscreenCanvas`: handing out the screen's shrank it to 1x1;
+  - the pixel ratio is given, since a worker has no `window`;
+  - image decoding support is declared, so no probes run;
+  - fonts reach the worker as blob URLs read by the page.
+
+## Architecture
+
+```
+Page (main thread): the host, kept almost idle
+  keys -> worker (every key, including media keys)
+  Tizen APIs: start the engine, register keys, audio
+  storage: localStorage, snapshotted at start, writes forwarded
+  overlays positioned by the worker: YouTube (one persistent player), AVPlay video
+  development: dev remote, mute, frame probe (frame times reported by the worker)
+
+Worker: the app
+  WorkerPlatform + Lightning WebGL renderer + @solidtv/solid
+  every screen, focus, animation, image scheduling (docs/loading.md)
+  catalogue, history, library, requests: the existing modules, unchanged
+  talks to the engine (http://127.0.0.1:8642) directly
+
+Engine (Node 12 service, its own process): unchanged
+```
+
+- **One message protocol between page and worker,** typed in `src/shared/`.
+  - The page sends keys, storage, video events and overlay states.
+  - The worker sends overlay placements (where the YouTube player or video sits),
+    player commands, storage writes and probe lines.
+- **Resolution independence:**
+  - the app draws in design units on a 1920x1080 logical canvas, and the renderer scales it to
+    the screen;
+  - `tokens.ts` stays the single source of sizes, read by every screen;
+  - checked at 1280x720, 1920x1080 and 3840x2160 as before.
+- **Video:** the canvas is transparent where video plays, so AVPlay's plane shows through it, as
+  the page does today.
+- **YouTube:** one persistent player hosted by the page, placed over the widened tile, the title
+  page's backdrop or the full trailer, at the rectangle the worker sends.
+
+## Tests
+
+- The same component tree renders as HTML under jsdom when `SOLIDTV_DOM_RENDERING` is set and
+  `Config.domRendererEnabled` is on. Screens keep their testing-library tests.
+- The protocol, the host and the `WorkerPlatform` have their own unit tests.
+- 100% coverage stays a commit gate.
+- Smoothness is gated on the TV with the frame probe: median about 17 ms, 95th percentile under
+  20 ms while moving.
+
+## Migration
+
+The DOM app stays installed until the new one matches it on the main journeys. Then it is removed.
+Each phase is test-first, measured on the TV, and committed in small steps.
+
+1. **Foundation:**
+   - the host and protocol, the worker app and `WorkerPlatform`;
+   - tokens and fonts in the renderer;
+   - the DOM-renderer test setup;
+   - the frame probe fed by the worker;
+   - the dev remote, mute, and the image scheduler.
+2. **Home:**
+   - shell: tabs and clock;
+   - the hero (backdrop overlays, logo, meta line, description);
+   - rows, Top 10 ranks, Continue watching;
+   - the widening as a clipped reveal, the still ring;
+   - the persistent preview player;
+   - the loading priorities.
+3. **Title:** the title page, its sections and the versions sheet, the person page, the full trailer.
+4. **Search, filters and their side sheets, My List.**
+5. **Starting and playing:**
+   - the version race;
+   - the player overlay over AVPlay;
+   - the Audio & Subtitles strip, episodes, the next-episode card, buffering;
+   - subtitles drawn by the renderer.
+6. **Splash and logo,** toasts and problem screens. Then remove the DOM screens.
+
+## Risks and how we check them
+
+- **GPU memory:** a texture budget in the renderer, with decoded backdrops limited as in
+  `docs/loading.md`. Measured on the TV.
+- **Text quality** of the canvas text engine against the browser's: compare in screenshots. SDF fonts
+  can come later if needed.
+- **The logo's reel glyph (SVG):** drawn to a canvas in the worker, or pre-rendered at build time.
+- **Input while YouTube loads:** keys reach the worker through the main thread, so during a player's
+  first load they arrive late. One persistent player loads once, at an idle moment.
+- **Library changes:** `@solidtv/*` versions are pinned; the `WorkerPlatform` depends on the
+  `Platform` interface only.
