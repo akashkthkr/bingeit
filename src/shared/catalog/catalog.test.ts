@@ -117,6 +117,17 @@ describe('createCatalog lists', () => {
     });
   });
 
+  it('decodes the HTML entities the catalogues leave in names, descriptions, people and episodes', async () => {
+    const catalog = createCatalog(
+      fake({
+        [`${CM}/catalog/movie/top.json`]: { metas: [meta('tt1', 'Tom &amp; Jerry', { description: '&quot;Run&quot; &lt;now&gt; &#8211; &#x2014;', cast: ['Judith O&apos;Dea', 'Bill &#39;B&#39;'], director: ['A &amp; B'] })] },
+        [`${CM}/meta/series/tt2.json`]: { meta: { id: 'tt2', name: 'S', videos: [{ id: 'tt2:1:1', season: 1, episode: 1, name: 'Rock &amp; Roll', overview: 'It&apos;s on &unknown;' }] } },
+      }),
+    );
+    expect((await catalog.list('movie', 'top'))[0]).toMatchObject({ name: 'Tom & Jerry', description: '"Run" <now> – —', cast: ["Judith O'Dea", "Bill 'B'"], director: ['A & B'] });
+    expect((await catalog.detail({ id: 'tt2', kind: 'series', name: 'S' })).episodes[0]).toMatchObject({ name: 'Rock & Roll', overview: "It's on &unknown;" });
+  });
+
   it('keeps a bare entry to what it has, and an anime entry\'s IMDb id', async () => {
     const catalog = createCatalog(
       fake({

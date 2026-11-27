@@ -95,8 +95,18 @@ interface Meta {
 }
 
 
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/** Catalogue text can carry HTML entities ("O&apos;Dea"); the screens show text, so decode them. Unknown ones stay. */
+export function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, code: string) => {
+    if (code[0] === '#') return String.fromCodePoint(code[1] === 'x' || code[1] === 'X' ? Number.parseInt(code.slice(2), 16) : Number(code.slice(1)));
+    return NAMED[code.toLowerCase()] ?? whole;
+  });
+}
+
 function card(meta: Meta, kind: Kind): TitleCard {
-  const out: TitleCard = { id: meta.id, kind, name: meta.name };
+  const out: TitleCard = { id: meta.id, kind, name: decodeEntities(meta.name) };
   if (meta.releaseInfo) out.year = meta.releaseInfo;
   if (meta.poster) out.poster = meta.poster;
   if (meta.background) out.background = meta.background;
@@ -104,11 +114,11 @@ function card(meta: Meta, kind: Kind): TitleCard {
   if (rating > 0) out.rating = rating;
   if (meta.imdb_id) out.imdbId = meta.imdb_id;
   if (meta.logo) out.logo = meta.logo;
-  if (meta.description) out.description = meta.description;
+  if (meta.description) out.description = decodeEntities(meta.description);
   if (meta.runtime) out.runtime = meta.runtime;
   if (meta.genres?.length) out.genres = meta.genres;
-  if (meta.cast?.length) out.cast = meta.cast;
-  if (meta.director?.length) out.director = meta.director;
+  if (meta.cast?.length) out.cast = meta.cast.map(decodeEntities);
+  if (meta.director?.length) out.director = meta.director.map(decodeEntities);
   const trailer = meta.trailers?.find((t) => t.source)?.source;
   if (trailer) out.trailer = trailer;
   return out;
@@ -123,9 +133,9 @@ export interface ListOptions {
 
 function episodes(meta: Meta): Episode[] {
   const list = (meta.videos ?? []).map((v) => {
-    const e: Episode = { id: v.id, season: v.season, episode: (v.episode ?? v.number) as number, name: (v.name ?? v.title) as string };
+    const e: Episode = { id: v.id, season: v.season, episode: (v.episode ?? v.number) as number, name: decodeEntities((v.name ?? v.title) as string) };
     if (v.thumbnail) e.thumbnail = v.thumbnail;
-    if (v.overview) e.overview = v.overview;
+    if (v.overview) e.overview = decodeEntities(v.overview);
     if (v.released) e.released = v.released;
     return e;
   });
@@ -207,7 +217,8 @@ export function createCatalog(fetchJson: FetchJson, onSourceError: (source: stri
     async detail(title: TitleCard): Promise<TitleDetail> {
       const url = title.kind === 'anime' ? `${KITSU}/meta/anime/${title.id}.json` : `${CINEMETA}/meta/${title.kind}/${title.id}.json`;
       const { meta } = (await fetchJson(url)) as { meta: Meta };
-      return { ...card(meta, title.kind), genres: meta.genres ?? [], cast: meta.cast ?? [], episodes: episodes(meta) };
+      const known = card(meta, title.kind);
+      return { ...known, genres: meta.genres ?? [], cast: known.cast ?? [], episodes: episodes(meta) };
     },
 
     async streams(target: Playable): Promise<StreamOption[]> {
