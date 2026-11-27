@@ -33,7 +33,9 @@ describe('service entry point', () => {
     const main = await import('./main');
     expect(await main.onStart()).toBe(SERVICE_PORT);
     main.onRequest();
-    expect(await get('/api/health')).toMatchObject({ app: 'bingeit', version: '9.9.9', runtime: `node ${process.version}` });
+    const health = await get('/api/health');
+    expect(health).toMatchObject({ app: 'bingeit', version: '9.9.9', runtime: `node ${process.version}` });
+    expect(health.uptimeSeconds).toBeLessThan(5); // since this service started, not the process
     expect(await get('/api/status')).toEqual({ phase: 'idle' });
     expect(await fs.readdir(path.join(data, 'cache'))).toEqual([]);
     await main.onStop();

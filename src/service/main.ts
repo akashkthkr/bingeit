@@ -12,6 +12,8 @@ import { createDiscovery } from './torrent/discovery';
 let stopAll: (() => Promise<void>) | undefined;
 
 export async function onStart(): Promise<number> {
+  // Not process.uptime(): on the TV one wrt-service process hosts every app's service.
+  const startedAt = Date.now();
   const hashPool = createHashPool({ workers: CONFIG.hashWorkers });
   const engine = createEngine({
     cacheRoot: path.join(process.env.BINGEIT_DATA ?? CONFIG.dataDir, 'cache'),
@@ -31,7 +33,7 @@ export async function onStart(): Promise<number> {
     host: process.env.BINGEIT_LISTEN ?? '127.0.0.1',
     version: process.env.BINGEIT_VERSION ?? '0.0.0-dev',
     runtime: `node ${process.version}`,
-    uptimeSeconds: () => process.uptime(),
+    uptimeSeconds: () => (Date.now() - startedAt) / 1000,
     engine,
   });
   stopAll = async () => {
