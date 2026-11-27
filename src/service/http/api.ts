@@ -85,6 +85,34 @@ function stream(req: http.IncomingMessage, res: http.ServerResponse, engine: Eng
   pipeline(session.createReadStream(file, { start: range.start, end: range.end }), res, () => {});
 }
 
+interface RaceBody {
+  candidates?: Array<{ magnet?: unknown; fileIndex?: unknown; bitrateBps?: unknown; height?: unknown; label?: unknown }>;
+}
+
+async function race(req: http.IncomingMessage, res: http.ServerResponse, engine: Engine): Promise<void> {
+  let body: RaceBody;
+  try {
+    body = JSON.parse(String(await readBody(req))) as RaceBody;
+  } catch {
+    return send(res, 400, { error: 'body must be JSON' });
+  }
+  const list = Array.isArray(body.candidates) ? body.candidates : [];
+  if (list.length === 0 || list.some((c) => typeof c.magnet !== 'string')) return send(res, 400, { error: 'candidates need a magnet each' });
+  try {
+    await engine.race(
+      list.map((c) => ({
+        source: typeof c.fileIndex === 'number' ? { magnet: c.magnet as string, fileIndex: c.fileIndex } : { magnet: c.magnet as string },
+        bitrateBps: Number(c.bitrateBps) || 0,
+        height: Number(c.height) || 0,
+        label: String(c.label ?? ''),
+      })),
+    );
+    send(res, 204);
+  } catch (error) {
+    send(res, 400, { error: (error as Error).message });
+  }
+}
+
 async function seekHint(req: http.IncomingMessage, res: http.ServerResponse, engine: Engine): Promise<void> {
   let fraction = NaN;
   try {
@@ -129,6 +157,7 @@ export async function handleEngineRoute(req: http.IncomingMessage, res: http.Ser
   else if (method === 'POST' && path === '/api/play') await play(req, res, engine);
   else if (method === 'POST' && path === '/api/stop') send(res, 204, await engine.stop());
   else if (method === 'POST' && path === '/api/seek') await seekHint(req, res, engine);
+  else if (method === 'POST' && path === '/api/race') await race(req, res, engine);
   else if (method === 'POST' && path === '/api/log') await log(req, res);
   else if (method === 'GET' && path === '/api/log') send(res, 200, uiLog);
   else if ((method === 'GET' || method === 'HEAD') && path.startsWith('/stream/')) stream(req, res, engine, path.slice(8));

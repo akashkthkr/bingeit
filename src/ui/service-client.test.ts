@@ -93,6 +93,15 @@ describe('engineClient', () => {
     await expect(engineClient({ fetch }).play('x')).rejects.toThrow('not a magnet link');
   });
 
+  it('starts a race, and passes on a refusal', async () => {
+    const ok = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
+    const c = [{ magnet: 'm', bitrateBps: 1, height: 1080, label: 'x' }];
+    await engineClient({ fetch: ok }).race(c);
+    expect(ok).toHaveBeenCalledWith(`http://127.0.0.1:${SERVICE_PORT}/api/race`, { method: 'POST', body: JSON.stringify({ candidates: c }) });
+    const no = vi.fn(() => reply(400, { error: 'not a magnet link' }));
+    await expect(engineClient({ fetch: no }).race(c)).rejects.toThrow('not a magnet link');
+  });
+
   it('reads status, stops, and builds stream addresses', async () => {
     const fetch = vi.fn((url: string) => (url.endsWith('stop') ? Promise.resolve(new Response(null, { status: 204 })) : reply(200, { phase: 'idle' })));
     const client = engineClient({ fetch });

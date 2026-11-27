@@ -36,6 +36,8 @@ export async function connect(deps: ClientDeps, { attempts = 40, delayMs = 250 }
 /** The engine API, for screens that start and watch a title. */
 export interface EngineClient {
   play(magnet: string, fileIndex?: number): Promise<string>;
+  /** Starts the start-up race between versions; the winner shows up in status() as ready. */
+  race(candidates: Array<{ magnet: string; fileIndex?: number; bitrateBps: number; height: number; label: string }>): Promise<void>;
   status(): Promise<EngineStatus>;
   stop(): Promise<void>;
   streamUrl(id: string): string;
@@ -52,6 +54,10 @@ export function engineClient(deps: Pick<ClientDeps, 'fetch'>): EngineClient {
       const body = (await res.json()) as { id?: string; error?: string };
       if (!res.ok) throw new Error(body.error);
       return body.id as string;
+    },
+    async race(candidates) {
+      const res = await deps.fetch(`${ENGINE}/api/race`, { method: 'POST', body: JSON.stringify({ candidates }) });
+      if (!res.ok) throw new Error(((await res.json()) as { error?: string }).error);
     },
     status: async () => (await (await deps.fetch(`${ENGINE}/api/status`)).json()) as EngineStatus,
     async stop() {

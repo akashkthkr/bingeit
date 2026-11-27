@@ -87,6 +87,17 @@ describe('engine API', () => {
     expect(json(await call('GET', '/api/status')).fileIndex).toBe(0);
   });
 
+  it('races versions, and refuses races without candidates or with bad ones', async () => {
+    const c = { magnet: magnet(), fileIndex: 0, bitrateBps: 100, height: 1080, label: '1080p' };
+    expect((await call('POST', '/api/race', JSON.stringify({ candidates: [c, { magnet: `magnet:?xt=urn:btih:${'9'.repeat(40)}` }] }))).status).toBe(204);
+    expect(json(await call('GET', '/api/status')).phase).toBe('racing');
+    expect((await call('POST', '/api/race', JSON.stringify({ candidates: [] }))).status).toBe(400);
+    expect((await call('POST', '/api/race', JSON.stringify({}))).status).toBe(400);
+    expect((await call('POST', '/api/race', JSON.stringify({ candidates: [{ label: 'x' }] }))).status).toBe(400);
+    expect((await call('POST', '/api/race', 'not json')).status).toBe(400);
+    expect(json(await call('POST', '/api/race', JSON.stringify({ candidates: [{ magnet: 'nope' }] })))).toEqual({ error: 'not a magnet link' });
+  });
+
   it('takes a hint of where the player is about to seek', async () => {
     await playReady();
     expect((await call('POST', '/api/seek', JSON.stringify({ fraction: 0.5 }))).status).toBe(204);
