@@ -1,0 +1,181 @@
+// What there is to watch: films and series from Cinemeta, anime from Kitsu,
+// torrents from Torrentio and subtitles from OpenSubtitles, all public Stremio
+// add-ons with no account. They allow cross-origin requests, so the screens
+// can call them directly.
+import { parseTorrentioStream, rankStreams, type StreamOption, type TorrentioStream } from './streams';
+
+export type Kind = 'movie' | 'series' | 'anime';
+
+export interface TitleCard {
+  id: string;
+  kind: Kind;
+  name: string;
+  year?: string;
+  poster?: string;
+  background?: string;
+  rating?: number;
+  /** Anime entries carry their IMDb id, so the same show from Cinemeta can be dropped. */
+  imdbId?: string;
+}
+
+export interface Episode {
+  id: string;
+  season: number;
+  episode: number;
+  name: string;
+  thumbnail?: string;
+  overview?: string;
+  released?: string;
+}
+
+export interface TitleDetail extends TitleCard {
+  description?: string;
+  runtime?: string;
+  logo?: string;
+  genres: string[];
+  cast: string[];
+  episodes: Episode[];
+}
+
+export interface Row {
+  title: string;
+  items: TitleCard[];
+}
+
+export interface Subtitle {
+  id: string;
+  lang: string;
+  url: string;
+}
+
+/** What to fetch torrents or subtitles for: a film, or an episode id like tt123:1:2 / kitsu:11:1. */
+export interface Playable {
+  kind: 'movie' | 'series';
+  id: string;
+}
+
+export type FetchJson = (url: string) => Promise<unknown>;
+
+const CINEMETA = 'https://v3-cinemeta.strem.io';
+const KITSU = 'https://anime-kitsu.strem.fun';
+const TORRENTIO = 'https://torrentio.strem.fun';
+const SUBTITLES = 'https://opensubtitles-v3.strem.io';
+
+interface Meta {
+  id: string;
+  name: string;
+  imdb_id?: string;
+  poster?: string;
+  background?: string;
+  logo?: string;
+  releaseInfo?: string;
+  imdbRating?: string;
+  description?: string;
+  runtime?: string;
+  genres?: string[];
+  cast?: string[];
+  videos?: Array<{ id: string; season: number; episode?: number; number?: number; name?: string; title?: string; thumbnail?: string; overview?: string; released?: string }>;
+}
+
+const ROWS: Array<{ title: string; url: string; kind: Kind }> = [
+  { title: 'Popular movies', url: `${CINEMETA}/catalog/movie/top.json`, kind: 'movie' },
+  { title: 'Popular series', url: `${CINEMETA}/catalog/series/top.json`, kind: 'series' },
+  { title: 'Trending anime', url: `${KITSU}/catalog/anime/kitsu-anime-trending.json`, kind: 'anime' },
+  { title: 'Top rated movies', url: `${CINEMETA}/catalog/movie/imdbRating.json`, kind: 'movie' },
+];
+
+function card(meta: Meta, kind: Kind): TitleCard {
+  const out: TitleCard = { id: meta.id, kind, name: meta.name };
+  if (meta.releaseInfo) out.year = meta.releaseInfo;
+  if (meta.poster) out.poster = meta.poster;
+  if (meta.background) out.background = meta.background;
+  const rating = Number.parseFloat(meta.imdbRating ?? '');
+  if (rating > 0) out.rating = rating;
+  if (meta.imdb_id) out.imdbId = meta.imdb_id;
+  return out;
+}
+
+function episodes(meta: Meta): Episode[] {
+  const list = (meta.videos ?? []).map((v) => {
+    const e: Episode = { id: v.id, season: v.season, episode: (v.episode ?? v.number) as number, name: (v.name ?? v.title) as string };
+    if (v.thumbnail) e.thumbnail = v.thumbnail;
+    if (v.overview) e.overview = v.overview;
+    if (v.released) e.released = v.released;
+    return e;
+  });
+  // Specials (season 0) after the regular seasons.
+  const order = (e: Episode) => (e.season === 0 ? Number.MAX_SAFE_INTEGER : e.season);
+  return list.sort((a, b) => order(a) - order(b) || a.episode - b.episode);
+}
+
+const settled = async <T>(promise: Promise<T>, fallback: T): Promise<T> => {
+  try {
+    return await promise;
+  } catch {
+    return fallback;
+  }
+};
+
+/**
+ * One list from many: an anime entry replaces the same show from Cinemeta;
+ * exact name matches first, then names starting with the query, and within
+ * each group the kinds take turns by their own rank.
+ */
+export function mergeSearch(query: string, lists: TitleCard[][]): TitleCard[] {
+  const q = query.toLowerCase();
+  const anime = new Set(lists.flat().map((c) => c.imdbId).filter(Boolean));
+  const kept = lists.map((list) => list.filter((c) => c.kind === 'anime' || !anime.has(c.id)));
+  const turns: TitleCard[] = [];
+  for (let rank = 0; kept.some((list) => rank < list.length); rank++) for (const list of kept) if (list[rank]) turns.push(list[rank] as TitleCard);
+  const score = (c: TitleCard) => (c.name.toLowerCase() === q ? 0 : c.name.toLowerCase().startsWith(q) ? 1 : 2);
+  return turns.map((c, i) => ({ c, i, s: score(c) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.c);
+}
+
+export function createCatalog(fetchJson: FetchJson) {
+  const metas = async (url: string, kind: Kind) => ((await fetchJson(url)) as { metas: Meta[] }).metas.map((m) => card(m, kind));
+
+  return {
+    /** Home screen rows; a catalogue that fails is left out. */
+    async rows(): Promise<Row[]> {
+      const rows = await Promise.all(ROWS.map(async (r) => ({ title: r.title, items: await settled(metas(r.url, r.kind), []) })));
+      return rows.filter((r) => r.items.length > 0);
+    },
+
+    /** Films, series and anime in one list. */
+    async search(query: string): Promise<TitleCard[]> {
+      const q = query.trim();
+      if (!q) return [];
+      const term = encodeURIComponent(q);
+      const lists = await Promise.all([
+        settled(metas(`${CINEMETA}/catalog/movie/top/search=${term}.json`, 'movie'), []),
+        settled(metas(`${CINEMETA}/catalog/series/top/search=${term}.json`, 'series'), []),
+        settled(metas(`${KITSU}/catalog/anime/kitsu-anime-list/search=${term}.json`, 'anime'), []),
+      ]);
+      return mergeSearch(q, lists);
+    },
+
+    async detail(title: TitleCard): Promise<TitleDetail> {
+      const url = title.kind === 'anime' ? `${KITSU}/meta/anime/${title.id}.json` : `${CINEMETA}/meta/${title.kind}/${title.id}.json`;
+      const { meta } = (await fetchJson(url)) as { meta: Meta };
+      const out: TitleDetail = { ...card(meta, title.kind), genres: meta.genres ?? [], cast: meta.cast ?? [], episodes: episodes(meta) };
+      if (meta.description) out.description = meta.description;
+      if (meta.runtime) out.runtime = meta.runtime;
+      if (meta.logo) out.logo = meta.logo;
+      return out;
+    },
+
+    async streams(target: Playable): Promise<StreamOption[]> {
+      const { streams } = (await fetchJson(`${TORRENTIO}/stream/${target.kind}/${target.id}.json`)) as { streams: TorrentioStream[] };
+      return rankStreams(streams.map(parseTorrentioStream).filter((s): s is StreamOption => s !== undefined));
+    },
+
+    /** English first: the default the player turns on. */
+    async subtitles(target: Playable): Promise<Subtitle[]> {
+      const { subtitles } = (await fetchJson(`${SUBTITLES}/subtitles/${target.kind}/${target.id}.json`)) as { subtitles: Subtitle[] };
+      const list = subtitles.map(({ id, lang, url }) => ({ id, lang, url }));
+      return [...list.filter((s) => s.lang === 'eng'), ...list.filter((s) => s.lang !== 'eng')];
+    },
+  };
+}
+
+export type Catalog = ReturnType<typeof createCatalog>;
