@@ -281,7 +281,9 @@ describe('App', () => {
     press(OK);
     await tick();
     expect(e.play).toHaveBeenCalledWith('magnet:?xt=urn:btih:b', 3);
-    expect(c.detail).not.toHaveBeenCalled();
+    // Straight to playing, no title page first: details are only fetched afterwards, for the player's episodes.
+    const first = (f: unknown) => (f as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0] ?? Infinity;
+    expect(first(c.detail)).toBeGreaterThan(first(e.play));
     await vi.advanceTimersByTimeAsync(2000);
     expect(p.seek).toHaveBeenCalledWith(600_000);
     expect(c.subtitles).toHaveBeenCalledWith({ kind: 'series', id: 'tt1:2:5' });
@@ -398,6 +400,177 @@ describe('App', () => {
     expect(c.detail).toHaveBeenLastCalledWith({ id: 'tt8', kind: 'movie', name: 'Arrival' });
   });
 
+  describe('from the player', () => {
+    const show = { id: 'tt1', kind: 'series' as const, name: 'Show', logo: 'l/1' };
+    const eps = [
+      { id: 'tt1:1:1', season: 1, episode: 1, name: 'One' },
+      { id: 'tt1:1:2', season: 1, episode: 2, name: 'Two' },
+    ];
+    const s1 = { infoHash: 'h1', quality: '1080p' as const, height: 1080, seeds: 9, release: 'R1' };
+    const s2 = { infoHash: 'h2', quality: '720p' as const, height: 720, seeds: 9, release: 'R2' };
+    /** Opens the show and plays its first episode, until the picture moves. */
+    async function playing(c: Catalog, e: EngineClient) {
+      const p = player();
+      (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 3_000_000 });
+      p.currentMs = () => 60_000;
+      render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} library={lib()} />);
+      await start();
+      press(OK); // the show's page
+      await tick();
+      press(OK); // Play S1:E1
+      await vi.advanceTimersByTimeAsync(1000);
+      const emit = (p.onEvent as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as (e: { type: 'time'; ms: number }) => void;
+      emit({ type: 'time', ms: 60_000 });
+      await tick();
+      return { p, emit };
+    }
+    function show1(): Catalog {
+      const c = catalog();
+      c.list = vi.fn(() => Promise.resolve([show]));
+      c.detail = vi.fn(() => Promise.resolve({ ...show, genres: [], cast: [], episodes: eps }));
+      c.streams = vi.fn(() => Promise.resolve([s1]));
+      return c;
+    }
+    const controls = () => [...document.querySelectorAll('.controls .btn')].map((b) => b.textContent);
+
+    it('plays the next episode, and another from the episodes, each racing its versions', async () => {
+      const c = show1();
+      const e = engine();
+      await playing(c, e);
+      expect(controls()).toEqual(['Audio & Subtitles', 'Episodes', 'Next episode', 'Version · 1080p']);
+      press(DOWN); press(RIGHT); press(RIGHT);
+      press(OK); // Next episode
+      await tick();
+      expect(c.streams).toHaveBeenLastCalledWith({ kind: 'series', id: 'tt1:1:2' });
+      expect(e.play).toHaveBeenLastCalledWith('magnet:?xt=urn:btih:h1&dn=R1', undefined);
+      expect(visible()?.querySelector('.starting h2')?.textContent).toBe('S1:E2 · Two');
+    });
+
+    it('says when nobody shares the next episode, or it cannot be looked up', async () => {
+      const c = show1();
+      await playing(c, engine());
+      (c.streams as ReturnType<typeof vi.fn>).mockResolvedValueOnce([]);
+      press(DOWN); press(RIGHT); press(RIGHT);
+      press(OK);
+      await tick();
+      expect(screen.getAllByRole('status').some((e) => e.textContent === 'Nobody is sharing S1:E2 right now')).toBe(true);
+      (c.streams as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('offline'));
+      press(OK);
+      await tick();
+      expect(screen.getAllByRole('status').some((e) => e.textContent?.startsWith('Could not look up that episode'))).toBe(true);
+    });
+
+    it('switches to another version where it was, or back to the best one', async () => {
+      const c = show1();
+      (c.streams as ReturnType<typeof vi.fn>).mockResolvedValue([s1, s2]);
+      const e = engine();
+      const { p } = await playing(c, e);
+      press(DOWN); press(RIGHT); press(RIGHT); press(RIGHT);
+      press(OK); // Version
+      await tick();
+      expect([...document.querySelectorAll('.opt')].map((o) => o.textContent?.slice(0, 14))).toEqual(['✓Best automati', '1080p9 sharing', '720p9 sharing']);
+      press(DOWN); press(DOWN);
+      press(OK); // 720p
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(e.play).toHaveBeenLastCalledWith('magnet:?xt=urn:btih:h2&dn=R2', undefined);
+      expect(p.seek).toHaveBeenLastCalledWith(60_000); // where it was
+    });
+
+    it('restarts on the best version, or says when there is none or it cannot look', async () => {
+      const c = show1();
+      const e = engine();
+      await playing(c, e);
+      const version = async () => {
+        press(DOWN); press(RIGHT); press(RIGHT); press(RIGHT);
+        press(OK);
+        await tick();
+        press(OK); // Best automatically
+        await tick();
+      };
+      (c.streams as ReturnType<typeof vi.fn>).mockResolvedValueOnce([s1]).mockResolvedValueOnce([]);
+      await version();
+      expect(screen.getAllByRole('status').some((e) => e.textContent === 'Nobody is sharing another version right now')).toBe(true);
+      (c.streams as ReturnType<typeof vi.fn>).mockResolvedValueOnce([s1]).mockRejectedValueOnce(new Error('offline'));
+      press(UP);
+      await version();
+      expect(screen.getAllByRole('status').some((e) => e.textContent?.startsWith('Could not look up versions'))).toBe(true);
+      press(UP);
+      await version();
+      expect(e.play).toHaveBeenLastCalledWith('magnet:?xt=urn:btih:h1&dn=R1', undefined);
+    });
+
+    it('keeps playing without episodes when they cannot be looked up, and lists a film\'s versions without free copies when those cannot', async () => {
+      const c = show1();
+      const e = engine();
+      const p = player();
+      render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} library={lib()} />);
+      await start();
+      press(OK);
+      await tick();
+      (c.detail as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('offline')); // the player's lookup
+      press(OK);
+      await vi.advanceTimersByTimeAsync(1000);
+      (p.onEvent as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0]({ type: 'time', ms: 1 });
+      await tick();
+      expect(controls()).toEqual(['Audio & Subtitles', 'Version · 1080p']);
+      cleanup();
+      const film = catalog();
+      film.free = vi.fn(() => Promise.reject(new Error('offline')));
+      const p2 = player();
+      render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={film} createPlayer={() => p2} fetchText={fetchText} history={memory()} library={lib()} />);
+      await start();
+      press(OK);
+      await tick();
+      press(OK); // Play
+      await vi.advanceTimersByTimeAsync(1000);
+      (p2.onEvent as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0]({ type: 'time', ms: 1 });
+      await tick();
+      press(DOWN); press(RIGHT);
+      press(OK);
+      await tick();
+      expect(screen.getByRole('dialog', { name: 'Versions' })).toBeTruthy();
+      expect(document.querySelectorAll('.opt').length).toBeGreaterThan(1);
+    });
+
+    it('switches a film to its free copy, and plays its free copy without a version button', async () => {
+      const c = catalog();
+      c.free = vi.fn(() => Promise.resolve([{ url: 'https://archive/f.mp4', height: 720, sizeBytes: 1, source: 'Internet Archive', license: 'CC' }]));
+      const e = engine();
+      const p = player();
+      (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 3_000_000 });
+      render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} library={lib()} />);
+      await start();
+      press(OK);
+      await tick();
+      for (let i = 0; i < 5; i++) press(RIGHT);
+      press(OK); // Versions, on the title page
+      await tick();
+      press(DOWN); press(DOWN);
+      press(OK); // the torrent
+      await vi.advanceTimersByTimeAsync(1000);
+      (p.onEvent as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0]({ type: 'time', ms: 1 });
+      await tick();
+      const roll = () => (p.onEvent as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0]({ type: 'time', ms: 1 });
+      press(DOWN); press(RIGHT);
+      press(OK); // Version, in the player
+      await tick();
+      press(DOWN); press(DOWN);
+      press(OK); // the same torrent again: it restarts on it
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(e.play).toHaveBeenCalledTimes(2);
+      roll();
+      await tick();
+      press(DOWN); press(RIGHT);
+      press(OK);
+      await tick();
+      press(DOWN);
+      press(OK); // the free copy
+      await tick();
+      expect(p.open).toHaveBeenLastCalledWith('https://archive/f.mp4');
+      expect(controls()).toEqual(['Audio & Subtitles']);
+    });
+  });
+
   it('plays a free copy straight from its site, without the engine', async () => {
     const e = engine();
     const p = player();
@@ -411,6 +584,8 @@ describe('App', () => {
     await tick();
     expect(e.play).not.toHaveBeenCalled();
     expect(p.open).toHaveBeenCalledWith('https://archive.org/download/x/x.mp4');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(e.status).not.toHaveBeenCalled(); // a free copy has no download to report
   });
 
   it('opens search from home, and only the screen on top hears the remote', async () => {

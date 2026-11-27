@@ -255,7 +255,8 @@ img.broken { visibility: hidden; }
 .start-foot { position: absolute; left: var(--gutter); bottom: 90px; font-size: 22px; color: var(--muted); }
 
 /* Player */
-.player { position: absolute; inset: 0; background: #000; }
+/* Transparent: on the TV the video plane is behind the page; the desktop fallback video brings its own black. */
+.player { position: absolute; inset: 0; }
 .player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
 .ov { position: absolute; inset: 0; transition: opacity 300ms; }
 .ov.hidden { opacity: 0; }
@@ -292,9 +293,13 @@ img.broken { visibility: hidden; }
 .next-card b { display: block; font-size: 22px; color: var(--muted); font-weight: 600; }
 .next-card h4 { margin: 6px 0 14px; font-size: 28px; }
 .next-card .bar i { transition: width 1s linear; }
+.next-keys { margin-top: 14px; font-size: 20px; color: var(--muted); }
 .cue { position: absolute; left: 0; right: 0; bottom: 120px; text-align: center; transition: bottom 300ms; pointer-events: none; }
 .cue span { display: inline-block; padding: 6px 16px; background: rgba(0, 0, 0, 0.72); border-radius: 6px; font-weight: 600; }
 .ov:not(.hidden) ~ .cue { bottom: 330px; }
+.cue.small { font-size: 30px; }
+.cue.medium { font-size: 40px; }
+.cue.large { font-size: 52px; }
 .buffering { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 760px; padding: 36px 44px; border-radius: 20px; background: rgba(12, 12, 18, 0.88); text-align: center; }
 .spinner { width: 64px; height: 64px; margin: 0 auto 20px; border-radius: 50%; border: 6px solid rgba(255, 255, 255, 0.15); border-top-color: var(--accent); animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -302,7 +307,11 @@ img.broken { visibility: hidden; }
 .buffering p { margin: 12px 0 0; font-size: 22px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .toast { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); z-index: 60; padding: 18px 30px; border-radius: 14px; background: rgba(20, 20, 28, 0.95); font-size: 24px; font-weight: 600; animation: rise 250ms var(--ease); }
 .bottom-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 41; padding: 40px 0 70px; background: linear-gradient(transparent, rgba(8, 8, 12, 0.96) 22%); animation: rise 260ms var(--ease); }
+.bottom-sheet { overflow: hidden; }
 .bottom-sheet h2 { margin: 0 0 20px var(--gutter); font-size: 30px; }
+/* The player's episodes sit in the sheet's flow; the title page's strip is placed absolutely in its section. */
+.eps-track .eps { position: relative; }
+.ep .playing-now { color: var(--accent); }
 
 /* Panels over the video: the picture keeps playing, undimmed above the strip. */
 .glass { position: absolute; left: 0; right: 0; bottom: 0; z-index: 41; padding: 34px var(--gutter) 44px;
@@ -313,9 +322,17 @@ img.broken { visibility: hidden; }
 .glass h2 small { margin-left: 14px; font-size: 20px; font-weight: 500; color: var(--muted); }
 .glass .cols { gap: 40px; }
 .glass .cols h3 { margin: 0 0 8px 18px; font-size: 18px; }
-.glass .opt { min-height: 50px; padding: 4px 18px; font-size: 23px; border-radius: 10px; }
+.glass .opt { min-height: 0; height: var(--av-option-h); padding: 0 18px; font-size: 23px; border-radius: 10px; }
+/* Fixed height from tokens: title, column headings and the rows in view; a long column scrolls. */
+.glass.track-panel { height: var(--av-strip-h); padding-top: var(--av-pad-top); padding-bottom: var(--av-pad-bottom); box-sizing: border-box; }
+.track-panel h2 { height: var(--av-title-h); margin: 0; box-sizing: border-box; }
+/* Centred by line height, not flex: flex would drop the space before the offset. */
+.track-panel .cols h3 { height: var(--av-heading-h); line-height: var(--av-heading-h); margin: 0 0 0 18px; }
+.av-list { height: var(--av-list-h); overflow: hidden; }
+.av-list .list-inner { transition: transform 200ms var(--ease); }
+.glass .track-note { margin: 8px 0 0 18px; font-size: 20px; color: var(--muted); }
 .sheet.see-through { background: rgba(12, 12, 18, 0.62); box-shadow: none; }
-.player.av-open .cue { bottom: 470px; }
+.player.av-open .cue { bottom: var(--av-cue-bottom); }
 .yt.full iframe { width: 100%; height: 100%; }
 
 /* Person page */

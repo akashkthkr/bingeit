@@ -58,6 +58,15 @@ export const SIZE = {
   personsBeforeScroll: 4,
   /** The versions sheet is wider than a filter's: each line has size, sharing and health. */
   versionsSheetWidth: 820,
+  /** The player's Audio & Subtitles strip: fixed rows in view, so its height never depends on the file. */
+  avPadTop: 34,
+  avPadBottom: 44,
+  avTitleHeight: 52,
+  avHeadingHeight: 44,
+  avOptionHeight: 50,
+  avVisibleOptions: 6,
+  /** Between subtitles and whatever they sit above. */
+  cueGap: 24,
 } as const;
 
 /** Derived sizes: computed, never typed in. */
@@ -75,6 +84,8 @@ export const LAYOUT = {
   personStep: SIZE.personWidth + SIZE.personGap,
   /** A person's titles: big posters with names, one line to the next. */
   personGridStep: SIZE.tileHeight + SIZE.searchNameGap + SIZE.searchNameHeight + SIZE.gridGap,
+  avStripHeight: SIZE.avPadTop + SIZE.avTitleHeight + SIZE.avHeadingHeight + SIZE.avVisibleOptions * SIZE.avOptionHeight + SIZE.avPadBottom,
+  avCueBottom: SIZE.avPadTop + SIZE.avTitleHeight + SIZE.avHeadingHeight + SIZE.avVisibleOptions * SIZE.avOptionHeight + SIZE.avPadBottom + SIZE.cueGap,
 } as const;
 
 /** The CSS custom property holding one design unit for the current canvas. */
@@ -114,6 +125,14 @@ export function designProperties(): Record<string, string> {
     '--episode-gap': u(SIZE.episodeGap),
     '--person-w': u(SIZE.personWidth),
     '--person-gap': u(SIZE.personGap),
+    '--av-pad-top': u(SIZE.avPadTop),
+    '--av-pad-bottom': u(SIZE.avPadBottom),
+    '--av-title-h': u(SIZE.avTitleHeight),
+    '--av-heading-h': u(SIZE.avHeadingHeight),
+    '--av-option-h': u(SIZE.avOptionHeight),
+    '--av-list-h': u(SIZE.avVisibleOptions * SIZE.avOptionHeight),
+    '--av-strip-h': u(LAYOUT.avStripHeight),
+    '--av-cue-bottom': u(LAYOUT.avCueBottom),
   };
 }
 

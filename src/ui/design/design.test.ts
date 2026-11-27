@@ -9,6 +9,9 @@ describe('design tokens', () => {
     expect(LAYOUT.gridFirstHeight).toBe(592);
     expect(LAYOUT.gridLineHeight).toBe(498);
     expect(LAYOUT.rowTitleBlock).toBe(94);
+    // The Audio & Subtitles strip: padding, title, column headings and the rows in view; subtitles sit just above it.
+    expect(LAYOUT.avStripHeight).toBe(SIZE.avPadTop + SIZE.avTitleHeight + SIZE.avHeadingHeight + SIZE.avVisibleOptions * SIZE.avOptionHeight + SIZE.avPadBottom);
+    expect(LAYOUT.avCueBottom).toBe(LAYOUT.avStripHeight + SIZE.cueGap);
   });
 
   it('writes lengths in design units, and one unit fits the canvas keeping its proportions', () => {

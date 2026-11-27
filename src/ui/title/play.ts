@@ -34,4 +34,6 @@ export interface PlayRequest {
   subtitles: Playable;
   /** Start over: ignore where it was stopped. */
   fromStart?: boolean;
+  /** Start here (switching version mid-play). */
+  startAtMs?: number;
 }

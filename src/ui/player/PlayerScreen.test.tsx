@@ -45,7 +45,7 @@ describe('PlayerScreen while the picture is not moving', () => {
     render(() => <PlayerScreen player={player} url="u" title="Sintel" subtitle="2010" backdrop="b" onClose={vi.fn()} status={status} />);
     await flush();
     expect(screen.getByTestId('loading-label').textContent).toBe('Starting playback…');
-    expect(screen.getByTestId('loading-stats').textContent).toBe('4 peers connected · 3.0 MB/s · 300 found');
+    expect(screen.getByTestId('loading-stats').textContent).toBe('4 peers · 3.0 MB/s');
     expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(true);
     player.emit({ type: 'time', ms: 40 });
     expect(screen.queryByTestId('loading-label')).toBeNull();
@@ -56,7 +56,7 @@ describe('PlayerScreen while the picture is not moving', () => {
     expect(status.mock.calls.length).toBe(before); // not polled while playing smoothly with the bar hidden
     player.emit({ type: 'buffering', on: true });
     await vi.advanceTimersByTimeAsync(1000);
-    expect(screen.getByTestId('loading-label').textContent).toBe('Buffering');
+    expect(screen.getByTestId('loading-label').textContent).toBe('Waiting for the download');
     expect(status.mock.calls.length).toBe(before + 1);
   });
 
@@ -89,7 +89,7 @@ describe('PlayerScreen while the picture is not moving', () => {
     await vi.advanceTimersByTimeAsync(1000);
     const segments = screen.getAllByTestId('cached').map((c) => [(c as HTMLElement).style.left, (c as HTMLElement).style.width]);
     expect(segments).toEqual([['0%', '25%'], ['50%', '25%']]);
-    expect(screen.getByTestId('live').textContent).toBe('4 peers · 3.0 MB/s · 1:00 ready ahead');
+    expect([...screen.getByTestId('live').querySelectorAll('span')].map((e) => e.textContent)).toEqual(['● 1:00 downloaded ahead', '3.0 MB/s', '4 peers']);
   });
 
   it('leaves out the time ready ahead when the engine does not know it', async () => {
@@ -99,7 +99,7 @@ describe('PlayerScreen while the picture is not moving', () => {
     await flush();
     await vi.advanceTimersByTimeAsync(1000);
     player.emit({ type: 'time', ms: 1 });
-    expect(screen.getByTestId('live').textContent).toBe('4 peers · 3.0 MB/s');
+    expect([...screen.getByTestId('live').querySelectorAll('span')].map((e) => e.textContent)).toEqual(['3.0 MB/s', '4 peers']);
     expect(screen.queryAllByTestId('cached')).toHaveLength(0);
   });
 
@@ -119,7 +119,7 @@ describe('PlayerScreen resume', () => {
     await flush();
     expect(player.seek).toHaveBeenCalledWith(90_000);
     expect(player.play).toHaveBeenCalled();
-    expect(screen.getByTestId('time').textContent).toBe('1:30 / 10:00');
+    expect(screen.getByTestId('time').textContent).toBe('1:30−8:30');
     await vi.advanceTimersByTimeAsync(10_000);
     expect(onProgress).toHaveBeenLastCalledWith(90_000, 600_000);
     cleanup();
@@ -156,21 +156,22 @@ describe('PlayerScreen subtitles', () => {
     await player.seek(1500);
     await vi.advanceTimersByTimeAsync(300);
     expect(screen.getByTestId('subtitle').textContent).toBe('Hello');
-    expect(screen.getByTestId('subtitle').classList.contains('raised')).toBe(true); // above the bar while it shows
+    // Above the bar while it shows: the style raises a cue that follows a visible overlay.
+    const raised = () => !screen.getByTestId('overlay').classList.contains('hidden') && !!document.querySelector('[data-testid="overlay"] ~ .cue');
+    expect(raised()).toBe(true);
     expect(screen.getByTestId('subtitle').classList.contains('medium')).toBe(true);
     await vi.advanceTimersByTimeAsync(4_500);
-    expect(screen.getByTestId('subtitle').classList.contains('raised')).toBe(false);
+    expect(raised()).toBe(false);
     await player.seek(7500);
     await vi.advanceTimersByTimeAsync(300);
     expect(screen.queryByTestId('subtitle')).toBeNull();
     await player.seek(8500);
     await vi.advanceTimersByTimeAsync(300);
-    expect(screen.getByTestId('subtitle').innerHTML).toBe('Line one<br>Line two');
-    expect(screen.getByTestId('hints').textContent).toBe('OK Pause◀ ▶ 10 s▲ Subtitles on▼ Audio & subtitlesBack Exit');
+    expect(screen.getByTestId('subtitle').querySelector('span')?.innerHTML).toBe('Line one<br>Line two');
+    expect(screen.getByTestId('hints').textContent).toBe('Audio & Subtitles');
     press(38);
     expect(screen.queryByTestId('subtitle')).toBeNull();
     expect(screen.getByTestId('toast').textContent).toBe('Subtitles off');
-    expect(screen.getByTestId('hints').textContent).toContain('Subtitles off');
     press(38);
     await flush();
     expect(screen.getByTestId('subtitle')).toBeTruthy();
@@ -192,12 +193,12 @@ describe('PlayerScreen subtitles', () => {
     expect(document.querySelector('.track-panel')).toBeNull();
     player.emit({ type: 'time', ms: 1500 });
     await player.seek(1500);
-    press(40);
+    press(40); press(13); // the controls row, then Audio & Subtitles
     expect(document.querySelector('.track-panel')).toBeTruthy();
     press(13); // keys go to the panel, not the player: choosing English again
     expect(player.pause).not.toHaveBeenCalled();
     await flush();
-    press(40);
+    press(13); // open it again
     press(40);
     press(40);
     press(13); // French
@@ -205,12 +206,12 @@ describe('PlayerScreen subtitles', () => {
     await vi.advanceTimersByTimeAsync(300);
     expect(m.load).toHaveBeenLastCalledWith(1);
     expect(screen.getByTestId('subtitle').textContent).toBe('Bonjour');
-    press(40);
+    press(13);
     press(37);
     press(40);
     press(13); // Polish audio
     expect(player.selectAudio).toHaveBeenCalledWith(2);
-    press(40);
+    press(13);
     press(39);
     press(39);
     press(40);
@@ -237,9 +238,8 @@ describe('PlayerScreen subtitles', () => {
     await flush();
     press(38);
     expect(screen.getByTestId('toast').textContent).toBe('No subtitles found');
-    expect(screen.getByTestId('hints').textContent).toContain('Subtitles unavailable');
-    press(13);
-    expect(screen.getByTestId('hints').textContent).toContain('OK Play');
+    press(13); // OK pauses or plays as usual
+
     cleanup();
     render(() => <PlayerScreen player={fakePlayer()} url="u" title="T" onClose={vi.fn()} subtitles={{ choices: () => Promise.reject(new Error('offline')), load: vi.fn() }} />);
     await flush();
@@ -280,7 +280,7 @@ describe('PlayerScreen', () => {
     expect(player.play).toHaveBeenCalled();
     player.emit({ type: 'time', ms: 65_000 });
     expect(screen.getByText('Sintel')).toBeTruthy();
-    expect(screen.getByTestId('time').textContent).toBe('1:05 / 10:00');
+    expect(screen.getByTestId('time').textContent).toBe('1:05−8:55');
     expect((screen.getByTestId('played') as HTMLElement).style.width).toBe('10.833333333333334%');
   });
 
@@ -322,7 +322,7 @@ describe('PlayerScreen', () => {
     press(RIGHT);
     press(FF);
     player.emit({ type: 'time', ms: 31_000 }); // the old position, while the skip settles
-    expect(screen.getByTestId('time').textContent).toBe('1:00 / 10:00');
+    expect(screen.getByTestId('time').textContent).toBe('1:00−9:00');
     expect(player.seek).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(800);
     expect(player.seek).toHaveBeenCalledWith(60_000);
@@ -347,7 +347,8 @@ describe('PlayerScreen', () => {
       await vi.advanceTimersByTimeAsync(100); // a held key repeats
     }
     // 3 x 10 s + 5 x 30 s + 7 x 1 min + 5 x 5 min = 35 min
-    expect(screen.getByTestId('scrub-time').textContent).toBe('35:00');
+    expect(screen.getByTestId('scrub-time').textContent).toBe('35:00'); // no engine: nothing to say about downloads
+    expect(screen.getByTestId('scrub-time').style.transform).toBe(`translateX(-${(2100 / 10800) * 100}%)`);
     expect((screen.getByTestId('scrub-thumb') as HTMLElement).style.left).toBe(`${(2100 / 10800) * 100}%`);
     expect(hints.length).toBeGreaterThan(0);
     await vi.advanceTimersByTimeAsync(800);
@@ -368,7 +369,7 @@ describe('PlayerScreen', () => {
     await flush();
     player.emit({ type: 'time', ms: 0 });
     player.emit({ type: 'buffering', on: true });
-    expect(screen.getByTestId('loading-label').textContent).toBe('Buffering');
+    expect(screen.getByTestId('loading-label').textContent).toBe('Waiting for the download');
     player.emit({ type: 'buffering', on: false });
     expect(screen.queryByTestId('loading-label')).toBeNull();
     player.emit({ type: 'ended' });
@@ -392,8 +393,10 @@ describe('PlayerScreen', () => {
     mount(player);
     await flush();
     expect(screen.getByRole('alert').textContent).toContain('PLAYER_ERROR_NOT_SUPPORTED_FILE');
+    player.emit({ type: 'time', ms: 1000 });
     player.emit({ type: 'error', message: 'PLAYER_ERROR_CONNECTION_FAILED' });
     expect(screen.getByRole('alert').textContent).toContain('PLAYER_ERROR_CONNECTION_FAILED');
+    expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(true); // only the error card
     expect(reports.slice(-2)).toEqual(['player: open failed: PLAYER_ERROR_NOT_SUPPORTED_FILE', 'player: error PLAYER_ERROR_CONNECTION_FAILED']);
   });
 
@@ -414,7 +417,7 @@ describe('PlayerScreen', () => {
     render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} report={(m) => log.push(m)} />);
     await flush();
     player.emit({ type: 'time', ms: 1 });
-    press(40);
+    press(40); press(13);
     expect(log.at(-1)).toBe('player: panel: audio none listed; subtitles 0');
   });
 
@@ -423,5 +426,185 @@ describe('PlayerScreen', () => {
     render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} />);
     await flush();
     expect(player.play).toHaveBeenCalled();
+  });
+});
+
+describe('PlayerScreen: the controls row, episodes, next episode and versions', () => {
+  const UP = 38, DOWN = 40;
+  const ep = (season: number, episode: number) => ({ id: `tt2:${season}:${episode}`, season, episode, name: `Ep ${episode}`, ...(episode === 1 ? { thumbnail: 'still/1', overview: 'First' } : {}) });
+  const episodes = [ep(1, 1), ep(1, 2), ep(1, 3), ep(2, 1), ep(0, 1)];
+  const controls = () => [...document.querySelectorAll('.controls .btn')].map((b) => b.textContent);
+  const focusedControl = () => document.querySelector('.controls .btn.focused')?.textContent;
+  async function rolling(props: Partial<Parameters<typeof PlayerScreen>[0]> = {}, durationMs = 600_000) {
+    const player = fakePlayer(durationMs);
+    const onEpisode = vi.fn();
+    const onVersion = vi.fn();
+    const onClose = vi.fn();
+    // Defaults first, then what the test gives (an undefined given here means none).
+    const all = { subtitle: 'S1:E2 · Ep 2', logo: 'l/2', ...props };
+    render(() => <PlayerScreen player={player} url="u" title="Show · S1:E2 · Ep 2" onClose={onClose} onEpisode={onEpisode} onVersion={onVersion} {...all} />);
+    await flush();
+    player.emit({ type: 'time', ms: 1000 });
+    return { player, onEpisode, onVersion, onClose };
+  }
+
+  it('shows the logo and episode, and the controls a series has', async () => {
+    await rolling({ episodes: () => episodes, currentEpisode: 'tt2:1:2', versions: () => Promise.resolve([]), versionLabel: '1080p · BluRay · 2.1 GB · 300 seeds' });
+    expect(document.querySelector('.ov-top img')?.getAttribute('src')).toBe('l/2');
+    expect(document.querySelector('.ep-line')?.textContent).toBe('S1:E2 · Ep 2');
+    expect(controls()).toEqual(['Audio & Subtitles', 'Episodes', 'Next episode', 'Version · 1080p']);
+  });
+
+  it('shows only Audio & Subtitles for a film, and the title when there is no logo', async () => {
+    await rolling({ logo: undefined, subtitle: undefined });
+    expect(controls()).toEqual(['Audio & Subtitles']);
+    expect(document.querySelector('.ov-top .compact-name')?.textContent).toBe('Show · S1:E2 · Ep 2');
+  });
+
+  it('moves along the controls, back up to the bar, and opens the season\'s episodes', async () => {
+    const { onEpisode, player } = await rolling({ episodes: () => episodes, currentEpisode: 'tt2:1:2' });
+    press(DOWN);
+    expect(focusedControl()).toBe('Audio & Subtitles');
+    expect(document.querySelector('.pbar.focused')).toBeNull();
+    press(LEFT); press(RIGHT); press(RIGHT); press(RIGHT); // stops at the end
+    expect(focusedControl()).toBe('Next episode');
+    press(LEFT);
+    press(ENTER);
+    const sheet = screen.getByTestId('episodes');
+    expect(sheet.querySelector('h2')?.textContent).toBe('Season 1');
+    expect([...sheet.querySelectorAll('.ep h4')].map((h) => h.textContent)).toEqual(['Ep 1', 'Ep 2', 'Ep 3']);
+    expect(sheet.querySelector('.ep.focused .playing-now')?.textContent).toBe('PLAYING');
+    expect(sheet.querySelector('.ep img')?.getAttribute('src')).toBe('still/1');
+    press(LEFT); press(LEFT); press(RIGHT);
+    press(UP); // no use in the episodes
+    press(ENTER);
+    expect(onEpisode).toHaveBeenCalledWith(episodes[1]);
+    expect(screen.queryByTestId('episodes')).toBeNull();
+    press(ENTER); // the controls row again: Episodes
+    press(BACK); // closes the episodes, not the player
+    expect(screen.queryByTestId('episodes')).toBeNull();
+    press(UP);
+    press(ENTER); // the bar again: pause
+    expect(player.pause).toHaveBeenCalled();
+  });
+
+  it('plays the next episode from the controls, and keeps the last episode of a season moving to the next season', async () => {
+    const { onEpisode } = await rolling({ episodes: () => episodes, currentEpisode: 'tt2:1:3' });
+    press(DOWN); press(RIGHT); press(RIGHT);
+    press(ENTER);
+    expect(onEpisode).toHaveBeenCalledWith(episodes[3]); // S2:E1, never the specials
+  });
+
+  it('counts down to the next episode near the end, plays it, and OK plays it at once', async () => {
+    const { player, onEpisode } = await rolling({ episodes: () => episodes, currentEpisode: 'tt2:1:1' });
+    player.emit({ type: 'time', ms: 600_000 - 21_000 });
+    await vi.advanceTimersByTimeAsync(300);
+    const card = screen.getByTestId('next');
+    expect(card.querySelector('h4')?.textContent).toBe('S1:E2 · Ep 2');
+    expect(card.querySelector('b')?.textContent).toBe('Next episode in 10 s');
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(screen.getByTestId('next').querySelector('b')?.textContent).toMatch(/Next episode in [56] s/);
+    press(RIGHT); // other keys still seek while the card shows
+    expect(screen.getByTestId('scrub-time')).toBeTruthy();
+    press(ENTER);
+    expect(onEpisode).toHaveBeenCalledWith(episodes[1]);
+  });
+
+  it('plays the next episode when the countdown ends, or when the episode ends; Back stays', async () => {
+    const { player, onEpisode, onClose } = await rolling({ episodes: () => episodes, currentEpisode: 'tt2:1:1' });
+    player.emit({ type: 'time', ms: 590_000 });
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(onEpisode).toHaveBeenCalledWith(episodes[1]);
+    cleanup();
+    const second = await rolling({ episodes: () => episodes, currentEpisode: 'tt2:1:1' });
+    second.player.emit({ type: 'time', ms: 590_000 });
+    await vi.advanceTimersByTimeAsync(300);
+    press(BACK); // stays, without the card
+    expect(screen.queryByTestId('next')).toBeNull();
+    expect(second.onClose).not.toHaveBeenCalled();
+    second.player.emit({ type: 'ended' });
+    expect(second.onEpisode).toHaveBeenCalledWith(episodes[1]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes at the end of a season finale with nothing after it', async () => {
+    const { player, onClose } = await rolling({ episodes: () => [ep(1, 1)], currentEpisode: 'tt2:1:1' });
+    player.emit({ type: 'ended' });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('switches version from here, listing the unplayable ones blocked', async () => {
+    const options = [
+      { value: { kind: 'auto' as const }, label: 'Best automatically', sub: 'Tries the top versions' },
+      { value: { kind: 'torrent' as const, stream: { infoHash: 'a', quality: '720p' as const, height: 720, seeds: 9, release: 'R' } }, label: '720p', detail: '9 sharing' },
+      { value: { kind: 'torrent' as const, stream: { infoHash: 'b', quality: '1080p' as const, height: 1080, seeds: 9, release: 'R', audio: 'dts' as const } }, label: '1080p', off: 'DTS sound: this TV plays it silently' },
+    ];
+    let answer: (o: typeof options) => void = () => {};
+    const { player, onVersion } = await rolling({ versions: () => new Promise((r) => (answer = r)) });
+    player.emit({ type: 'time', ms: 120_000 });
+    press(DOWN); press(RIGHT);
+    press(ENTER);
+    expect(screen.getByText('Finding versions…')).toBeTruthy();
+    answer(options);
+    await flush();
+    expect(screen.getByRole('dialog', { name: 'Versions' })).toBeTruthy();
+    expect(document.querySelector('.scrim')).toBeNull(); // over the video, undimmed
+    press(DOWN); press(DOWN);
+    press(ENTER);
+    expect(screen.getByTestId('toast').textContent).toBe('DTS sound: this TV plays it silently');
+    press(UP);
+    press(ENTER);
+    expect(onVersion).toHaveBeenCalledWith(options[1]?.value, 120_000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    press(ENTER); // open again, and close with Back
+    answer(options);
+    await flush();
+    press(BACK);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says when versions cannot be looked up', async () => {
+    await rolling({ versions: () => Promise.reject(new Error('offline')) });
+    press(DOWN); press(RIGHT);
+    press(ENTER);
+    await flush();
+    expect(screen.getByTestId('toast').textContent).toBe('Could not look up versions');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows the paused state, and whether a seek target is downloaded', async () => {
+    const stats = { peers: 1, discovered: 300, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, downloadBps: 3 * 1048576, errors: 0 };
+    const status = vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'x', stats, files: [], fileIndex: 0, fileLength: 1000, bufferedBytes: 10, cached: [[0, 0.5]] as Array<[number, number]>, aheadBytes: 500 }));
+    const { player } = await rolling({ status, versionLabel: '1080p · WEB' });
+    await vi.advanceTimersByTimeAsync(1100);
+    expect([...screen.getByTestId('live').querySelectorAll('span')].map((e) => e.textContent)).toEqual(['● 5:00 downloaded ahead', '3.0 MB/s', '1 peer', '1080p · WEB']);
+    player.emit({ type: 'buffering', on: true });
+    expect(screen.getAllByTestId('loading-stats').at(-1)?.textContent).toBe('1 peer · 3.0 MB/s');
+    player.emit({ type: 'buffering', on: false });
+    expect(screen.getByTestId('live').querySelector('.ok')).toBeTruthy();
+    press(ENTER);
+    expect(screen.getByTestId('paused')).toBeTruthy();
+    press(RIGHT);
+    expect(screen.getByTestId('scrub-time').textContent).toBe('0:11Downloaded · plays instantly');
+    expect(screen.queryByTestId('paused')).toBeNull(); // the bubble shows instead
+  });
+
+  it('previews the subtitles while the Audio & Subtitles strip is open', async () => {
+    const m = { choices: vi.fn(() => Promise.resolve(['English · BluRay'])), load: vi.fn(() => Promise.resolve([])) };
+    await rolling({ subtitles: m });
+    await flush();
+    press(DOWN);
+    press(ENTER);
+    expect(document.querySelector('.player')?.classList.contains('av-open')).toBe(true);
+    expect(screen.getByTestId('subtitle').textContent).toBe('English · BluRay subtitles look like this');
+    expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(true); // the strip only
+  });
+
+  it('ignores keys the controls row has no use for', async () => {
+    const { player } = await rolling();
+    press(DOWN);
+    press(PLAY);
+    press(DOWN);
+    expect(player.play).toHaveBeenCalledTimes(1); // only the start
   });
 });

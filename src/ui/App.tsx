@@ -1,5 +1,5 @@
 import { For, Match, Show, Switch, createEffect, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
-import type { Catalog, Kind, Playable, TitleCard, TitleDetail } from '../shared/catalog/catalog';
+import type { Catalog, Episode, Kind, Playable, TitleCard, TitleDetail } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
 import { subtitleMenu } from '../shared/subtitles/load';
 import { PlayerScreen } from './player/PlayerScreen';
@@ -10,7 +10,8 @@ import { badgesFrom } from './browse/meta';
 import { FilterTab } from './browse/FilterTab';
 import { homeRows } from './browse/rows';
 import type { Progress } from './browse/Tile';
-import type { Person } from './title/model';
+import { versionOptions, type Person, type VersionChoice, type VersionOption } from './title/model';
+import { bestRequest, freeRequest, requestFor, type TitleBasics } from './title/requests';
 import { PersonPage } from './title/PersonPage';
 import type { PlayRequest } from './title/play';
 import { TitlePage } from './title/TitlePage';
@@ -18,7 +19,7 @@ import { TrailerPage } from './title/TrailerPage';
 import { Search } from './screens/Search';
 import { Starting } from './screens/Starting';
 import type { History, WatchEntry } from './history/history';
-import { progressOf } from './history/progress';
+import { episodeOf, progressOf } from './history/progress';
 import type { Library } from './library/library';
 import { ENGINE, type EngineClient } from './service-client';
 import { TrailerFrame } from './trailer/TrailerFrame';
@@ -183,14 +184,17 @@ export function App(props: AppProps) {
     return { ...request, candidates: [preferred, ...others] };
   }
 
-  function play(asked: PlayRequest): void {
+  /** Plays a request; `instead` replaces the screen on top (the player switching episode or version). */
+  function play(asked: PlayRequest, instead = false): void {
     const request = withLastSource(asked);
+    const show = instead ? replaceTop : push;
+    if (instead) document.body.classList.remove('playing');
     // A free copy streams straight from its site: no engine, no waiting for peers.
     if (request.directUrl) {
-      push({ kind: 'playing', request, url: request.directUrl });
+      show({ kind: 'playing', request, url: request.directUrl });
       return;
     }
-    push({ kind: 'starting', request });
+    show({ kind: 'starting', request });
     const started = request.candidates ? props.engine.race(request.candidates) : props.engine.play(request.magnet, request.fileIndex);
     started.catch((error: Error) => replaceTop({ kind: 'problem', message: error.message }));
   }
@@ -215,6 +219,58 @@ export function App(props: AppProps) {
       fileIndex,
       ...(won ? { height: won.height, label: won.label } : {}),
     };
+  }
+
+  /** Where playback starts: a version switch says where; Start over says 0; otherwise where it was stopped. */
+  const startAt = (request: PlayRequest): number => request.startAtMs ?? (request.fromStart ? 0 : props.history.resumeAt(request.playKey));
+
+  /** The episode a request plays, as far as the request tells (a series' play key and label, which an episode always has). */
+  function episodeIn(request: PlayRequest): Episode | undefined {
+    const at = episodeOf(request.playKey);
+    return at && request.subtitles.kind === 'series' ? { id: request.playKey, ...at, name: (request.episodeTitle as string).split(' · ').slice(1).join(' · ') } : undefined;
+  }
+
+  const basics = (request: PlayRequest): TitleBasics => ({ card: request.card, name: request.card.name, logo: request.card.logo });
+  const bandwidth = () => props.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS;
+
+  /** From the player: another episode, its best version racing. */
+  function playEpisode(request: PlayRequest, episode: Episode): void {
+    props.catalog.streams({ kind: 'series', id: episode.id }).then(
+      (list) => {
+        const next = bestRequest(basics(request), list, episode, { bandwidthBps: bandwidth() });
+        if (next) play(next, true);
+        else toasts.show(`Nobody is sharing S${episode.season}:E${episode.episode} right now`);
+      },
+      () => toasts.show('Could not look up that episode. Check the TV\'s connection.'),
+    );
+  }
+
+  /** The versions of what plays, for the player's Version button. */
+  function versionsOf(request: PlayRequest): Promise<VersionOption[]> {
+    const free = request.subtitles.kind === 'movie' ? props.catalog.free(request.card).catch(() => []) : Promise.resolve([]);
+    return Promise.all([free, props.catalog.streams(request.subtitles)]).then(([copies, list]) => versionOptions(copies, list));
+  }
+
+  /** From the player: restart on another version, where it was. */
+  function switchVersion(request: PlayRequest, choice: VersionChoice, atMs: number): void {
+    const episode = episodeIn(request);
+    const options = { bandwidthBps: bandwidth(), startAtMs: atMs };
+    if (choice.kind === 'free') {
+      play(freeRequest(basics(request), choice.free, { startAtMs: atMs }), true);
+      return;
+    }
+    if (choice.kind === 'torrent') {
+      play(requestFor(basics(request), choice.stream, episode, undefined, options), true);
+      return;
+    }
+    props.catalog.streams(request.subtitles).then(
+      (list) => {
+        const best = bestRequest(basics(request), list, episode, options);
+        if (best) play(best, true);
+        else toasts.show('Nobody is sharing another version right now');
+      },
+      () => toasts.show('Could not look up versions. Check the TV\'s connection.'),
+    );
   }
 
   function stopPlaying(): void {
@@ -268,15 +324,18 @@ export function App(props: AppProps) {
             logo={entry.request.card.logo}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
-            resumeAtMs={entry.request.fromStart ? 0 : props.history.resumeAt(entry.request.playKey)}
+            resumeAtMs={startAt(entry.request)}
             label={entry.request.candidates ? undefined : entry.request.label}
             onReady={(id, release, fileIndex) => replaceTop({ kind: 'playing', request: winner(entry.request, id, release, fileIndex), url: props.engine.streamUrl(id) })}
             onCancel={stopPlaying}
           />
         );
-      case 'playing':
+      case 'playing': {
         // The video plane sits behind the page: let it show through.
         document.body.classList.add('playing');
+        // A series: its episodes, for the player's Episodes and Next episode.
+        const [episodes, setEpisodes] = createSignal<Episode[] | undefined>(undefined);
+        if (entry.request.subtitles.kind === 'series') props.catalog.detail(entry.request.card).then((d) => setEpisodes(d.episodes), () => setEpisodes([]));
         return (
           <PlayerScreen
             player={props.createPlayer()}
@@ -285,15 +344,22 @@ export function App(props: AppProps) {
             onClose={stopPlaying}
             report={props.engine.log}
             subtitles={subtitleMenu(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText)}
-            startAt={entry.request.fromStart ? 0 : props.history.resumeAt(entry.request.playKey)}
+            startAt={startAt(entry.request)}
             onProgress={(position, duration) => remember(entry.request, position, duration)}
-            status={props.engine.status}
-            onSeekHint={props.engine.seekHint}
-            {...(entry.request.directUrl ? {} : { onLost: () => recover(entry.request) })}
+            // The engine's downloads, seek hints and recovery are only for torrents: a free copy streams from its site.
+            {...(entry.request.directUrl ? {} : { status: props.engine.status, onSeekHint: props.engine.seekHint, onLost: () => recover(entry.request) })}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
+            logo={entry.request.card.logo}
+            versionLabel={entry.request.label}
+            episodes={episodes}
+            currentEpisode={entry.request.playKey}
+            onEpisode={(episode) => playEpisode(entry.request, episode)}
+            versions={entry.request.directUrl ? undefined : () => versionsOf(entry.request)}
+            onVersion={(choice, atMs) => switchVersion(entry.request, choice, atMs)}
           />
         );
+      }
       case 'problem':
         return <ProblemScreen message={entry.message} onBack={pop} />;
     }

@@ -83,7 +83,8 @@ describe('TitlePage: a film', () => {
     await tick();
     press(OK);
     await tick();
-    expect(onPlay.mock.calls[0]?.[0]).toMatchObject({ directUrl: 'https://archive/1.mp4', magnet: '' });
+    // With the logo and a version label, so the player shows them like any other version.
+    expect(onPlay.mock.calls[0]?.[0]).toMatchObject({ directUrl: 'https://archive/1.mp4', magnet: '', card: { logo: 'l/1' }, label: '1080p · Internet Archive' });
   });
 
   it('says when nobody shares it, or when versions cannot be looked up', async () => {

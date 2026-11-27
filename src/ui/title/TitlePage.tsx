@@ -1,6 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
 import type { Catalog, Episode, Playable, TitleCard, TitleDetail } from '../../shared/catalog/catalog';
-import { chooseStream, raceCandidates, runtimeSeconds, versionLabel } from '../../shared/catalog/choose';
 import type { FreeStream } from '../../shared/catalog/free';
 import type { StreamOption } from '../../shared/catalog/streams';
 import { Img, KIND_NAME, MetaLine, badgesFrom } from '../browse/meta';
@@ -13,6 +12,7 @@ import { Sheet } from '../shell/Sheet';
 import { crewOf, seasonName, seasonsOf, sectionsOf, versionOptions, watched, type Person, type Section, type VersionChoice } from './model';
 import { faceColour, initials } from './PersonPage';
 import type { PlayRequest } from './play';
+import { bestRequest, freeRequest, requestFor, targetOf, type TitleBasics } from './requests';
 
 export interface TitlePageProps {
   catalog: Pick<Catalog, 'detail' | 'streams' | 'free' | 'list'>;
@@ -34,7 +34,6 @@ export interface TitlePageProps {
 
 /** Resting this long on the info starts the trailer behind it. */
 export const BACKDROP_TRAILER_REST_MS = 1200;
-const magnetOf = (s: StreamOption) => `magnet:?xt=urn:btih:${s.infoHash}&dn=${encodeURIComponent(s.release)}`;
 const SECTION_HEIGHT: Record<Exclude<Section, 'info'>, number> = {
   seasons: SIZE.seasonsHeight,
   episodes: SIZE.episodesHeight,
@@ -109,44 +108,19 @@ export function TitlePage(props: TitlePageProps) {
     versionsOf({ kind: 'movie', id: props.card.id }).then(setFilmVersions, () => setFilmVersions([]));
   });
 
-  const choose = (list: StreamOption[]) => chooseStream(list, { runtimeSeconds: runtimeSeconds(title().runtime), bandwidthBps: props.bandwidthBps });
   const badges = () => (filmVersions() ? badgesFrom(filmVersions() as StreamOption[]) : undefined);
 
-  function request(stream: StreamOption, target: Playable, episode: Episode | undefined, race: StreamOption[] | undefined, fromStart: boolean): PlayRequest {
-    const label = episode ? `S${episode.season}:E${episode.episode} · ${episode.name}` : undefined;
-    const candidates = race
-      ? raceCandidates(race, { runtimeSeconds: runtimeSeconds(title().runtime), bandwidthBps: props.bandwidthBps }).map((c) => ({
-          magnet: magnetOf(c.stream),
-          ...(c.stream.fileIndex === undefined ? {} : { fileIndex: c.stream.fileIndex }),
-          bitrateBps: c.bitrateBps,
-          height: c.stream.height,
-          label: c.label,
-        }))
-      : [];
-    return {
-      ...(candidates.length > 1 ? { candidates } : {}),
-      card: { ...props.card, ...(title().logo ? { logo: title().logo } : {}) },
-      playKey: target.id,
-      ...(label ? { episodeTitle: label } : {}),
-      title: label ? `${title().name} · ${label}` : title().name,
-      magnet: magnetOf(stream),
-      release: stream.release,
-      height: stream.height,
-      label: versionLabel(stream),
-      ...(stream.fileIndex === undefined ? {} : { fileIndex: stream.fileIndex }),
-      subtitles: target,
-      ...(fromStart ? { fromStart } : {}),
-    };
-  }
+  const basics = (): TitleBasics => ({ card: props.card, name: title().name, logo: title().logo, runtime: title().runtime });
 
   /** Plays a choice: the best version (racing the top ones), a free copy, or one version picked. */
   async function play(choice: VersionChoice, episode: Episode | undefined, fromStart: boolean): Promise<void> {
     if (choice.kind === 'free') {
-      props.onPlay({ card: props.card, playKey: props.card.id, title: title().name, magnet: '', release: '', directUrl: choice.free.url, subtitles: { kind: 'movie', id: props.card.id }, ...(fromStart ? { fromStart } : {}) });
+      props.onPlay(freeRequest(basics(), choice.free, { fromStart }));
       return;
     }
-    const target: Playable = episode ? { kind: 'series', id: episode.id } : { kind: 'movie', id: props.card.id };
-    if (choice.kind === 'torrent') return props.onPlay(request(choice.stream, target, episode, undefined, fromStart));
+    const target = targetOf(basics(), episode);
+    const options = { bandwidthBps: props.bandwidthBps, fromStart };
+    if (choice.kind === 'torrent') return props.onPlay(requestFor(basics(), choice.stream, episode, undefined, options));
     const freeCopy = episode ? undefined : free()[0];
     if (freeCopy) return play({ kind: 'free', free: freeCopy }, undefined, fromStart);
     let list: StreamOption[];
@@ -156,9 +130,9 @@ export function TitlePage(props: TitlePageProps) {
       props.toast('Could not look up versions. Check the TV\'s connection and try again.');
       return;
     }
-    const best = choose(list);
+    const best = bestRequest(basics(), list, episode, options);
     if (!best) return props.toast('Nobody is sharing this right now. Try again later or another version.');
-    props.onPlay(request(best, target, episode, list, fromStart));
+    props.onPlay(best);
   }
 
   async function openVersions(): Promise<void> {
