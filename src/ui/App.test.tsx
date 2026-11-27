@@ -2,7 +2,8 @@ import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
-import { App, SPLASH_MS, badgeTarget, progressOf } from './App';
+import { App, SPLASH_MS, badgeTarget } from './App';
+import { progressOf } from './history/progress';
 import type { VideoPlayer } from './player/video-player';
 import { createHistory } from './history/history';
 import { createLibrary } from './library/library';
@@ -88,8 +89,9 @@ describe('App', () => {
     await start();
     press(OK); // open Inception
     await tick();
-    expect(visible()?.querySelector('h1')?.textContent).toBe('Inception');
+    expect(visible()?.querySelector('.info .title-text')?.textContent).toBe('Inception');
     press(OK); // Play
+    await tick(); // the versions it looked up when the page opened
     expect(e.play).toHaveBeenCalledWith('magnet:?xt=urn:btih:h&dn=R', undefined);
     await tick();
     expect(p.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/abc');
@@ -105,7 +107,7 @@ describe('App', () => {
     expect(e.stop).toHaveBeenCalled();
     expect(document.body.classList.contains('playing')).toBe(false);
     expect(visible()?.classList.contains('hidden')).toBe(false);
-    expect(visible()?.querySelector('.detail')).toBeTruthy();
+    expect(visible()?.querySelector('.page .info')).toBeTruthy();
     press(BACK);
     expect(visible()?.querySelector('.browse-tab')).toBeTruthy();
   });
@@ -128,6 +130,12 @@ describe('App', () => {
     press(BACK);
     await tick();
     expect(history.resumeAt('tt1')).toBe(700_000);
+    p.seek = vi.fn(() => Promise.resolve());
+    press(RIGHT);
+    press(OK); // Start over: from the beginning, whatever was saved
+    await tick();
+    await tick();
+    expect(p.seek).not.toHaveBeenCalled();
   });
 
   it('restarts the engine and resumes when the stream breaks mid-film', async () => {
@@ -343,7 +351,47 @@ describe('App', () => {
     library.toggleLike({ ...card, id: 'tt5', genres: ['Horror'] });
     await tick();
     expect(c.list).toHaveBeenCalledWith('movie', 'top', { genre: 'Horror' });
-    expect(progressOf({ card, playKey: 'tt1', positionMs: 0, durationMs: 10_000 }).label).toBe('1 min left');
+    expect(progressOf({ playKey: 'tt1', positionMs: 0, durationMs: 10_000 }).label).toBe('1 min left');
+  });
+
+  it('goes from a title to its trailer and back, to a person, and to another title', async () => {
+    const c = catalog();
+    c.detail = vi.fn(() => Promise.resolve({ ...card, trailer: 'yt1', genres: ['Sci-Fi'], cast: ['Zendaya'], episodes: [] }));
+    c.person = vi.fn(() => Promise.resolve([{ id: 'tt7', kind: 'movie' as const, name: 'Challengers' }]));
+    c.list = vi.fn(() => Promise.resolve([card, { id: 'tt8', kind: 'movie' as const, name: 'Arrival' }]));
+    const e = engine();
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
+    press(OK); // Inception's page
+    await tick();
+    press(RIGHT); press(RIGHT);
+    press(OK); // My List
+    expect(screen.getByRole('status').textContent).toBe('Added Inception to My List');
+    press(LEFT);
+    press(OK); // Trailer
+    await tick();
+    expect(visible()?.querySelector('.trailer-page iframe')?.getAttribute('src')).toBe('http://127.0.0.1:8642/trailer.html?v=yt1&mode=full');
+    press(DOWN);
+    press(OK); // Play the film, from the trailer
+    await tick();
+    expect(e.play).toHaveBeenCalled();
+    press(BACK); // the starting screen
+    await tick();
+    expect(visible()?.querySelector('.page .info')).toBeTruthy();
+    press(LEFT);
+    press(DOWN); // Cast & crew
+    press(OK);
+    await tick();
+    expect(visible()?.querySelector('.person-head h1')?.textContent).toBe('Zendaya');
+    press(OK); // Challengers
+    await tick();
+    expect(visible()?.querySelector('.info .title-text')?.textContent).toBe('Inception'); // details come from the catalogue
+    press(BACK);
+    press(BACK);
+    press(DOWN); // More like this
+    press(OK);
+    await tick();
+    expect(c.detail).toHaveBeenLastCalledWith({ id: 'tt8', kind: 'movie', name: 'Arrival' });
   });
 
   it('plays a free copy straight from its site, without the engine', async () => {
@@ -377,7 +425,7 @@ describe('App', () => {
     for (let i = 0; i < 6; i++) press(39); // right, off the keyboard into the results
     press(OK); // the result
     await tick();
-    expect(visible()?.querySelector('.detail')).toBeTruthy();
+    expect(visible()?.querySelector('.page .info')).toBeTruthy();
     press(BACK); // the title page
     press(BACK); // Search gives focus to the tabs
     press(BACK); // Home
@@ -395,7 +443,7 @@ describe('App', () => {
     press(BACK);
     await tick();
     expect(slow.stop).toHaveBeenCalled();
-    expect(visible()?.querySelector('.detail')).toBeTruthy();
+    expect(visible()?.querySelector('.page .info')).toBeTruthy();
     cleanup();
     const refusing = engine({ play: vi.fn(() => Promise.reject(new Error('not a magnet link'))) });
     render(() => <App connect={() => Promise.resolve(health)} engine={refusing} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
@@ -408,6 +456,6 @@ describe('App', () => {
     press(40); // only OK or Back leave the problem screen
     expect(screen.getByRole('alert').textContent).toBe('not a magnet link');
     press(OK);
-    expect(visible()?.querySelector('.detail')).toBeTruthy();
+    expect(visible()?.querySelector('.page .info')).toBeTruthy();
   });
 });

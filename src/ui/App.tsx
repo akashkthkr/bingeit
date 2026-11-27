@@ -1,5 +1,5 @@
 import { For, Match, Show, Switch, createEffect, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
-import type { Catalog, Kind, Playable, TitleCard } from '../shared/catalog/catalog';
+import type { Catalog, Kind, Playable, TitleCard, TitleDetail } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
 import { subtitleMenu } from '../shared/subtitles/load';
 import { PlayerScreen } from './player/PlayerScreen';
@@ -10,10 +10,15 @@ import { badgesFrom } from './browse/meta';
 import { FilterTab } from './browse/FilterTab';
 import { homeRows } from './browse/rows';
 import type { Progress } from './browse/Tile';
-import { Detail, type PlayRequest } from './screens/Detail';
+import type { Person } from './title/model';
+import { PersonPage } from './title/PersonPage';
+import type { PlayRequest } from './title/play';
+import { TitlePage } from './title/TitlePage';
+import { TrailerPage } from './title/TrailerPage';
 import { Search } from './screens/Search';
 import { Starting } from './screens/Starting';
 import type { History, WatchEntry } from './history/history';
+import { progressOf } from './history/progress';
 import type { Library } from './library/library';
 import { ENGINE, type EngineClient } from './service-client';
 import { TrailerFrame } from './trailer/TrailerFrame';
@@ -30,13 +35,6 @@ export const SPLASH_MS = 1600;
 const FADE_MS = 500;
 const TAB_KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
 
-/** "S1:E3 · 27 min left" and how far in, for Continue watching. */
-export function progressOf(entry: WatchEntry): Progress {
-  const episode = /:(\d+):(\d+)$/.exec(entry.playKey);
-  const left = Math.max(1, Math.round((entry.durationMs - entry.positionMs) / 60_000));
-  return { label: `${episode ? `S${episode[1]}:E${episode[2]} · ` : ''}${left} min left`, fraction: entry.positionMs / entry.durationMs };
-}
-
 /** Where to look up a title's versions for its badges: the film, or a series' first episode. */
 export function badgeTarget(card: TitleCard): Playable {
   if (card.kind === 'movie') return { kind: 'movie', id: card.id };
@@ -46,6 +44,8 @@ export function badgeTarget(card: TitleCard): Playable {
 type Entry =
   | { kind: 'shell' }
   | { kind: 'detail'; card: TitleCard }
+  | { kind: 'person'; person: Person }
+  | { kind: 'trailer'; title: TitleDetail; playLabel: string; play(): void }
   | { kind: 'starting'; request: PlayRequest }
   | { kind: 'playing'; request: PlayRequest; url: string }
   | { kind: 'problem'; message: string };
@@ -229,7 +229,37 @@ export function App(props: AppProps) {
       case 'shell':
         return <Shell content={tab} now={props.now} />;
       case 'detail':
-        return <Detail catalog={props.catalog} card={entry.card} bandwidthBps={props.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS} onPlay={play} onBack={pop} />;
+        return (
+          <TitlePage
+            catalog={props.catalog}
+            card={entry.card}
+            bandwidthBps={props.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS}
+            watching={watching().find((e) => e.card.id === entry.card.id)}
+            library={props.library}
+            toast={toasts.show}
+            preview={preview}
+            onPlay={play}
+            onTrailer={(title, playLabel, playTitle) => push({ kind: 'trailer', title, playLabel, play: playTitle })}
+            onPerson={(person) => push({ kind: 'person', person })}
+            onOpen={(card) => push({ kind: 'detail', card })}
+            onBack={pop}
+          />
+        );
+      case 'person':
+        return <PersonPage catalog={props.catalog} person={entry.person} onOpen={(card) => push({ kind: 'detail', card })} onBack={pop} />;
+      case 'trailer':
+        return (
+          <TrailerPage
+            title={entry.title}
+            engine={ENGINE}
+            playLabel={entry.playLabel}
+            onPlay={() => {
+              pop();
+              entry.play();
+            }}
+            onBack={pop}
+          />
+        );
       case 'starting':
         return (
           <Starting
@@ -252,7 +282,7 @@ export function App(props: AppProps) {
             onClose={stopPlaying}
             report={props.engine.log}
             subtitles={subtitleMenu(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText)}
-            startAt={props.history.resumeAt(entry.request.playKey)}
+            startAt={entry.request.fromStart ? 0 : props.history.resumeAt(entry.request.playKey)}
             onProgress={(position, duration) => remember(entry.request, position, duration)}
             status={props.engine.status}
             onSeekHint={props.engine.seekHint}

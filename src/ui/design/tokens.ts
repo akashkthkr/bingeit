@@ -41,6 +41,23 @@ export const SIZE = {
   searchRowGap: 44,
   searchNameGap: 10,
   searchNameHeight: 28,
+  /** Title page: where its sections sit while scrolled, and their peek below the info before. */
+  titleSectionsTop: 170,
+  titleSectionsPeek: 880,
+  seasonsHeight: 100,
+  episodesHeight: 470,
+  castHeight: 330,
+  moreHeight: 560,
+  /** An episode: its still (16:9) and the space to the next. */
+  episodeWidth: 400,
+  episodeStillHeight: 225,
+  episodeGap: 22,
+  /** A person in Cast & crew, and how many show before the row scrolls. */
+  personWidth: 170,
+  personGap: 28,
+  personsBeforeScroll: 4,
+  /** The versions sheet is wider than a filter's: each line has size, sharing and health. */
+  versionsSheetWidth: 820,
 } as const;
 
 /** Derived sizes: computed, never typed in. */
@@ -54,6 +71,10 @@ export const LAYOUT = {
   gridLineHeight: SIZE.trackInset + SIZE.tileHeight + SIZE.gridGap,
   /** From one line of search results to the next. */
   searchRowStep: SIZE.searchTileHeight + SIZE.searchNameGap + SIZE.searchNameHeight + SIZE.searchRowGap,
+  episodeStep: SIZE.episodeWidth + SIZE.episodeGap,
+  personStep: SIZE.personWidth + SIZE.personGap,
+  /** A person's titles: big posters with names, one line to the next. */
+  personGridStep: SIZE.tileHeight + SIZE.searchNameGap + SIZE.searchNameHeight + SIZE.gridGap,
 } as const;
 
 /** The CSS custom property holding one design unit for the current canvas. */
@@ -87,6 +108,12 @@ export function designProperties(): Record<string, string> {
     '--search-row-gap': u(SIZE.searchRowGap),
     '--search-name-gap': u(SIZE.searchNameGap),
     '--search-name-h': u(SIZE.searchNameHeight),
+    '--title-sections-top': u(SIZE.titleSectionsTop),
+    '--episode-w': u(SIZE.episodeWidth),
+    '--episode-still-h': u(SIZE.episodeStillHeight),
+    '--episode-gap': u(SIZE.episodeGap),
+    '--person-w': u(SIZE.personWidth),
+    '--person-gap': u(SIZE.personGap),
   };
 }
 
