@@ -1,6 +1,6 @@
 import { cleanup, render } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useKeys } from './use-keys';
+import { KeysActive, useKeys } from './use-keys';
 
 afterEach(cleanup);
 
@@ -19,5 +19,20 @@ describe('useKeys', () => {
     cleanup();
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13 }));
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays quiet in a screen that is not on top', () => {
+    const handler = vi.fn();
+    function Quiet() {
+      useKeys(handler);
+      return <div />;
+    }
+    render(() => (
+      <KeysActive.Provider value={() => false}>
+        <Quiet />
+      </KeysActive.Provider>
+    ));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13 }));
+    expect(handler).not.toHaveBeenCalled();
   });
 });
