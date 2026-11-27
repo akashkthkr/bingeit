@@ -1,0 +1,54 @@
+import http from 'http';
+import { route, type RouteContext } from './routes';
+
+export interface ServiceOptions extends RouteContext {
+  port: number;
+  host: string;
+}
+
+export interface Service {
+  /** Resolves with the port actually bound (useful when `port` is 0). */
+  start(): Promise<number>;
+  stop(): Promise<void>;
+}
+
+function respond(req: http.IncomingMessage, res: http.ServerResponse, context: RouteContext): void {
+  // The screens are a file:// page, a different origin from this server.
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  if (req.method === 'OPTIONS') {
+    res.statusCode = 204;
+    res.end();
+    return;
+  }
+  // A server-side request always has a method and URL; Node types them as optional.
+  const { pathname } = new URL(String(req.url), 'http://loopback');
+  const reply = route(String(req.method), pathname, context);
+  res.statusCode = reply.status;
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(reply.body));
+}
+
+/** The background service: an HTTP server the screens talk to. */
+export function createService(options: ServiceOptions): Service {
+  let server: http.Server | undefined;
+  return {
+    start() {
+      const listening = http.createServer((req, res) => respond(req, res, options));
+      server = listening;
+      return new Promise((resolve, reject) => {
+        listening.once('error', reject);
+        listening.listen(options.port, options.host, () => {
+          resolve((listening.address() as { port: number }).port);
+        });
+      });
+    },
+    stop() {
+      const closing = server;
+      server = undefined;
+      return new Promise((resolve) => {
+        if (closing === undefined) return resolve();
+        closing.close(() => resolve());
+      });
+    },
+  };
+}
