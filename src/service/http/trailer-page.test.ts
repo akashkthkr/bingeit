@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CLEAN_AFTER_MS, HIDE_BEFORE_END_S, TRAILER_PAGE, runTrailerPage } from './trailer-page';
+import { HIDE_BEFORE_END_S, SOUND_FALLBACK_MS, TRAILER_PAGE, runTrailerPage } from './trailer-page';
 
 function fakeBrowser(search: string) {
   const posted: Array<Record<string, unknown>> = [];
   const listeners: Array<(e: { data: unknown }) => void> = [];
   const appended: Array<{ src: string }> = [];
   let config: { playerVars: Record<string, unknown>; events: Record<string, (e: unknown) => void> } | undefined;
-  const player = { playVideo: vi.fn(), pauseVideo: vi.fn(), seekTo: vi.fn(), getDuration: vi.fn(() => 120), getCurrentTime: vi.fn(() => 10), getPlayerState: vi.fn(() => 1) };
+  const player = { playVideo: vi.fn(), pauseVideo: vi.fn(), seekTo: vi.fn(), mute: vi.fn(), getDuration: vi.fn(() => 120), getCurrentTime: vi.fn(() => 10), getPlayerState: vi.fn(() => 1) };
   const win: Record<string, unknown> = {
     location: { search },
     parent: { postMessage: (m: Record<string, unknown>, origin: string) => origin === '*' && posted.push(m) },
@@ -23,7 +23,7 @@ function fakeBrowser(search: string) {
     },
   };
   const doc = { createElement: () => ({ src: '' }), head: { appendChild: (s: { src: string }) => appended.push(s) } };
-  runTrailerPage(win, doc, CLEAN_AFTER_MS, HIDE_BEFORE_END_S);
+  runTrailerPage(win, doc, HIDE_BEFORE_END_S, SOUND_FALLBACK_MS);
   return {
     posted, player, appended, win,
     ready: () => (win.onYouTubeIframeAPIReady as () => void)(),
@@ -33,21 +33,18 @@ function fakeBrowser(search: string) {
 }
 
 describe('trailer page', () => {
-  it('loads YouTube\'s API and embeds the trailer muted and looping for a preview', () => {
+  it('loads YouTube\'s API and embeds a preview with sound, looping', () => {
     const b = fakeBrowser('?v=yt1');
     expect(b.appended[0]?.src).toBe('https://www.youtube.com/iframe_api');
     b.ready();
-    expect(b.config().playerVars).toMatchObject({ autoplay: 1, mute: 1, controls: 0, loop: 1, playlist: 'yt1' });
+    expect(b.config().playerVars).toMatchObject({ autoplay: 1, mute: 0, controls: 0, loop: 1, playlist: 'yt1' });
   });
 
-  it('reports a preview clean only once YouTube\'s own controls have had time to go, and hidden on any other state', () => {
+  it('shows a preview the moment it plays (YouTube\'s controls may show at first), and hides it on any other state', () => {
     vi.useFakeTimers();
     const b = fakeBrowser('?v=yt1');
     b.ready();
     b.config().events.onStateChange?.({ data: 1 });
-    vi.advanceTimersByTime(CLEAN_AFTER_MS - 100);
-    expect(b.posted.filter((m) => m.state === 'clean')).toHaveLength(0);
-    vi.advanceTimersByTime(100);
     expect(b.posted.filter((m) => m.state === 'clean')).toHaveLength(1);
     b.config().events.onStateChange?.({ data: 3 }); // buffering
     b.config().events.onStateChange?.({ data: 0 }); // ended
@@ -99,17 +96,28 @@ describe('trailer page', () => {
     vi.useRealTimers();
   });
 
-  it('does not ask a preview to play when it is ready, and copes without a video id', () => {
+  it('plays a preview when ready, and mutes it if sound keeps it from starting', () => {
+    vi.useFakeTimers();
     const b = fakeBrowser('');
     b.ready();
+    b.player.getPlayerState.mockReturnValue(-1); // refused to start with sound
     b.config().events.onReady?.({ target: b.player });
-    expect(b.player.playVideo).not.toHaveBeenCalled();
+    expect(b.player.playVideo).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(SOUND_FALLBACK_MS);
+    expect(b.player.mute).toHaveBeenCalled();
+    expect(b.player.playVideo).toHaveBeenCalledTimes(2);
     expect(b.config().playerVars).toMatchObject({ playlist: '' });
+    const started = fakeBrowser('?v=yt1');
+    started.ready();
+    started.config().events.onReady?.({ target: started.player }); // it plays: sound stays on
+    vi.advanceTimersByTime(SOUND_FALLBACK_MS);
+    expect(started.player.mute).not.toHaveBeenCalled();
+    vi.useRealTimers();
   });
 
   it('is a complete page carrying its own script', () => {
     expect(TRAILER_PAGE).toContain('<div id="player"></div>');
     expect(TRAILER_PAGE).toContain('iframe_api');
-    expect(TRAILER_PAGE).toContain(`})(window, document, ${CLEAN_AFTER_MS}, ${HIDE_BEFORE_END_S});`);
+    expect(TRAILER_PAGE).toContain(`})(window, document, ${HIDE_BEFORE_END_S}, ${SOUND_FALLBACK_MS});`);
   });
 });
