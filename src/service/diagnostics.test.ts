@@ -9,7 +9,7 @@ describe('sampleState', () => {
     expect(idle).toMatchObject({ phase: 'idle', hashQueued: 3 });
     expect(idle.maxRssMB).toBeGreaterThan(0);
     expect(idle).not.toHaveProperty('peers');
-    const stats = { peers: 5, discovered: 9, verifiedPieces: 1, badPieces: 0, evictedPieces: 0, downloadedBytes: 3 * 1048576, errors: 0 };
+    const stats = { peers: 5, discovered: 9, verifiedPieces: 1, badPieces: 0, evictedPieces: 0, downloadedBytes: 3 * 1048576, downloadBps: 0, errors: 0 };
     expect(sampleState({ status: () => ({ phase: 'ready', id: 'x', stats }) }, pool)).toMatchObject({ phase: 'ready', peers: 5, downloadedMB: 3 });
   });
 });
