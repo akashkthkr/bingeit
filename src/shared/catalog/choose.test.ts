@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chooseStream, runtimeSeconds, versionLabel } from './choose';
+import { chooseStream, raceCandidates, runtimeSeconds, versionLabel } from './choose';
 import type { StreamOption } from './streams';
 
 const GB = 1024 ** 3;
@@ -61,5 +61,30 @@ describe('versionLabel', () => {
     expect(versionLabel(s('x', 1080, 2, 2, { hdr: 'hdr10+' }))).toBe('1080p · HDR10+ · 2.0 GB · 2 seeds');
     expect(versionLabel(s('x', 1080, 2, 2, { english: false, languages: ['PT', 'ES'] }))).toBe('1080p · No English audio (PT, ES) · 2.0 GB · 2 seeds');
     expect(versionLabel(s('x', 1080, 2, 2, { english: false }))).toBe('1080p · No English audio · 2.0 GB · 2 seeds');
+  });
+});
+
+describe('raceCandidates', () => {
+  const two = { runtimeSeconds: 2 * 3600, bandwidthBps: 40e6 };
+
+  it('races the best few the connection carries, highest quality first, plus a lower-quality fallback', () => {
+    const list = [
+      s('remux', 2160, 60), // too big for 40 Mbps
+      s('4k-a', 2160, 15, 30),
+      s('4k-b', 2160, 12, 90),
+      s('4k-c', 2160, 10, 5),
+      s('4k-d', 2160, 9, 3),
+      s('1080', 1080, 4),
+      s('ru', 2160, 8, 900, { regional: true }),
+    ];
+    const race = raceCandidates(list, two);
+    expect(race.map((c) => c.stream.release)).toEqual(['4k-b', '4k-a', '4k-c', '4k-d', '1080']);
+    expect(race[0]!.bitrateBps).toBe(Math.round((12 * GB) / 7200));
+    expect(race[0]!.label).toBe('2160p · 12.0 GB · 90 seeds');
+  });
+
+  it('works with one version, unknown sizes, or nothing at all', () => {
+    expect(raceCandidates([sizeless(s('x', 1080, 1))], two)).toEqual([{ stream: sizeless(s('x', 1080, 1)), bitrateBps: 0, label: '1080p · 50 seeds' }]);
+    expect(raceCandidates([], two)).toEqual([]);
   });
 });

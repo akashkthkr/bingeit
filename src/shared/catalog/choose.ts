@@ -41,3 +41,33 @@ export function versionLabel(s: StreamOption): string {
   parts.push(`${s.seeds} ${s.seeds === 1 ? 'seed' : 'seeds'}`);
   return parts.join(' · ');
 }
+
+export interface RaceCandidate {
+  stream: StreamOption;
+  /** Bytes per second it needs (size / runtime); 0 when the size is unknown. */
+  bitrateBps: number;
+  label: string;
+}
+
+const RACE_SIZE = 4;
+
+/**
+ * Which versions race when Play is pressed: the best few the TV decodes that
+ * the connection can carry, highest quality first, plus the best one of a
+ * lower quality, as a fallback.
+ */
+export function raceCandidates(
+  streams: readonly StreamOption[],
+  { runtimeSeconds: duration, bandwidthBps }: { runtimeSeconds: number; bandwidthBps: number },
+): RaceCandidate[] {
+  const least = Math.min(...streams.map(penalty));
+  const bitrate = (s: StreamOption) => (s.sizeBytes ? s.sizeBytes / duration : 0);
+  // The connection's own limit, in bytes per second, with the same headroom selectQuality keeps.
+  const carries = (s: StreamOption) => bitrate(s) * 8 <= bandwidthBps * 0.8;
+  const pool = streams.filter((s) => penalty(s) === least && carries(s)).sort((a, b) => b.height - a.height || b.seeds - a.seeds);
+  const picked = pool.slice(0, RACE_SIZE);
+  const top = picked[0];
+  const lower = pool.find((s) => top !== undefined && s.height < top.height && !picked.includes(s));
+  if (lower) picked.push(lower);
+  return picked.map((s) => ({ stream: s, bitrateBps: Math.round(bitrate(s)), label: versionLabel(s) }));
+}
