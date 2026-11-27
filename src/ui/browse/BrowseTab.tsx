@@ -135,6 +135,7 @@ export function BrowseTab(props: BrowseTabProps) {
   // Each key touches only what changes: with selectors, a move notifies the tile losing focus and the one
   // gaining it, not every tile (on the TV, re-running every tile's bindings cost ~50-70 ms a key).
   const isFocused = createSelector(where);
+  const isFocusedRow = createSelector(r);
 
   useKeys((action) => {
     if (r() < 0 && props.header) {
@@ -247,6 +248,15 @@ export function BrowseTab(props: BrowseTabProps) {
                         )}
                       </Show>
                     </div>
+                    {/* The focus ring, drawn once and still: the focused tile always sits here (the strip slides
+                        under it), so a move repaints no tile. Only a grid line, which does not slide, moves it. */}
+                    <Show when={isFocusedRow(i())}>
+                      <div
+                        class="focus-ring"
+                        classList={{ widened: wide() >= 0 }}
+                        style={{ transform: `translateX(${u((line.grid ? col(line) * step : 0) + (line.spec.type === 'top10' ? SIZE.rankWidth : 0))})` }}
+                      />
+                    </Show>
                   </div>
                 </section>
               );

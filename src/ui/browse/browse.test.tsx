@@ -63,6 +63,34 @@ describe('BrowseTab', () => {
     expect(hero().querySelector('.title-text')?.textContent).toBe('Title 3');
   });
 
+  it('draws the focus ring once, still, where the focused tile sits; the row slides under it', () => {
+    mount([
+      { id: 'a', title: 'Row A', items: [card('1'), card('2'), card('3')] },
+      { id: 'b', title: 'Row B', type: 'top10', items: [card('4'), card('5')] },
+    ]);
+    const rings = () => [...document.querySelectorAll('.focus-ring')] as HTMLElement[];
+    expect(rings()).toHaveLength(1); // only in the focused row
+    expect(rings()[0]?.closest('[data-testid="row"]')).toBe(screen.getAllByTestId('row')[0]);
+    expect(rings()[0]?.classList.contains('widened')).toBe(true); // at rest on the first tile
+    press(RIGHT);
+    expect(rings()[0]?.style.transform).toBe(`translateX(${u(0)})`); // still: the strip moved instead
+    expect(rings()[0]?.classList.contains('widened')).toBe(false);
+    vi.advanceTimersByTime(REST_MS);
+    expect(rings()[0]?.classList.contains('widened')).toBe(true);
+    press(DOWN); // a Top 10 row: the ring sits past the rank
+    expect(rings()).toHaveLength(1);
+    expect(rings()[0]?.closest('[data-testid="row"]')).toBe(screen.getAllByTestId('row')[1]);
+    expect(rings()[0]?.style.transform).toBe(`translateX(${u(SIZE.rankWidth)})`);
+  });
+
+  it('moves the ring across a grid line, which does not slide', async () => {
+    mount([{ id: 'g', title: 'Grid', type: 'grid', items: [card('1'), card('2'), card('3')] }]);
+    await Promise.resolve();
+    press(RIGHT); press(RIGHT);
+    const ring = document.querySelector('.focus-ring') as HTMLElement;
+    expect(ring.style.transform).toBe(`translateX(${u(2 * LAYOUT.tileStep)})`);
+  });
+
   it('moves along a row and between rows, each row keeping its place, sliding rows under the top', () => {
     const { onOpen, onUp } = mount([
       { id: 'a', title: 'Row A', items: [card('1'), card('2'), card('3')] },

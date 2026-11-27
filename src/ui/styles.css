@@ -93,7 +93,12 @@ img.broken { visibility: hidden; }
 .tile .fallback { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 14px; font-size: 20px; font-weight: 700; line-height: 1.2;
   background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
 .tile.expanded { width: var(--tile-wide-w); }
+/* A focused tile's own ring: search results, More like this, a person's titles. The rows draw one still ring instead. */
 .tile.focused::after { content: ''; position: absolute; top: -6px; right: -6px; bottom: -6px; left: -6px; border-radius: 20px; border: 4px solid var(--text); pointer-events: none; }
+.browse-tab .tile.focused::after { display: none; }
+.focus-ring { position: absolute; left: calc(var(--gutter) - 6px); top: calc(var(--track-inset) - 6px); z-index: 2; width: calc(var(--tile-w) + 12px); height: calc(var(--tile-h) + 12px);
+  box-sizing: border-box; border: 4px solid var(--text); border-radius: 20px; pointer-events: none; will-change: transform; }
+.focus-ring.widened { width: calc(var(--tile-wide-w) + 12px); }
 .wide { position: absolute; inset: 0; animation: fadein 260ms ease-out; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 .wide .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -115,10 +120,8 @@ img.broken { visibility: hidden; }
 .ranked { width: calc(var(--rank-w) + var(--tile-w)); }
 .ranked.expanded { width: calc(var(--rank-w) + var(--tile-wide-w)); }
 .ranked .art { left: var(--rank-w); }
-.ranked.focused::after { left: calc(var(--rank-w) - 6px); }
 .rank { position: absolute; left: -14px; bottom: -48px; font-family: var(--display); font-weight: 800; font-size: 420px; line-height: 1; letter-spacing: -14px;
   color: var(--bg); -webkit-text-stroke: 4px #5a586d; }
-.focused .rank { -webkit-text-stroke-color: var(--text); }
 .cwatch.expanded .wide-logo, .cwatch.expanded .wide-name { bottom: 62px; }
 .cw { position: absolute; left: 0; right: 0; bottom: 0; padding: 50px 16px 16px; background: linear-gradient(to top, rgba(0, 0, 0, 0.9), transparent); font-size: 21px; font-weight: 700; }
 .bar { display: block; height: 6px; margin-top: 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
