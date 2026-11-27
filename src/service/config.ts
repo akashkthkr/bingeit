@@ -12,7 +12,12 @@ export const CONFIG = {
    * ("Insufficient storage space"). 512 MiB is ~8 min of 1080p ahead.
    */
   titleCacheBytes: 512 * MiB,
-  cacheBudgetBytes: 768 * MiB,
+  /**
+   * Only the title playing is kept: every other title's cache is deleted when
+   * the app starts and when another title starts. Resuming later downloads
+   * again from where it stopped (history remembers the torrent).
+   */
+  cacheBudgetBytes: 0,
   maxAgeMs: 7 * 24 * 3600 * 1000,
   /**
    * 4 threads verify 3-4x faster than one core, but the TV also decodes video

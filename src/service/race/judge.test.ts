@@ -32,6 +32,13 @@ describe('judgeRace', () => {
     expect(judgeRace(dead, 25_000)).toEqual({ decision: 'nobody' });
   });
 
+  it('takes the version played last time as soon as it is healthy, whatever else is better', () => {
+    const resume = [s({ height: 2160, bitrateBps: 20e6, rateBps: 40e6 }), s({ height: 1080, preferred: true })];
+    expect(judgeRace(resume, 3000)).toEqual({ decision: 'commit', winner: 1, order: [1, 0] });
+    const unhealthy = [s({ height: 2160, bitrateBps: 20e6, rateBps: 40e6 }), s({ height: 1080, preferred: true, peers: 0 })];
+    expect(judgeRace(unhealthy, 3000)).toMatchObject({ winner: 0 }); // not healthy: no favour
+  });
+
   it('breaks quality ties by headroom', () => {
     const verdict = judgeRace([s({ rateBps: 4e6 }), s({ rateBps: 9e6 })], 10_000);
     expect(verdict).toMatchObject({ winner: 1, order: [1, 0] });

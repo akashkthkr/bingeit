@@ -86,7 +86,7 @@ function stream(req: http.IncomingMessage, res: http.ServerResponse, engine: Eng
 }
 
 interface RaceBody {
-  candidates?: Array<{ magnet?: unknown; fileIndex?: unknown; bitrateBps?: unknown; height?: unknown; label?: unknown }>;
+  candidates?: Array<{ magnet?: unknown; fileIndex?: unknown; bitrateBps?: unknown; height?: unknown; label?: unknown; preferred?: unknown }>;
 }
 
 async function race(req: http.IncomingMessage, res: http.ServerResponse, engine: Engine): Promise<void> {
@@ -105,6 +105,7 @@ async function race(req: http.IncomingMessage, res: http.ServerResponse, engine:
         bitrateBps: Number(c.bitrateBps) || 0,
         height: Number(c.height) || 0,
         label: String(c.label ?? ''),
+        preferred: c.preferred === true,
       })),
     );
     send(res, 204);

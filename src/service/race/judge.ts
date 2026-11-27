@@ -11,6 +11,8 @@ export interface Sample {
   /** What the version needs to play without stalling, in bytes per second; 0 when unknown. */
   bitrateBps: number;
   height: number;
+  /** The version played last time (resuming): it wins as soon as it is healthy. */
+  preferred?: boolean;
 }
 
 export type Verdict =
@@ -50,6 +52,8 @@ function ranked(samples: readonly Sample[]): number[] {
 export function judgeRace(samples: readonly Sample[], elapsedMs: number): Verdict {
   if (elapsedMs < EARLIEST_MS) return { decision: 'wait' };
   const order = ranked(samples);
+  const preferred = samples.findIndex((c) => c.preferred && healthy(c));
+  if (preferred >= 0) return { decision: 'commit', winner: preferred, order: [preferred, ...order.filter((i) => i !== preferred)] };
   const best = samples[order[0] as number] as Sample;
   if (healthy(best)) {
     // Commit early only if no unhealthy version of higher quality could still turn healthy.

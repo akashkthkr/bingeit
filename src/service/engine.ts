@@ -38,6 +38,8 @@ export interface Candidate {
   bitrateBps: number;
   height: number;
   label: string;
+  /** Played last time: wins as soon as it is healthy. */
+  preferred?: boolean;
 }
 
 export interface RaceEntry {
@@ -195,7 +197,7 @@ export function createEngine(options: EngineOptions): Engine {
     const samples = r.titles.map((t, i) => {
       const stats = t.session.stats();
       const c = r.candidates[i] as Candidate;
-      return { metadata: t.info !== undefined, peers: stats.peers, rateBps: stats.downloadBps, bitrateBps: c.bitrateBps, height: c.height };
+      return { metadata: t.info !== undefined, peers: stats.peers, rateBps: stats.downloadBps, bitrateBps: c.bitrateBps, height: c.height, preferred: c.preferred === true };
     });
     const verdict = judgeRace(samples, raceClock() - r.startedAt);
     if (verdict.decision === 'wait') return;
