@@ -35,13 +35,14 @@ describe('startFrameProbe', () => {
     longTasks(10); // not long: ignored
     while (lines.length === 0) step(16); // the screen rests: frames at 60 Hz until QUIET_MS has passed
     expect(now).toBe(QUIET_MS);
-    expect(lines).toEqual(['perf: 2 keys, 71 frames, p50 16 ms, p95 16 ms, max 80 ms, 1 over 33 ms, long tasks 1 (75 ms)']);
+    // Frames within 300 ms of the last key are moving (14 here: 16, 32, 112, 128, then every 16 ms to 288; one slow); the rest settling.
+    expect(lines).toEqual(['perf: 2 keys; moving 14 frames, p50 16 ms, p95 80 ms, 1 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 1 (75 ms)']);
     step(16);
     expect(queued).toHaveLength(0); // stopped until the next key
     longTasks(90); // while stopped: not counted
     target.dispatchEvent(new Event('keydown'));
     while (lines.length === 1) step(16);
-    expect(lines.at(-1)).toBe('perf: 1 key, 75 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms, long tasks 0 (0 ms)');
+    expect(lines.at(-1)).toBe('perf: 1 key; moving 18 frames, p50 16 ms, p95 16 ms, 0 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 0 (0 ms)');
   });
 });
 
