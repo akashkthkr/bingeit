@@ -14,9 +14,9 @@ class FakeWorker extends EventEmitter implements WorkerLike {
   hold = false;
   held: unknown[] = [];
   terminated = false;
-  constructor(hasher: typeof createHash = createHash) {
+  constructor(arena: SharedArrayBuffer, hasher: typeof createHash = createHash) {
     super();
-    hashWorker({ on: (e, cb) => this.parent.on(e, cb), postMessage: (m) => setImmediate(() => this.emit('message', m)) }, hasher);
+    hashWorker({ on: (e, cb) => this.parent.on(e, cb), postMessage: (m) => setImmediate(() => this.emit('message', m)) }, hasher, arena);
   }
   postMessage(message: unknown): void {
     this.posted++;
@@ -76,7 +76,7 @@ describe('createHashPool scheduling and failures', () => {
 
   it('keeps at most two pieces in flight per worker and queues the rest', async () => {
     const fakes: FakeWorker[] = [];
-    pool = createHashPool({ workers: 2, spawn: () => { const w = new FakeWorker(); w.hold = true; fakes.push(w); return w; } });
+    pool = createHashPool({ workers: 2, spawn: (a) => { const w = new FakeWorker(a); w.hold = true; fakes.push(w); return w; } });
     const jobs = Array.from({ length: 6 }, (_, i) => pool!.verify(piece(i), sha1(piece(i))));
     expect(fakes.map((f) => f.posted)).toEqual([2, 2]);
     expect(pool.stats().queued).toBe(2);
@@ -86,7 +86,7 @@ describe('createHashPool scheduling and failures', () => {
 
   it('re-runs the pieces of a crashed worker on its replacement', async () => {
     const fakes: FakeWorker[] = [];
-    pool = createHashPool({ workers: 1, spawn: () => { const w = new FakeWorker(); fakes.push(w); return w; } });
+    pool = createHashPool({ workers: 1, spawn: (a) => { const w = new FakeWorker(a); fakes.push(w); return w; } });
     fakes[0]!.hold = true;
     const job = pool.verify(piece(3), sha1(piece(3)));
     fakes[0]!.crash();
@@ -97,7 +97,7 @@ describe('createHashPool scheduling and failures', () => {
 
   it('hashes on the main thread once workers keep crashing', async () => {
     const fakes: FakeWorker[] = [];
-    pool = createHashPool({ workers: 1, maxRestarts: 1, spawn: () => { const w = new FakeWorker(); w.hold = true; fakes.push(w); return w; } });
+    pool = createHashPool({ workers: 1, maxRestarts: 1, spawn: (a) => { const w = new FakeWorker(a); w.hold = true; fakes.push(w); return w; } });
     const job = pool.verify(piece(4), sha1(piece(4)));
     fakes[0]!.crash();
     fakes[1]!.crash();
@@ -118,30 +118,45 @@ describe('createHashPool scheduling and failures', () => {
       if (fail) throw new Error('digest unavailable');
       return createHash(algorithm);
     }) as typeof createHash;
-    pool = createHashPool({ workers: 1, spawn: () => new FakeWorker(flaky) });
+    pool = createHashPool({ workers: 1, spawn: (a) => new FakeWorker(a, flaky) });
     await expect(pool.verify(piece(1), sha1(piece(1)))).rejects.toThrow('hash worker failed: Error: digest unavailable');
     fail = false;
     expect(await pool.verify(piece(1), sha1(piece(1)))).toBe(true);
   });
 
+  it('waits for room in the shared arena, and checks a piece too big for it on the main thread', async () => {
+    const fakes: FakeWorker[] = [];
+    pool = createHashPool({ workers: 2, arenaBytes: 40000, spawn: (a) => { const w = new FakeWorker(a); w.hold = true; fakes.push(w); return w; } });
+    const a = pool.verify(piece(1), sha1(piece(1)));
+    const b = pool.verify(piece(2), sha1(piece(2)));
+    const c = pool.verify(piece(3), sha1(piece(3))); // no room until one finishes
+    expect(fakes.map((f) => f.posted)).toEqual([1, 1]);
+    expect(pool.stats().queued).toBe(1);
+    fakes[0]!.release();
+    expect(await a).toBe(true);
+    fakes.forEach((f) => { f.hold = false; f.release(); });
+    expect(await Promise.all([b, c])).toEqual([true, true]);
+    expect(await pool.verify(piece(4, 50000), sha1(piece(4, 50000)))).toBe(true);
+    expect(pool.stats().inline).toBe(1);
+  });
+
   it('rejects input that is not bytes', async () => {
-    pool = createHashPool({ workers: 1, spawn: () => new FakeWorker() });
+    pool = createHashPool({ workers: 1, spawn: (a) => new FakeWorker(a) });
     await expect(pool.verify('abc' as unknown as Uint8Array, sha1(piece(1)))).rejects.toThrow('pieces and digests must be Uint8Arrays');
     await expect(pool.verify(piece(1), null as unknown as Uint8Array)).rejects.toThrow(TypeError);
   });
 
   it('ignores replies it is not waiting for', async () => {
-    const fake = new FakeWorker();
-    pool = createHashPool({ workers: 1, spawn: () => fake });
+    let fake!: FakeWorker;
+    pool = createHashPool({ workers: 1, spawn: (a) => (fake = new FakeWorker(a)) });
     fake.emit('message', { id: 12345, ok: true });
     fake.emit('message', null);
     expect(await pool.verify(piece(1), sha1(piece(1)))).toBe(true);
   });
 
   it('close rejects waiting pieces, terminates workers, and is idempotent', async () => {
-    const fake = new FakeWorker();
-    fake.hold = true;
-    pool = createHashPool({ workers: 1, spawn: () => fake });
+    let fake!: FakeWorker;
+    pool = createHashPool({ workers: 1, spawn: (a) => { fake = new FakeWorker(a); fake.hold = true; return fake; } });
     const inFlight = pool.verify(piece(1), sha1(piece(1)));
     const second = pool.verify(piece(2), sha1(piece(2)));
     const queued = pool.verify(piece(3), sha1(piece(3)));

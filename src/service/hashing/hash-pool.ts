@@ -1,28 +1,36 @@
 // Verifies torrent pieces with the built-in SHA-1 (OpenSSL) in worker threads,
 // so the main thread, which feeds the video, stays free. Measured on the TV:
 // 4 threads check 3-4x faster than one core (docs/tv-runtime.md).
+//
+// Pieces reach the workers through one SharedArrayBuffer allocated at start:
+// each piece is copied into a free range of it and checked in place. Handing
+// each piece over as its own buffer made the TV's service grow until the TV
+// killed it, as workers held on to the buffers between garbage collections.
 import { createHash } from 'crypto';
 import { Worker } from 'worker_threads';
+import { RangeAllocator } from './arena';
 import { hashWorker, sha1Matches, type HashJob, type HashReply } from './hash-worker';
 
 export interface WorkerLike {
-  postMessage(message: unknown, transfer?: ArrayBuffer[]): void;
+  postMessage(message: unknown): void;
   on(event: 'message' | 'error' | 'exit', listener: (...args: any[]) => void): unknown;
   terminate(): Promise<number>;
 }
 
 export interface HashPoolOptions {
   workers: number;
+  /** The shared arena; a piece larger than this is checked on the main thread. */
+  arenaBytes?: number;
   /** How many crashed workers may be replaced before hashing moves to the main thread. */
   maxRestarts?: number;
-  spawn?: () => WorkerLike;
+  spawn?: (arena: SharedArrayBuffer) => WorkerLike;
 }
 
 export interface HashPoolStats {
   workers: number;
   queued: number;
   verified: number;
-  /** Pieces hashed on the main thread because no worker was left. */
+  /** Pieces hashed on the main thread because no worker was left or the piece did not fit. */
   inline: number;
   restarts: number;
   perWorker: number[];
@@ -34,19 +42,24 @@ export interface HashPool {
   close(): Promise<void>;
 }
 
-// Two per worker: the next piece is already waiting when one finishes.
 const IN_FLIGHT_PER_WORKER = 2;
+const ARENA_BYTES = 24 * 1048576;
 
-const WORKER_SOURCE = `(${hashWorker.toString()})(require('worker_threads').parentPort, require('crypto').createHash);`;
+const WORKER_SOURCE = `(${hashWorker.toString()})(require('worker_threads').parentPort, require('crypto').createHash, require('worker_threads').workerData.arena);`;
 
 // On Node 12.16 a heap too small for start-up aborts the whole service, so
 // never lower these; they only cap a runaway worker.
-const spawnThread = (): WorkerLike =>
-  new Worker(WORKER_SOURCE, { eval: true, resourceLimits: { maxOldGenerationSizeMb: 24, maxYoungGenerationSizeMb: 4 } });
+const spawnThread = (arena: SharedArrayBuffer): WorkerLike =>
+  new Worker(WORKER_SOURCE, { eval: true, workerData: { arena }, resourceLimits: { maxOldGenerationSizeMb: 24, maxYoungGenerationSizeMb: 4 } });
 
-interface Job extends HashJob {
+interface Job {
+  id: number;
+  data: Uint8Array;
+  expected: Uint8Array;
   resolve(ok: boolean): void;
   reject(error: Error): void;
+  /** Where its bytes sit in the arena while a worker has it. */
+  offset?: number;
 }
 
 interface Slot {
@@ -55,16 +68,12 @@ interface Slot {
   inFlight: Map<number, Job>;
 }
 
-/** Copies just the view's bytes into a buffer of its own, which can be moved to a worker without a second copy. */
-function own(view: Uint8Array): Uint8Array {
-  const copy = new Uint8Array(view.byteLength);
-  copy.set(view);
-  return copy;
-}
-
-export function createHashPool({ workers, maxRestarts = 8, spawn = spawnThread }: HashPoolOptions): HashPool {
+export function createHashPool({ workers, arenaBytes = ARENA_BYTES, maxRestarts = 8, spawn = spawnThread }: HashPoolOptions): HashPool {
   if (!Number.isInteger(workers) || workers < 1 || workers > 16) throw new RangeError('workers must be an integer from 1 to 16');
 
+  const arena = new SharedArrayBuffer(arenaBytes);
+  const arenaView = new Uint8Array(arena);
+  const ranges = new RangeAllocator(arenaBytes);
   const slots: Slot[] = [];
   const queue: Job[] = [];
   const perWorker = new Array<number>(workers).fill(0);
@@ -77,7 +86,7 @@ export function createHashPool({ workers, maxRestarts = 8, spawn = spawnThread }
   function start(index: number): void {
     let worker: WorkerLike;
     try {
-      worker = spawn();
+      worker = spawn(arena);
     } catch {
       return; // no thread: the work runs on the main thread instead
     }
@@ -88,10 +97,16 @@ export function createHashPool({ workers, maxRestarts = 8, spawn = spawnThread }
     slots.push(slot);
   }
 
+  function settle(job: Job): void {
+    ranges.release(job.offset as number, job.data.length);
+    delete job.offset;
+  }
+
   function onReply(slot: Slot, reply: HashReply | null): void {
     const job = reply === null ? undefined : slot.inFlight.get(reply.id);
     if (job === undefined || reply === null) return;
     slot.inFlight.delete(reply.id);
+    settle(job);
     if ('error' in reply) {
       job.reject(new Error(`hash worker failed: ${reply.error}`));
     } else {
@@ -106,7 +121,9 @@ export function createHashPool({ workers, maxRestarts = 8, spawn = spawnThread }
     const at = slots.indexOf(slot);
     if (at < 0 || closed) return; // 'error' is followed by 'exit'; terminate() also ends in 'exit'
     slots.splice(at, 1);
-    queue.unshift(...slot.inFlight.values()); // hashing is idempotent: run them again
+    const lost = [...slot.inFlight.values()];
+    lost.forEach(settle);
+    queue.unshift(...lost); // hashing is idempotent: run them again
     slot.inFlight.clear();
     if (restarts < maxRestarts) {
       restarts++;
@@ -133,10 +150,20 @@ export function createHashPool({ workers, maxRestarts = 8, spawn = spawnThread }
       return;
     }
     for (let slot = leastBusy(); slot !== undefined && queue.length > 0; slot = leastBusy()) {
-      const job = queue.shift() as Job;
+      const job = queue[0] as Job;
+      if (job.data.length > arenaBytes) {
+        queue.shift();
+        runInline(job); // too big for the arena
+        continue;
+      }
+      const offset = ranges.alloc(job.data.length);
+      if (offset === undefined) return; // the arena is full: a finishing piece frees room
+      queue.shift();
+      arenaView.set(job.data, offset);
+      job.offset = offset;
       slot.inFlight.set(job.id, job);
-      const message: HashJob = { id: job.id, data: job.data, expected: job.expected };
-      slot.worker.postMessage(message, [job.data.buffer as ArrayBuffer]);
+      const message: HashJob = { id: job.id, offset, length: job.data.length, expected: job.expected };
+      slot.worker.postMessage(message);
     }
   }
 
@@ -149,7 +176,8 @@ export function createHashPool({ workers, maxRestarts = 8, spawn = spawnThread }
         return Promise.reject(new TypeError('pieces and digests must be Uint8Arrays'));
       }
       return new Promise((resolve, reject) => {
-        queue.push({ id: nextId++, data: own(data), expected: own(expected), resolve, reject });
+        // The digest is 20 bytes: copied, so the caller may reuse its buffer.
+        queue.push({ id: nextId++, data, expected: Uint8Array.from(expected), resolve, reject });
         pump();
       });
     },
