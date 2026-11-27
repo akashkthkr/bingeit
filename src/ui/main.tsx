@@ -7,7 +7,7 @@ import { createLibrary } from './library/library';
 import { applyDesign } from './design/tokens';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
 import { reportingCatalog, sourceErrorLogger } from './reporting';
-import { startDevRemote } from './remote/dev-remote';
+import { muteTv, startDevRemote, type TvAudio } from './remote/dev-remote';
 import { registerMediaKeys, type TizenInput } from './remote/keys';
 import { browserDeps, connect, engineClient, jsonFetcher, textFetcher, type TizenApi } from './service-client';
 import './styles.css';
@@ -15,7 +15,7 @@ import './styles.css';
 // The design's sizes and the unit for this screen, before anything is drawn.
 applyDesign(document.documentElement);
 
-const tv = globalThis as { tizen?: TizenApi & TizenInput; webapis?: { avplay?: AvPlayApi } };
+const tv = globalThis as { tizen?: TizenApi & TizenInput & { tvaudiocontrol?: TvAudio }; webapis?: { avplay?: AvPlayApi } };
 const deps = browserDeps(tv.tizen);
 registerMediaKeys(tv.tizen);
 
@@ -33,7 +33,7 @@ const fetchText = textFetcher(deps.fetch);
 const history = createHistory(window.localStorage);
 const library = createLibrary(window.localStorage);
 
-// Development builds: key presses from a laptop (scripts/remote.sh).
-if (import.meta.env.BINGEIT_DEV) startDevRemote(deps.fetch, document);
+// Development builds: key presses from a laptop (scripts/remote.sh), and muting the TV while it is tested.
+if (import.meta.env.BINGEIT_DEV) startDevRemote(deps.fetch, document, { mute: () => muteTv(tv.tizen?.tvaudiocontrol, engine.log) });
 
 render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} />, document.getElementById('root') as HTMLElement);

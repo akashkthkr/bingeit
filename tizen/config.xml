@@ -9,6 +9,8 @@
     <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
     <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <!-- Development builds mute the TV while it is tested (scripts/remote.sh mute). -->
+    <tizen:privilege name="http://tizen.org/privilege/tv.audio"/>
     <access origin="*" subdomains="true"/>
     <tizen:service id="BingeItApp.Engine" auto-restart="false" on-boot="false">
         <tizen:content src="service/service.js"/>

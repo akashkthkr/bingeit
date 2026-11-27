@@ -10,10 +10,15 @@ describe('screens entry point', () => {
   it('takes key presses from a laptop in a development build', async () => {
     document.body.innerHTML = '<div id="root"></div>';
     vi.stubEnv('BINGEIT_DEV', true as unknown as string);
-    const fetch = vi.fn((_url: string) => new Promise(() => {}));
+    let remote = true;
+    // The first poll asks to mute the TV; nothing else answers.
+    const fetch = vi.fn((url: string) => (url.endsWith('/api/remote') && remote ? ((remote = false), Promise.resolve(new Response('[900001]'))) : new Promise(() => {})));
     vi.stubGlobal('fetch', fetch);
+    const setMute = vi.fn();
+    vi.stubGlobal('tizen', { tvaudiocontrol: { setMute, isMute: () => true, setVolume: vi.fn(), getVolume: () => 7 } });
     await import('./main');
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/api/remote'))).toBe(true);
+    await vi.waitFor(() => expect(setMute).toHaveBeenCalledWith(true));
   });
 
   it('renders the app, registers media keys and starts connecting', async () => {
