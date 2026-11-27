@@ -1,0 +1,128 @@
+import { promises as fs } from 'fs';
+import http from 'http';
+import net from 'net';
+import os from 'os';
+import path from 'path';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createEngine, type Engine } from '../engine';
+import { createHashPool, type HashPool } from '../hashing/hash-pool';
+import { createService, type Service } from '../service';
+import { makeTorrent, randomData, Seeder } from '../torrent/testing/seeder';
+
+const PIECE = 32768;
+let pool: HashPool;
+let root: string;
+let engine: Engine;
+let service: Service;
+let port: number;
+let seeder: Seeder;
+let t: Awaited<ReturnType<typeof makeTorrent>>;
+
+beforeAll(async () => {
+  pool = createHashPool({ workers: 2 });
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'bingeit-api-'));
+  t = await makeTorrent([{ name: 'film.mkv', data: randomData(5 * PIECE + 100, 1) }], PIECE);
+  seeder = new Seeder(t.info, t.data);
+  const address = await seeder.start();
+  engine = createEngine({
+    cacheRoot: root,
+    titleCacheBytes: 64 * PIECE,
+    cacheBudgetBytes: 1 << 30,
+    maxAgeMs: 86_400_000,
+    hashPool: pool,
+    port: 6881,
+    trackers: [],
+    connect: (a) => net.connect(Number(a.split(':')[1]), '127.0.0.1'),
+    discover: () => ({ on: (_e, cb) => cb(address), destroy: () => {} }),
+  });
+  service = createService({ port: 0, host: '127.0.0.1', version: '1', runtime: 'test', uptimeSeconds: () => 0, engine });
+  port = await service.start();
+});
+afterAll(async () => {
+  await service.stop();
+  await engine.stop();
+  await seeder.stop();
+  await pool.close();
+  await fs.rm(root, { recursive: true, force: true });
+});
+afterEach(() => engine.stop());
+
+interface Res {
+  status: number;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
+}
+function call(method: string, path: string, body?: string, headers: Record<string, string> = {}): Promise<Res> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, method, path, headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+const json = (r: Res) => JSON.parse(r.body.toString()) as Record<string, unknown>;
+const magnet = () => `magnet:?xt=urn:btih:${t.info.infoHash}`;
+
+async function playReady(): Promise<string> {
+  const { id } = json(await call('POST', '/api/play', JSON.stringify({ magnet: magnet() }))) as { id: string };
+  for (let i = 0; i < 200 && json(await call('GET', '/api/status')).phase !== 'ready'; i++) await new Promise((r) => setTimeout(r, 10));
+  return id;
+}
+
+describe('engine API', () => {
+  it('starts a title, reports its status, and stops it', async () => {
+    const id = await playReady();
+    expect(id).toBe(t.info.infoHash);
+    expect(json(await call('GET', '/api/status'))).toMatchObject({ phase: 'ready', id, fileIndex: 0 });
+    expect((await call('POST', '/api/stop')).status).toBe(204);
+    expect(json(await call('GET', '/api/status'))).toEqual({ phase: 'idle' });
+  });
+
+  it('streams the whole film, a range, a suffix, and answers HEAD', async () => {
+    const id = await playReady();
+    const whole = await call('GET', `/stream/${id}`);
+    expect(whole.status).toBe(200);
+    expect(whole.headers).toMatchObject({ 'accept-ranges': 'bytes', 'content-type': 'video/x-matroska', 'content-length': String(t.data.length) });
+    expect(whole.body.equals(t.data)).toBe(true);
+
+    const range = await call('GET', `/stream/${id}`, undefined, { range: 'bytes=40000-70000' });
+    expect(range.status).toBe(206);
+    expect(range.headers['content-range']).toBe(`bytes 40000-70000/${t.data.length}`);
+    expect(range.body.equals(t.data.subarray(40000, 70001))).toBe(true);
+
+    const head = await call('HEAD', `/stream/${id}`, undefined, { range: 'bytes=-10' });
+    expect(head.status).toBe(206);
+    expect(head.headers['content-length']).toBe('10');
+    expect(head.body.length).toBe(0);
+  });
+
+  it('refuses ranges past the end, streams for titles not playing, and bad requests', async () => {
+    const id = await playReady();
+    const past = await call('GET', `/stream/${id}`, undefined, { range: `bytes=${t.data.length}-` });
+    expect(past.status).toBe(416);
+    expect(past.headers['content-range']).toBe(`bytes */${t.data.length}`);
+    expect((await call('GET', `/stream/${'0'.repeat(40)}`)).status).toBe(404);
+    expect((await call('POST', '/api/play', '{not json')).status).toBe(400);
+    expect(json(await call('POST', '/api/play', JSON.stringify({ magnet: 'http://x' })))).toEqual({ error: 'not a magnet link' });
+    expect((await call('POST', '/api/play', JSON.stringify({}))).status).toBe(400);
+    expect((await call('POST', '/api/play', 'x'.repeat(70000))).status).toBe(413);
+    expect((await call('GET', '/api/nothing')).status).toBe(404);
+  });
+
+  it('stops sending when the player hangs up mid-stream', async () => {
+    const id = await playReady();
+    await new Promise<void>((resolve) => {
+      const req = http.get({ host: '127.0.0.1', port, path: `/stream/${id}` }, (res) => {
+        res.once('data', () => {
+          req.destroy();
+          resolve();
+        });
+      });
+      req.on('error', () => {});
+    });
+    expect(json(await call('GET', '/api/status')).phase).toBe('ready'); // the service carries on
+  });
+});

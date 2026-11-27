@@ -1,9 +1,12 @@
 import http from 'http';
+import type { Engine } from './engine';
+import { handleEngineRoute } from './http/api';
 import { route, type RouteContext } from './routes';
 
 export interface ServiceOptions extends RouteContext {
   port: number;
   host: string;
+  engine?: Engine;
 }
 
 export interface Service {
@@ -12,7 +15,7 @@ export interface Service {
   stop(): Promise<void>;
 }
 
-function respond(req: http.IncomingMessage, res: http.ServerResponse, context: RouteContext): void {
+async function respond(req: http.IncomingMessage, res: http.ServerResponse, context: ServiceOptions): Promise<void> {
   // The screens are a file:// page, a different origin from this server.
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.method === 'OPTIONS') {
@@ -22,6 +25,7 @@ function respond(req: http.IncomingMessage, res: http.ServerResponse, context: R
   }
   // A server-side request always has a method and URL; Node types them as optional.
   const { pathname } = new URL(String(req.url), 'http://loopback');
+  if (context.engine && (await handleEngineRoute(req, res, pathname, context.engine))) return;
   const reply = route(String(req.method), pathname, context);
   res.statusCode = reply.status;
   res.setHeader('Content-Type', 'application/json');
@@ -33,7 +37,7 @@ export function createService(options: ServiceOptions): Service {
   let server: http.Server | undefined;
   return {
     start() {
-      const listening = http.createServer((req, res) => respond(req, res, options));
+      const listening = http.createServer((req, res) => void respond(req, res, options));
       server = listening;
       return new Promise((resolve, reject) => {
         listening.once('error', reject);

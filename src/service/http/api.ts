@@ -1,0 +1,91 @@
+// The engine's HTTP API, for the screens (JSON) and the TV's player (/stream).
+import type http from 'http';
+import { pipeline } from 'stream';
+import type { Engine } from '../engine';
+import { parseRange } from './range';
+
+const MAX_BODY = 65536;
+
+// Every extension pickVideoFile can choose (metadata.ts).
+const TYPES: Record<string, string> = {
+  mkv: 'video/x-matroska',
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  webm: 'video/webm',
+  avi: 'video/x-msvideo',
+  mov: 'video/quicktime',
+  ts: 'video/mp2t',
+  m2ts: 'video/mp2t',
+};
+
+function send(res: http.ServerResponse, status: number, body?: unknown): void {
+  res.statusCode = status;
+  if (body === undefined) {
+    res.end();
+    return;
+  }
+  res.setHeader('Content-Type', 'application/json');
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req: http.IncomingMessage): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= MAX_BODY) chunks.push(chunk);
+    });
+    req.on('end', () => resolve(size > MAX_BODY ? undefined : Buffer.concat(chunks).toString('utf8')));
+  });
+}
+
+async function play(req: http.IncomingMessage, res: http.ServerResponse, engine: Engine): Promise<void> {
+  const text = await readBody(req);
+  if (text === undefined) return send(res, 413, { error: 'request too large' });
+  let magnet: unknown;
+  try {
+    magnet = (JSON.parse(text) as { magnet?: unknown }).magnet;
+  } catch {
+    return send(res, 400, { error: 'body must be JSON' });
+  }
+  if (typeof magnet !== 'string') return send(res, 400, { error: 'magnet is required' });
+  try {
+    send(res, 200, await engine.play({ magnet }));
+  } catch (error) {
+    send(res, 400, { error: (error as Error).message });
+  }
+}
+
+function stream(req: http.IncomingMessage, res: http.ServerResponse, engine: Engine, id: string): void {
+  const opened = engine.open(id);
+  if (opened === undefined) return send(res, 404, { error: 'not playing' });
+  const { session, file } = opened;
+  const range = parseRange(req.headers.range, file.length);
+  res.setHeader('Accept-Ranges', 'bytes');
+  if (range === undefined) {
+    res.setHeader('Content-Range', `bytes */${file.length}`);
+    return send(res, 416);
+  }
+  const extension = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase();
+  res.setHeader('Content-Type', TYPES[extension] as string);
+  res.setHeader('Content-Length', String(range.end - range.start + 1));
+  if (range.partial) {
+    res.statusCode = 206;
+    res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${file.length}`);
+  }
+  if (req.method === 'HEAD') return void res.end();
+  // A player that hangs up (seek, stop) destroys the response, which ends the read.
+  pipeline(session.createReadStream(file, { start: range.start, end: range.end }), res, () => {});
+}
+
+/** Handles the request if it is an engine route; false if it is not. */
+export async function handleEngineRoute(req: http.IncomingMessage, res: http.ServerResponse, path: string, engine: Engine): Promise<boolean> {
+  const method = String(req.method);
+  if (method === 'GET' && path === '/api/status') send(res, 200, engine.status());
+  else if (method === 'POST' && path === '/api/play') await play(req, res, engine);
+  else if (method === 'POST' && path === '/api/stop') send(res, 204, await engine.stop());
+  else if ((method === 'GET' || method === 'HEAD') && path.startsWith('/stream/')) stream(req, res, engine, path.slice(8));
+  else return false;
+  return true;
+}
