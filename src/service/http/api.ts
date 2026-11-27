@@ -5,6 +5,9 @@ import type { Engine } from '../engine';
 import { parseRange } from './range';
 
 const MAX_BODY = 65536;
+/** What the screens reported, newest last: lets a developer see the TV's player from a laptop. */
+const LOG_LIMIT = 200;
+const uiLog: Array<{ at: number; message: string }> = [];
 
 // Every extension pickVideoFile can choose (metadata.ts).
 const TYPES: Record<string, string> = {
@@ -79,12 +82,22 @@ function stream(req: http.IncomingMessage, res: http.ServerResponse, engine: Eng
   pipeline(session.createReadStream(file, { start: range.start, end: range.end }), res, () => {});
 }
 
+async function log(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  const text = await readBody(req);
+  if (text === undefined) return send(res, 413, { error: 'request too large' });
+  uiLog.push({ at: Date.now(), message: text.slice(0, 500) });
+  if (uiLog.length > LOG_LIMIT) uiLog.shift();
+  send(res, 204);
+}
+
 /** Handles the request if it is an engine route; false if it is not. */
 export async function handleEngineRoute(req: http.IncomingMessage, res: http.ServerResponse, path: string, engine: Engine): Promise<boolean> {
   const method = String(req.method);
   if (method === 'GET' && path === '/api/status') send(res, 200, engine.status());
   else if (method === 'POST' && path === '/api/play') await play(req, res, engine);
   else if (method === 'POST' && path === '/api/stop') send(res, 204, await engine.stop());
+  else if (method === 'POST' && path === '/api/log') await log(req, res);
+  else if (method === 'GET' && path === '/api/log') send(res, 200, uiLog);
   else if ((method === 'GET' || method === 'HEAD') && path.startsWith('/stream/')) stream(req, res, engine, path.slice(8));
   else return false;
   return true;

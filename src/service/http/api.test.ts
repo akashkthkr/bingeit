@@ -112,6 +112,14 @@ describe('engine API', () => {
     expect((await call('GET', '/api/nothing')).status).toBe(404);
   });
 
+  it('keeps the last messages the screens report', async () => {
+    for (let i = 0; i < 205; i++) await call('POST', '/api/log', `event ${i}`);
+    const log = JSON.parse((await call('GET', '/api/log')).body.toString()) as Array<{ message: string }>;
+    expect(log).toHaveLength(200);
+    expect(log[199]!.message).toBe('event 204');
+    expect((await call('POST', '/api/log', 'x'.repeat(70000))).status).toBe(413);
+  });
+
   it('stops sending when the player hangs up mid-stream', async () => {
     const id = await playReady();
     await new Promise<void>((resolve) => {
