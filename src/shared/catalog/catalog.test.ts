@@ -13,22 +13,6 @@ function fake(routes: Record<string, unknown>) {
 }
 
 describe('createCatalog', () => {
-  it('builds the home rows from the movie, series and anime catalogues, skipping a row that fails', async () => {
-    const catalog = createCatalog(
-      fake({
-        [`${CM}/catalog/movie/top.json`]: { metas: [meta('tt1', 'Movie One', { type: 'movie' }), { id: 'tt3', name: 'Bare', imdbRating: '' }] },
-        [`${CM}/catalog/series/top.json`]: { metas: [meta('tt2', 'Show Two', { type: 'series', releaseInfo: '2005-2013' })] },
-        [`${KITSU}/catalog/anime/kitsu-anime-trending.json`]: { metas: [meta('kitsu:11', 'Naruto', { type: 'series', imdb_id: 'tt0409591' }), { id: 'kitsu:2', name: 'Unrated' }] },
-      }),
-    );
-    const rows = await catalog.rows();
-    expect(rows.map((r) => r.title)).toEqual(['Popular movies', 'Popular series', 'Trending anime']);
-    expect(rows[0]!.items[0]).toEqual({ id: 'tt1', kind: 'movie', name: 'Movie One', year: '2010', poster: 'p/tt1', background: 'b/tt1', rating: 8.8 });
-    expect(rows[0]!.items[1]).toEqual({ id: 'tt3', kind: 'movie', name: 'Bare' });
-    expect(rows[1]!.items[0]!.year).toBe('2005-2013');
-    expect(rows[2]!.items[0]).toMatchObject({ id: 'kitsu:11', kind: 'anime', imdbId: 'tt0409591' });
-  });
-
   it('searches everything at once and merges the answers', async () => {
     const fetchJson = fake({
       [`${CM}/catalog/movie/top/search=the%20office.json`]: { metas: [meta('tt9', 'Office Space')] },
@@ -131,6 +115,17 @@ describe('createCatalog lists', () => {
       id: 'tt1', kind: 'movie', name: 'Dune', year: '2010', poster: 'p/tt1', background: 'b/tt1', rating: 8.8,
       logo: 'l/tt1', description: 'Spice', runtime: '155 min', genres: ['Sci-Fi'], cast: ['Zendaya'], director: ['Denis Villeneuve'], trailer: 'yt1',
     });
+  });
+
+  it('keeps a bare entry to what it has, and an anime entry\'s IMDb id', async () => {
+    const catalog = createCatalog(
+      fake({
+        [`${CM}/catalog/movie/top.json`]: { metas: [{ id: 'tt3', name: 'Bare', imdbRating: '' }, { id: 'tt4', name: 'Unrated' }] },
+        [`${KITSU}/catalog/anime/kitsu-anime-trending.json`]: { metas: [meta('kitsu:11', 'Naruto', { imdb_id: 'tt0409591', releaseInfo: '2002-2007' })] },
+      }),
+    );
+    expect(await catalog.list('movie', 'top')).toEqual([{ id: 'tt3', kind: 'movie', name: 'Bare' }, { id: 'tt4', kind: 'movie', name: 'Unrated' }]);
+    expect((await catalog.list('anime', 'kitsu-anime-trending'))[0]).toMatchObject({ kind: 'anime', imdbId: 'tt0409591', year: '2002-2007' });
   });
 
   it('lists one catalogue by genre and from an offset; anime comes from Kitsu', async () => {

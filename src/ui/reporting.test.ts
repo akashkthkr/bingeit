@@ -6,7 +6,6 @@ describe('reportingCatalog', () => {
   it('logs what each call returned, and failures, passing results and errors through', async () => {
     const log = vi.fn();
     const inner: Catalog = {
-      rows: vi.fn(() => Promise.resolve([{ title: 'Popular movies', items: [{ id: 'a', kind: 'movie' as const, name: 'A' }] }])),
       search: vi.fn(() => Promise.resolve([])),
       list: vi.fn(() => Promise.resolve([])),
       person: vi.fn(() => Promise.resolve([])),
@@ -16,7 +15,6 @@ describe('reportingCatalog', () => {
       free: vi.fn(() => Promise.resolve([])),
     };
     const c = reportingCatalog(inner, log);
-    expect(await c.rows()).toHaveLength(1);
     await c.search('x');
     await c.list('movie', 'top');
     await c.person('Zendaya');
@@ -26,7 +24,6 @@ describe('reportingCatalog', () => {
     await c.free({ id: 'a', kind: 'movie', name: 'A' });
     expect(inner.search).toHaveBeenCalledWith('x');
     expect(log.mock.calls.map((c) => c[0])).toEqual([
-      'catalog rows: Popular movies 1',
       'catalog search: 0',
       'catalog list: 0',
       'catalog person: 0',

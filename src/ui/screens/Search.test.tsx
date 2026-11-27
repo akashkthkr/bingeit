@@ -1,23 +1,19 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Row, TitleCard } from '../../shared/catalog/catalog';
+import type { Kind, TitleCard } from '../../shared/catalog/catalog';
+import { LAYOUT, u } from '../design/tokens';
 import { Search } from './Search';
 
-const card = (id: string, kind: TitleCard['kind'] = 'movie'): TitleCard => ({ id, kind, name: `Title ${id}`, poster: `p/${id}` });
-const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode }));
 const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
+const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode, cancelable: true }));
+const times = (n: number, k: number) => { for (let i = 0; i < n; i++) press(k); };
+const card = (id: string, kind: Kind = 'movie'): TitleCard => ({ id, kind, name: `Title ${id}`, poster: `p/${id}` });
 const query = () => screen.getByTestId('query').textContent;
-const header = () => document.querySelector('.search-header')?.textContent;
+const header = () => document.querySelector('.search-right h2')?.textContent;
 const focusedKey = () => document.querySelector('.key.focused')?.textContent;
 const focusedResult = () => screen.getAllByTestId('result').findIndex((r) => r.classList.contains('focused'));
-const times = (n: number, key: number) => {
-  for (let i = 0; i < n; i++) press(key);
-};
-const rows: Row[] = [
-  { title: 'Popular movies', items: [card('m1'), card('m2')] },
-  { title: 'Popular series', items: [card('s1', 'series')] },
-  { title: 'Ignored', items: [card('x')] },
-];
+const lists = (k: Kind) => Promise.resolve(Array.from({ length: 12 }, (_, i) => card(`${k}${i}`, k)));
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -25,113 +21,132 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function mount(search = vi.fn((_q: string) => Promise.resolve<TitleCard[]>([])), loadRows = vi.fn(() => Promise.resolve(rows)), onOpen = vi.fn(), onBack = vi.fn()) {
-  render(() => <Search catalog={{ search, rows: loadRows }} onOpen={onOpen} onBack={onBack} />);
-  return { search, onOpen, onBack };
+function mount(search = vi.fn((_q: string) => Promise.resolve<TitleCard[]>([])), recent: string[] = []) {
+  const onOpen = vi.fn();
+  const onUp = vi.fn();
+  const onSearched = vi.fn();
+  const [list] = createSignal(recent);
+  render(() => <Search catalog={{ search, list: vi.fn(lists) }} recent={list} onSearched={onSearched} onOpen={onOpen} onUp={onUp} />);
+  return { search, onOpen, onUp, onSearched };
 }
 
 describe('Search', () => {
-  it('shows what is popular before anything is typed', async () => {
+  it('shows popular films and series mixed before anything is typed, with names and kinds', async () => {
     mount();
     await vi.advanceTimersByTimeAsync(0);
     expect(header()).toBe('Popular right now');
-    expect(screen.getAllByTestId('result').map((r) => r.textContent)).toEqual(['Movie', 'Movie', 'Series']);
-    expect(document.querySelector('.search-placeholder')).toBeTruthy();
+    const names = screen.getAllByTestId('result').map((r) => r.querySelector('.name')?.textContent);
+    expect(names.slice(0, 6)).toEqual(['Title movie0', 'Title movie1', 'Title movie2', 'Title movie3', 'Title movie4', 'Title series0']);
+    expect(names).toHaveLength(15);
+    expect(document.querySelector('.kind-chip')?.textContent).toBe('SERIES');
+    expect(document.querySelector('.ph')?.textContent).toBe('Films, series, anime, people');
+    expect(document.querySelector('.cursor')).toBeTruthy();
   });
 
-  it('types on a six-column keyboard, so every letter is a few presses away', async () => {
+  it('types on six columns of keys and searches after a pause', async () => {
     const { search } = mount(vi.fn((_q: string) => Promise.resolve([card('d1'), card('d2', 'series')])));
-    await vi.advanceTimersByTimeAsync(0);
     expect(focusedKey()).toBe('a');
-    times(3, RIGHT);
-    press(OK); // d
-    times(3, DOWN);
-    press(LEFT);
-    expect(focusedKey()).toBe('u');
-    press(OK); // u
-    press(UP);
-    press(LEFT);
-    press(OK); // n
-    times(2, UP);
-    times(3, RIGHT);
-    press(OK); // e
+    times(3, RIGHT); press(OK); // d
+    times(3, DOWN); press(LEFT); press(OK); // u
+    press(UP); press(LEFT); press(OK); // n
+    times(2, UP); times(3, RIGHT); press(OK); // e
     expect(query()).toBe('dune');
+    expect(header()).toBe('Searching…');
     expect(search).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(400);
     expect(search).toHaveBeenLastCalledWith('dune');
     expect(header()).toBe('Results for “dune” · 2 titles');
   });
 
-  it('has digits, then space, delete and clear in a row of wide keys', async () => {
+  it('has digits, then Space, Delete and Clear, two keys wide', () => {
     mount();
-    times(5, DOWN); // 5 6 7 8 9 0
-    times(5, RIGHT);
-    press(OK); // 0
-    press(DOWN); // the action row: the last column lands on Clear
+    times(5, DOWN); times(5, RIGHT); press(OK); // 0
+    press(DOWN); // to the wide keys: the last column lands on Clear
     expect(focusedKey()).toBe('Clear');
-    times(2, LEFT);
-    press(OK); // space
-    press(RIGHT);
-    press(OK); // delete
-    press(OK); // delete
-    press(OK); // deleting nothing
-    expect(query()).toBe('');
-    press(UP);
-    press(OK); // from Delete, up lands on 7 or 8
-    press(DOWN);
-    press(RIGHT);
-    press(RIGHT); // stays on the last key
+    times(3, LEFT); // stops at Space
     press(OK);
+    expect(query()).toBe('0 ');
+    press(RIGHT); press(OK); // Delete
+    expect(query()).toBe('0');
+    press(RIGHT); press(OK); // Clear
     expect(query()).toBe('');
-    press(DOWN); // already the bottom row
-    expect(focusedKey()).toBe('Clear');
+    press(UP); // from Clear up to the digits' last two columns
+    expect(focusedKey()).toBe('9');
+    press(DOWN); press(LEFT);
+    press(UP); // from Delete
+    expect(focusedKey()).toBe('7');
+    press(DOWN); press(DOWN); // no recent searches: stays
+    expect(focusedKey()).toBe('⌫ Delete');
   });
 
-  it('moves right off the keyboard into the results, around the grid, and back', async () => {
+  it('moves right off the keyboard into the results and around them, and back', async () => {
     const found = Array.from({ length: 12 }, (_, i) => card(String(i)));
-    const { onOpen } = mount(vi.fn(() => Promise.resolve(found)));
+    const { onOpen, onSearched, onUp } = mount(vi.fn(() => Promise.resolve(found)));
     press(OK); // a
     await vi.advanceTimersByTimeAsync(400);
-    times(6, RIGHT); // to the keyboard's edge, and off it
-    expect(focusedResult()).toBe(0);
-    expect(document.querySelector('.caret')?.classList.contains('idle')).toBe(true);
-    times(5, RIGHT); // stops at the row's end
-    expect(focusedResult()).toBe(4);
-    press(DOWN);
-    expect(focusedResult()).toBe(9);
-    press(DOWN); // nothing below in the last row (results 10 and 11 only)
-    expect(focusedResult()).toBe(9);
-    expect((document.querySelector('.results') as HTMLElement).style.transform).toBe('translateY(-0px)');
-    press(LEFT);
-    press(DOWN);
-    expect(focusedResult()).toBe(8); // still nothing below column 4
-    press(UP);
-    expect(focusedResult()).toBe(3);
-    press(UP); // top row: stays
-    expect(focusedResult()).toBe(3);
-    press(OK);
-    expect(onOpen).toHaveBeenCalledWith(found[3]);
-    times(4, LEFT); // to the first column, then back to the keyboard where it was left
-    expect(focusedKey()).toBe('f');
-  });
-
-  it('scrolls the results to keep the focused row in view', async () => {
-    const found = Array.from({ length: 15 }, (_, i) => card(String(i)));
-    mount(vi.fn(() => Promise.resolve(found)));
-    press(OK);
-    await vi.advanceTimersByTimeAsync(400);
     times(6, RIGHT);
-    press(DOWN);
-    press(DOWN);
-    expect((document.querySelector('.results') as HTMLElement).style.transform).toBe('translateY(-372px)');
+    expect(focusedResult()).toBe(0);
+    expect(document.querySelector('.cursor')).toBeNull();
+    times(5, RIGHT); // stops at the line's end
+    expect(focusedResult()).toBe(4);
+    press(DOWN); press(DOWN);
+    expect(focusedResult()).toBe(9); // nothing under column five on the last line
+    expect((document.querySelector('.grid') as HTMLElement).style.transform).toBe(`translateY(${u(0)})`); // the second line is in view
+    times(3, LEFT); press(DOWN);
+    expect(focusedResult()).toBe(11);
+    expect((document.querySelector('.grid') as HTMLElement).style.transform).toBe(`translateY(${u(-LAYOUT.searchRowStep)})`); // the third line scrolls
+    press(UP); press(UP);
+    press(OK);
+    expect(onSearched).toHaveBeenCalledWith('a');
+    expect(onOpen).toHaveBeenCalledWith(found[1]);
+    press(UP); // the top line: up to the tabs
+    expect(onUp).toHaveBeenCalledTimes(1);
+    times(2, LEFT); // back to the keyboard, on the key it left
+    expect(focusedKey()).toBe('f');
   });
 
-  it('does not move into an empty results side', async () => {
-    mount(vi.fn((_q: string) => Promise.resolve<TitleCard[]>([])), vi.fn(() => Promise.reject(new Error('offline'))));
+  it('opens a popular title without remembering a search', async () => {
+    const { onOpen, onSearched } = mount();
     await vi.advanceTimersByTimeAsync(0);
-    expect(header()).toBe('');
-    times(8, RIGHT);
-    expect(focusedKey()).toBe('f');
+    times(6, RIGHT);
+    press(OK);
+    expect(onOpen).toHaveBeenCalled();
+    expect(onSearched).not.toHaveBeenCalled();
+  });
+
+  it('offers recent searches under the keyboard, and searches one again', async () => {
+    const { search } = mount(vi.fn(() => Promise.resolve([card('x')])), ['dune', 'one piece']);
+    expect([...document.querySelectorAll('.recent .chip')].map((c) => c.textContent)).toEqual(['dune', 'one piece']);
+    times(7, DOWN); // past the keyboard to the chips
+    expect(document.querySelector('.recent .chip.focused')?.textContent).toBe('dune');
+    press(RIGHT); press(RIGHT); press(LEFT); press(RIGHT);
+    press(OK);
+    expect(query()).toBe('one piece');
+    expect(focusedKey()).toBe('Space'); // back on the keyboard, where it left it
+    await vi.advanceTimersByTimeAsync(400);
+    expect(search).toHaveBeenCalledWith('one piece');
+    expect(document.querySelector('.recent')).toBeNull(); // hidden while typing
+    times(7, DOWN); // while typing, no chips below: stays on Space
+    press(UP);
+    expect(focusedKey()).toBe('5');
+  });
+
+  it('ignores keys a zone has no use for (Play/Pause)', async () => {
+    const PLAY = 10252;
+    const { onOpen } = mount(undefined, ['dune']);
+    await vi.advanceTimersByTimeAsync(0);
+    press(PLAY); // keyboard
+    times(7, DOWN); press(PLAY); // recent searches
+    press(UP); times(6, UP); times(6, RIGHT); press(PLAY); // results
+    expect(query()).toBe('');
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('leaves the chips upward for the keyboard', () => {
+    mount(undefined, ['dune']);
+    times(7, DOWN);
+    press(UP);
+    expect(focusedKey()).toBe('Space');
   });
 
   it('says when nothing matched or search failed, and shows only the latest answer', async () => {
@@ -146,36 +161,32 @@ describe('Search', () => {
     mount(search);
     press(OK);
     await vi.advanceTimersByTimeAsync(400);
-    expect(header()).toBe('Searching…');
     press(OK);
     await vi.advanceTimersByTimeAsync(400);
     answer([card('late')]); // an older search answering after the newer one
     await vi.advanceTimersByTimeAsync(0);
-    expect(screen.getByRole('status').textContent).toBe('Nothing found for “aa”. Try fewer letters or another title.');
+    expect(screen.getByRole('status').textContent).toBe('Nothing found for “aa”. Try fewer letters, or a person\'s name.');
     press(OK);
     await vi.advanceTimersByTimeAsync(400);
-    expect(screen.getByRole('alert').textContent).toBe('Search is not available right now.');
+    expect(screen.getByRole('alert').textContent).toContain('Search is not available right now.');
     press(OK);
     await vi.advanceTimersByTimeAsync(400);
     press(OK); // overtakes the one that will fail late
     await vi.advanceTimersByTimeAsync(1500);
     expect(header()).toBe('Results for “aaaaa” · 1 title');
+    times(6, DOWN); times(2, RIGHT); press(OK); // Clear: back to popular, nothing pending
+    expect(query()).toBe('');
   });
 
-  it('hands focus to the tabs with Up from the keyboard\'s top row', () => {
+  it('leaves for the tabs with Back or Up from the top row, and copes with popular titles failing to load', async () => {
     const onUp = vi.fn();
-    render(() => <Search catalog={{ search: vi.fn(() => Promise.resolve([])), rows: vi.fn(() => Promise.resolve(rows)) }} onOpen={() => {}} onBack={() => {}} onUp={onUp} />);
-    press(DOWN);
+    render(() => <Search catalog={{ search: vi.fn(), list: vi.fn(() => Promise.reject(new Error('x'))) }} recent={() => []} onSearched={() => {}} onOpen={() => {}} onUp={onUp} />);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(header()).toBe('');
+    times(8, RIGHT); // nothing to the right: stays on the keyboard
+    expect(focusedKey()).toBe('f');
     press(UP);
-    expect(onUp).not.toHaveBeenCalled();
-    press(UP);
-    expect(onUp).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves with Back, and ignores keys it has no use for', () => {
-    const { onBack } = mount();
-    press(415);
     press(BACK);
-    expect(onBack).toHaveBeenCalled();
+    expect(onUp).toHaveBeenCalledTimes(2);
   });
 });

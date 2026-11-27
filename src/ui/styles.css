@@ -177,13 +177,13 @@ img.broken { visibility: hidden; }
 .recent .chips { padding: 0; flex-wrap: wrap; }
 .search-right { position: absolute; left: 700px; right: var(--gutter); top: 150px; bottom: 0; overflow: hidden; }
 .search-right h2 small { color: var(--muted); font-weight: 500; }
-.grid { display: grid; gap: 44px 20px; transition: transform 300ms var(--ease); }
-.g5 { grid-template-columns: repeat(5, var(--search-tile-w)); }
+.grid { display: grid; transition: transform 300ms var(--ease); }
+.g5 { grid-template-columns: repeat(5, var(--search-tile-w)); gap: var(--search-row-gap) var(--search-col-gap); }
 .g5b { grid-template-columns: repeat(5, var(--tile-w)); gap: var(--grid-gap) var(--tile-gap); }
 .cell { position: relative; }
 .g5 .cell .tile { width: var(--search-tile-w); height: var(--search-tile-h); }
 .g5b .cell .tile { width: var(--tile-w); height: var(--tile-h); }
-.cell .name { margin-top: 10px; font-size: 20px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell .name { margin-top: var(--search-name-gap); height: var(--search-name-h); line-height: var(--search-name-h); font-size: 20px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cell.focused .name { color: var(--text); }
 .empty { padding: 40px var(--gutter); font-size: 30px; color: var(--muted); line-height: 1.5; max-width: 1000px; }
 .empty strong { color: var(--text); }

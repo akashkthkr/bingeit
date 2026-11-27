@@ -16,7 +16,6 @@ export function reportingCatalog(catalog: Catalog, log: (message: string) => voi
     };
   const count = (list: unknown[]) => `${list.length}`;
   return {
-    rows: wrap('rows', catalog.rows, (rows) => rows.map((r) => `${r.title} ${r.items.length}`).join(', ')),
     search: wrap('search', catalog.search, count),
     list: wrap('list', catalog.list, count),
     person: wrap('person', catalog.person, count),

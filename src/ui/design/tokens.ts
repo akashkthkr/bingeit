@@ -34,9 +34,13 @@ export const SIZE = {
   /** One option in a side sheet, and how many show before it scrolls. */
   sheetOptionHeight: 68,
   sheetVisibleOptions: 9,
-  /** Search results are smaller posters. */
+  /** Search results are smaller posters, five across, each with its name beneath. */
   searchTileWidth: 200,
   searchTileHeight: 300,
+  searchColumnGap: 20,
+  searchRowGap: 44,
+  searchNameGap: 10,
+  searchNameHeight: 28,
 } as const;
 
 /** Derived sizes: computed, never typed in. */
@@ -48,6 +52,8 @@ export const LAYOUT = {
   /** A grid's first line has the title; the others are tiles only. */
   gridFirstHeight: SIZE.rowTitleHeight + 2 * SIZE.rowTitleMargin + SIZE.trackInset + SIZE.tileHeight + SIZE.gridGap,
   gridLineHeight: SIZE.trackInset + SIZE.tileHeight + SIZE.gridGap,
+  /** From one line of search results to the next. */
+  searchRowStep: SIZE.searchTileHeight + SIZE.searchNameGap + SIZE.searchNameHeight + SIZE.searchRowGap,
 } as const;
 
 /** The CSS custom property holding one design unit for the current canvas. */
@@ -77,6 +83,10 @@ export function designProperties(): Record<string, string> {
     '--sheet-option-h': u(SIZE.sheetOptionHeight),
     '--search-tile-w': u(SIZE.searchTileWidth),
     '--search-tile-h': u(SIZE.searchTileHeight),
+    '--search-col-gap': u(SIZE.searchColumnGap),
+    '--search-row-gap': u(SIZE.searchRowGap),
+    '--search-name-gap': u(SIZE.searchNameGap),
+    '--search-name-h': u(SIZE.searchNameHeight),
   };
 }
 

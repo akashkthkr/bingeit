@@ -20,7 +20,6 @@ const visible = () => document.querySelector('.layer:not(.hidden)');
 const card = { id: 'tt1', kind: 'movie' as const, name: 'Inception' };
 function catalog(): Catalog {
   return {
-    rows: vi.fn(() => Promise.resolve([{ title: 'Popular movies', items: [card] }])),
     search: vi.fn(() => Promise.resolve([])),
     list: vi.fn(() => Promise.resolve([card])),
     person: vi.fn(() => Promise.resolve([])),

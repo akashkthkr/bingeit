@@ -444,7 +444,9 @@ describe('openSession', () => {
     expect(session.cachedRanges(film)).toEqual([]);
     expect(session.readyAhead(film)).toBe(0);
     session.prefetch(film); // the player is at the start
-    for (let i = 0; i < 200 && session.cachedRanges(film).length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+    // Wait for every piece there is (7 in the torrent, piece 3 missing), not just for two ranges to appear: under load
+    // the first two can show before the rest arrive.
+    for (let i = 0; i < 300 && session.stats().verifiedPieces < 6; i++) await new Promise((r) => setTimeout(r, 10));
     const pieceEnd = (p: number) => (p + 1) * PIECE - 1000;
     // pieces 0-2 and 4-6 of the torrent; piece 3 is missing
     expect(session.cachedRanges(film)).toEqual([

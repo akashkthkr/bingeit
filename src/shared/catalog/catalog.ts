@@ -45,11 +45,6 @@ export interface TitleDetail extends TitleCard {
   episodes: Episode[];
 }
 
-export interface Row {
-  title: string;
-  items: TitleCard[];
-}
-
 export interface Subtitle {
   id: string;
   lang: string;
@@ -99,12 +94,6 @@ interface Meta {
   videos?: Array<{ id: string; season: number; episode?: number; number?: number; name?: string; title?: string; thumbnail?: string; overview?: string; released?: string }>;
 }
 
-const ROWS: Array<{ title: string; url: string; kind: Kind }> = [
-  { title: 'Popular movies', url: `${CINEMETA}/catalog/movie/top.json`, kind: 'movie' },
-  { title: 'Popular series', url: `${CINEMETA}/catalog/series/top.json`, kind: 'series' },
-  { title: 'Trending anime', url: `${KITSU}/catalog/anime/kitsu-anime-trending.json`, kind: 'anime' },
-  { title: 'Top rated movies', url: `${CINEMETA}/catalog/movie/imdbRating.json`, kind: 'movie' },
-];
 
 function card(meta: Meta, kind: Kind): TitleCard {
   const out: TitleCard = { id: meta.id, kind, name: meta.name };
@@ -175,12 +164,6 @@ export function createCatalog(fetchJson: FetchJson, onSourceError: (source: stri
   const pages = new Map<string, Promise<TitleCard[]>>();
 
   return {
-    /** Home screen rows; a catalogue that fails is left out. */
-    async rows(): Promise<Row[]> {
-      const rows = await Promise.all(ROWS.map(async (r) => ({ title: r.title, items: await settled(metas(r.url, r.kind), []) })));
-      return rows.filter((r) => r.items.length > 0);
-    },
-
     /** Films, series and anime in one list. */
     async search(query: string): Promise<TitleCard[]> {
       const q = query.trim();

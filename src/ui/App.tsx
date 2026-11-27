@@ -88,7 +88,13 @@ export function App(props: AppProps) {
   const [watching, setWatching] = createSignal(props.history.continueWatching());
   // My List and likes change from the title page; Home's personal rows follow.
   const [kept, setKept] = createSignal([...props.library.myList(), ...props.library.likes()]);
-  onCleanup(props.library.onChange(() => setKept([...props.library.myList(), ...props.library.likes()])));
+  const [recent, setRecent] = createSignal(props.library.recentSearches());
+  onCleanup(
+    props.library.onChange(() => {
+      setKept([...props.library.myList(), ...props.library.likes()]);
+      setRecent(props.library.recentSearches());
+    }),
+  );
   const progress = (card: TitleCard): Progress | undefined => {
     const entry = watching().find((e) => e.card.id === card.id);
     return entry ? progressOf(entry) : undefined;
@@ -131,7 +137,7 @@ export function App(props: AppProps) {
 
   function tab(id: TabId, onUp: () => void): JSX.Element {
     const open = (card: TitleCard) => push({ kind: 'detail', card });
-    if (id === 'search') return <Search catalog={props.catalog} onOpen={open} onBack={onUp} onUp={onUp} />;
+    if (id === 'search') return <Search catalog={props.catalog} recent={recent} onSearched={(q) => props.library.addSearch(q)} onOpen={open} onUp={onUp} />;
     if (id === 'mylist') {
       const listed = () => kept().filter((c) => props.library.inList(c.id));
       const empty = (
