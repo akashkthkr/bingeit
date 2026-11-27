@@ -83,14 +83,27 @@ function preferEnglishAudio(avplay: AvPlayApi): number | undefined {
   }
 }
 
+const CODECS: Array<[RegExp, string]> = [
+  [/e-?ac-?3/i, 'Dolby Digital Plus'],
+  [/ac-?3/i, 'Dolby Digital'],
+  [/dts/i, 'DTS'],
+  [/truehd/i, 'TrueHD'],
+  [/opus/i, 'Opus'],
+  [/mpeg|aac|mp4a/i, 'AAC'],
+];
+const CHANNELS: Record<string, string> = { '1': 'Mono', '2': 'Stereo', '6': '5.1', '8': '7.1' };
+
 function audioTracksOf(avplay: AvPlayApi, selected: number | undefined): AudioTrack[] {
   try {
     return (avplay.getTotalTrackInfo?.() ?? [])
       .filter((t) => t.type === 'AUDIO')
-      .map((t) => {
+      .map((t, n) => {
         const i = info(t.extra_info);
-        const parts = [languageName(String(i.language ?? '')), i.fourCC, i.channels ? `${i.channels} ch` : undefined].filter(Boolean);
-        return { index: t.index, label: parts.join(' · '), language: String(i.language ?? ''), selected: t.index === selected };
+        const language = String(i.language ?? '');
+        const codec = CODECS.find(([pattern]) => pattern.test(String(i.fourCC ?? '')))?.[1];
+        const channels = i.channels ? (CHANNELS[String(i.channels)] ?? `${i.channels} ch`) : undefined;
+        const parts = [language ? languageName(language) : `Track ${n + 1}`, codec, channels].filter(Boolean);
+        return { index: t.index, label: parts.join(' · '), language, selected: t.index === selected };
       });
   } catch {
     return [];
