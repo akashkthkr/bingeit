@@ -56,7 +56,7 @@ describe('PlayerScreen while the picture is not moving', () => {
     expect(status.mock.calls.length).toBe(before); // not polled while playing smoothly with the bar hidden
     player.emit({ type: 'buffering', on: true });
     await vi.advanceTimersByTimeAsync(1000);
-    expect(screen.getByTestId('loading-label').textContent).toBe('Waiting for the download');
+    expect(screen.getByTestId('loading-label').textContent).toBe('Buffering…');
     expect(status.mock.calls.length).toBe(before + 1);
   });
 
@@ -369,7 +369,7 @@ describe('PlayerScreen', () => {
     await flush();
     player.emit({ type: 'time', ms: 0 });
     player.emit({ type: 'buffering', on: true });
-    expect(screen.getByTestId('loading-label').textContent).toBe('Waiting for the download');
+    expect(screen.getByTestId('loading-label').textContent).toBe('Buffering…');
     player.emit({ type: 'buffering', on: false });
     expect(screen.queryByTestId('loading-label')).toBeNull();
     player.emit({ type: 'ended' });

@@ -427,7 +427,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
       <Show when={rolling() && buffering()}>
         <div class="buffering" role="status">
           <div class="spinner" aria-hidden="true" />
-          <b data-testid="loading-label">Waiting for the download</b>
+          <b data-testid="loading-label">Buffering…</b>
           <p data-testid="loading-stats">{liveLine()}</p>
           <p>Keeps playing as soon as enough is here</p>
         </div>
