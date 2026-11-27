@@ -2,6 +2,7 @@
 // pool of hash workers, and a cache that is cleaned before each new title.
 import type { Duplex } from 'stream';
 import type { HashPool } from './hashing/hash-pool';
+import { judgeRace } from './race/judge';
 import { cleanCache, type CleanupResult } from './storage/cleanup';
 import { fromMagnet, fromTorrentFile, pickVideoFile, type TorrentFileEntry, type TorrentInfo } from './torrent/metadata';
 import { openSession, type Session, type SessionOptions, type SessionStats } from './torrent/session';
@@ -23,6 +24,26 @@ export interface EngineOptions {
   connect(address: string): Duplex;
   discover?: SessionOptions['discover'];
   now?: () => number;
+  /** The start-up race's clock and how often it judges (tests shorten these). */
+  raceClock?: () => number;
+  raceTickMs?: number;
+}
+
+/** One version in the start-up race. */
+export interface Candidate {
+  source: Source;
+  /** What it needs to play without stalling, in bytes per second (size / runtime); 0 if unknown. */
+  bitrateBps: number;
+  height: number;
+  label: string;
+}
+
+export interface RaceEntry {
+  label: string;
+  height: number;
+  metadata: boolean;
+  peers: number;
+  downloadBps: number;
 }
 
 export interface TitleFile {
@@ -33,6 +54,7 @@ export interface TitleFile {
 
 export type EngineStatus =
   | { phase: 'idle' }
+  | { phase: 'racing'; id: string; candidates: RaceEntry[] }
   | {
       phase: 'finding' | 'ready' | 'failed';
       id: string;
@@ -54,6 +76,8 @@ export type EngineStatus =
 export interface Engine {
   start(): Promise<CleanupResult>;
   play(source: Source): Promise<{ id: string }>;
+  /** Opens several versions at once and keeps the highest quality that turns out healthy. */
+  race(candidates: Candidate[]): Promise<void>;
   status(): EngineStatus;
   /** The player is about to seek to `fraction` (0-1) of the film: start fetching there now. */
   seekHint(fraction: number): void;
@@ -71,7 +95,15 @@ interface Title {
   /** Asked for before the metadata said how many files there are. */
   wanted?: number;
   error?: string;
+  /** The race's other versions, best first: where to turn if this one fails later. */
+  runnersUp?: Candidate[];
 }
+
+const MiB = 1048576;
+/** A version on trial gets a small share; the winner gets the session defaults. */
+const TRIAL_LIMITS = { maxPeers: 15, maxPendingBytes: 4 * MiB };
+const WINNER_LIMITS = { maxPeers: 60, maxPendingBytes: 16 * MiB };
+const NOBODY = 'Nobody is sharing this title right now. Try again later or pick another version.';
 
 /** The asked-for file if it exists, else the largest video. */
 function chooseFile(info: TorrentInfo, wanted: number | undefined): number | undefined {
@@ -95,8 +127,10 @@ function idOf(source: Source): string {
 }
 
 export function createEngine(options: EngineOptions): Engine {
-  const { cacheRoot, hashPool, port, connect, discover, now = Date.now } = options;
+  const { cacheRoot, hashPool, port, connect, discover, now = Date.now, raceClock = Date.now, raceTickMs = 1000 } = options;
   let current: Title | undefined;
+  let race: { titles: Title[]; candidates: Candidate[]; startedAt: number; timer: ReturnType<typeof setInterval> } | undefined;
+  let raceFailure: string | undefined;
 
   const clean = (active: string[]) =>
     cleanCache(cacheRoot, { budgetBytes: options.cacheBudgetBytes, maxAgeMs: options.maxAgeMs, now: now(), active: new Set(active) });
@@ -108,8 +142,70 @@ export function createEngine(options: EngineOptions): Engine {
 
   async function stop(): Promise<void> {
     const title = current;
+    const racing = race;
     current = undefined;
+    race = undefined;
+    raceFailure = undefined;
+    if (racing) {
+      clearInterval(racing.timer);
+      await Promise.all(racing.titles.map((t) => t.session.discard()));
+    }
     await title?.session.close();
+  }
+
+  /** Opens a session for one version; it reports in `title` as it goes. */
+  function openTitle(id: string, source: Source, limits?: { maxPeers: number; maxPendingBytes: number }): Title {
+    const session = openSession({
+      source: withTrackers(source),
+      cacheRoot,
+      cacheBytes: options.titleCacheBytes,
+      hashPool,
+      connect,
+      port,
+      ...(discover ? { discover } : {}),
+      ...limits,
+    });
+    const title: Title = { id, session, phase: 'finding' };
+    if (source.fileIndex !== undefined) title.wanted = source.fileIndex;
+    session.ready().then(
+      (info) => {
+        title.info = info;
+        const file = chooseFile(info, title.wanted);
+        if (file !== undefined) {
+          title.fileIndex = file;
+          session.prefetch(info.files[file] as TorrentFileEntry); // start downloading before the player asks
+        }
+        title.phase = 'ready';
+      },
+      (error: Error) => {
+        title.phase = 'failed';
+        title.error = error.message;
+      },
+    );
+    return title;
+  }
+
+  function judge(): void {
+    const r = race as NonNullable<typeof race>;
+    const samples = r.titles.map((t, i) => {
+      const stats = t.session.stats();
+      const c = r.candidates[i] as Candidate;
+      return { metadata: t.info !== undefined, peers: stats.peers, rateBps: stats.downloadBps, bitrateBps: c.bitrateBps, height: c.height };
+    });
+    const verdict = judgeRace(samples, raceClock() - r.startedAt);
+    if (verdict.decision === 'wait') return;
+    clearInterval(r.timer);
+    race = undefined;
+    if (verdict.decision === 'nobody') {
+      raceFailure = NOBODY;
+      for (const t of r.titles) void t.session.discard();
+      return;
+    }
+    const winner = r.titles[verdict.winner] as Title;
+    winner.session.setLimits(WINNER_LIMITS);
+    winner.runnersUp = verdict.order.filter((i) => i !== verdict.winner).map((i) => r.candidates[i] as Candidate);
+    for (const t of r.titles) if (t !== winner) void t.session.discard();
+    current = winner;
   }
 
   return {
@@ -129,36 +225,30 @@ export function createEngine(options: EngineOptions): Engine {
       }
       await stop();
       await clean([id]);
-      const session = openSession({
-        source: withTrackers(source),
-        cacheRoot,
-        cacheBytes: options.titleCacheBytes,
-        hashPool,
-        connect,
-        port,
-        ...(discover ? { discover } : {}),
-      });
-      const title: Title = { id, session, phase: 'finding' };
-      if (source.fileIndex !== undefined) title.wanted = source.fileIndex;
-      current = title;
-      session.ready().then(
-        (info) => {
-          title.info = info;
-          const file = chooseFile(info, title.wanted);
-          if (file !== undefined) {
-            title.fileIndex = file;
-            session.prefetch(info.files[file] as TorrentFileEntry); // start downloading before the player asks
-          }
-          title.phase = 'ready';
-        },
-        (error: Error) => {
-          title.phase = 'failed';
-          title.error = error.message;
-        },
-      );
+      current = openTitle(id, source);
       return { id };
     },
+    async race(candidates) {
+      const ids = candidates.map((c) => idOf(c.source));
+      await stop();
+      await clean(ids);
+      const titles = candidates.map((c, i) => openTitle(ids[i] as string, c.source, TRIAL_LIMITS));
+      race = { titles, candidates, startedAt: raceClock(), timer: setInterval(judge, raceTickMs) };
+    },
     status() {
+      if (race) {
+        const r = race;
+        return {
+          phase: 'racing',
+          id: 'race',
+          candidates: r.titles.map((t, i) => {
+            const stats = t.session.stats();
+            const c = r.candidates[i] as Candidate;
+            return { label: c.label, height: c.height, metadata: t.info !== undefined, peers: stats.peers, downloadBps: stats.downloadBps };
+          }),
+        };
+      }
+      if (raceFailure) return { phase: 'failed', id: 'race', error: raceFailure };
       if (current === undefined) return { phase: 'idle' };
       const { id, phase, info, fileIndex, error } = current;
       return {

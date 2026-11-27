@@ -6,7 +6,7 @@ import { Readable } from 'stream';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createEngine, type Engine, type EngineOptions, type EngineStatus } from './engine';
 
-type Playing = Extract<EngineStatus, { id: string }>;
+type Playing = Extract<EngineStatus, { phase: 'finding' | 'ready' | 'failed' }>;
 const playing = (e: Engine) => e.status() as Playing;
 import { createHashPool, type HashPool } from './hashing/hash-pool';
 import { makeTorrent, randomData, Seeder } from './torrent/testing/seeder';
@@ -38,6 +38,7 @@ async function seeded(files: Array<{ name: string; data: Buffer }>) {
   return { ...t, address: await seeder.start() };
 }
 
+let clock = 0;
 function make(overrides: Partial<EngineOptions> = {}): Engine {
   const announced: string[][] = [];
   engine = createEngine({
@@ -51,14 +52,25 @@ function make(overrides: Partial<EngineOptions> = {}): Engine {
     connect: (address) => net.connect(Number(address.split(':')[1]), '127.0.0.1'),
     discover: (o) => {
       announced.push(o.announce);
-      return { on: (_e, cb) => peers.forEach(cb), destroy: () => {} };
+      return { on: (_e, cb) => (peerMap[o.infoHash] ?? peers).forEach(cb), destroy: () => {} };
     },
+    raceClock: () => clock,
+    raceTickMs: 10,
     ...overrides,
   });
   Object.assign(engine, { announced });
   return engine;
 }
 let peers: string[] = [];
+/** Peers per torrent, for races between versions. */
+let peerMap: Record<string, string[]> = {};
+afterEach(() => {
+  peerMap = {};
+  clock = 0;
+});
+const until = async (check: () => boolean) => {
+  for (let i = 0; i < 300 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
+};
 
 async function readAll(stream: Readable): Promise<Buffer> {
   const chunks: Buffer[] = [];
@@ -74,6 +86,43 @@ async function untilReady(e: Engine) {
   }
   throw new Error('never ready');
 }
+
+describe('createEngine races versions', () => {
+  it('opens several versions at once, keeps the best and drops the rest with their cache', async () => {
+    const good = await seeded([{ name: 'good.mkv', data: randomData(4 * PIECE, 40) }]);
+    const dead = 'd'.repeat(40);
+    peerMap = { [good.info.infoHash]: [good.address], [dead]: [] };
+    const e = make();
+    await e.race([
+      { source: { magnet: `magnet:?xt=urn:btih:${dead}` }, bitrateBps: 1000, height: 2160, label: '2160p' },
+      { source: { torrent: good.torrent }, bitrateBps: 1000, height: 1080, label: '1080p' },
+    ]);
+    const racing = e.status() as Extract<EngineStatus, { phase: 'racing' }>;
+    expect(racing.phase).toBe('racing');
+    expect(racing.candidates.map((c) => c.label)).toEqual(['2160p', '1080p']);
+    await until(() => (e.status() as { candidates?: Array<{ metadata: boolean }> }).candidates?.[1]?.metadata === true);
+    clock = 10_000; // the deadline: the 2160p never answered
+    await until(() => e.status().phase === 'ready');
+    expect(playing(e)).toMatchObject({ phase: 'ready', id: good.info.infoHash, fileIndex: 0 });
+    await until(() => playing(e).bufferedBytes === 4 * PIECE);
+    expect(await fs.readdir(root)).toEqual([good.info.infoHash]);
+  });
+
+  it('says so when nobody shares any version, and a race can be stopped', async () => {
+    const e = make();
+    peerMap = {};
+    peers = [];
+    await e.race([{ source: { magnet: `magnet:?xt=urn:btih:${'a'.repeat(40)}` }, bitrateBps: 1, height: 1080, label: 'x' }]);
+    clock = 25_000;
+    await until(() => e.status().phase === 'failed');
+    expect(e.status()).toMatchObject({ phase: 'failed', error: 'Nobody is sharing this title right now. Try again later or pick another version.' });
+    await e.race([{ source: { magnet: `magnet:?xt=urn:btih:${'b'.repeat(40)}` }, bitrateBps: 1, height: 1080, label: 'y' }]);
+    expect(e.status().phase).toBe('racing');
+    await e.stop();
+    expect(e.status()).toEqual({ phase: 'idle' });
+    await e.race([{ source: { magnet: 'nope' }, bitrateBps: 1, height: 1, label: 'z' }]).catch((error: Error) => expect(error.message).toBe('not a magnet link'));
+  });
+});
 
 describe('createEngine', () => {
   it('start cleans the cache: titles past the age limit are deleted', async () => {

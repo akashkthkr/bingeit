@@ -8,7 +8,7 @@ const MiB = 1048576;
 /** One flight-recorder beat. /proc/self is closed on the TV, so memory comes from getrusage and V8. */
 export function sampleState(engine: Pick<Engine, 'status'>, hashPool: Pick<HashPool, 'stats'>): Record<string, unknown> {
   const status = engine.status();
-  const stats = status.phase === 'idle' ? undefined : status.stats;
+  const stats = status.phase === 'idle' || status.phase === 'racing' ? undefined : status.stats;
   return {
     maxRssMB: Math.round(process.resourceUsage().maxRSS / 1024),
     heapMB: Math.round(v8.getHeapStatistics().used_heap_size / MiB),
