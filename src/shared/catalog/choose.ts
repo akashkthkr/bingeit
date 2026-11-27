@@ -1,5 +1,5 @@
 import { selectQuality } from '../../playback/select-quality';
-import type { StreamOption } from './streams';
+import { penalty, type StreamOption } from './streams';
 
 const FEATURE_LENGTH = 2 * 3600;
 
@@ -9,15 +9,14 @@ export function runtimeSeconds(runtime: string | undefined): number {
   return minutes > 0 ? minutes * 60 : FEATURE_LENGTH;
 }
 
-const playable = (s: StreamOption) => s.audio !== 'dts' && s.audio !== 'truehd' && s.hdr !== 'dv' && s.english !== false;
-
 /** The version to start: what the TV decodes, at the highest quality the connection sustains. */
 export function chooseStream(
   streams: readonly StreamOption[],
   { runtimeSeconds: duration, bandwidthBps }: { runtimeSeconds: number; bandwidthBps: number },
 ): StreamOption | undefined {
-  const decodable = streams.filter(playable);
-  const pool = decodable.length > 0 ? decodable : streams;
+  // The least bad group that exists: clean, then regional, then anything.
+  const least = Math.min(...streams.map(penalty));
+  const pool = streams.filter((s) => penalty(s) === least);
   // An unknown size counts as fitting: it is usually a small file.
   const options = pool.map((s, index) => ({ label: String(index), height: s.height, sizeBytes: s.sizeBytes ?? 0, seeds: s.seeds }));
   const picked = selectQuality(options, { bandwidthBps, durationSeconds: duration });

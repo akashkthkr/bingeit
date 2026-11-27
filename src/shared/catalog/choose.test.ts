@@ -30,6 +30,9 @@ describe('chooseStream', () => {
     const dts = s('dts', 1080, 4, 500, { audio: 'dts' });
     expect(chooseStream([dts, s('ok', 720, 1)], { runtimeSeconds: two, bandwidthBps: 40e6 })?.release).toBe('ok');
     expect(chooseStream([dts], { runtimeSeconds: two, bandwidthBps: 40e6 })?.release).toBe('dts');
+    const regional = s('ru', 2160, 4, 89, { regional: true });
+    expect(chooseStream([regional, s('en', 1080, 1.2, 28)], { runtimeSeconds: two, bandwidthBps: 40e6 })?.release).toBe('en');
+    expect(chooseStream([regional, dts], { runtimeSeconds: two, bandwidthBps: 40e6 })?.release).toBe('ru');
     const dub = s('dub', 1080, 4, 500, { english: false });
     expect(chooseStream([dub, s('en', 720, 1)], { runtimeSeconds: two, bandwidthBps: 40e6 })?.release).toBe('en');
   });

@@ -20,6 +20,11 @@ export interface StreamOption {
   languages?: string[];
   /** Whether English audio is listed; absent when nothing says (usually the original audio). */
   english?: boolean;
+  /**
+   * Made for another market: titled in another script or voiced over (MVO,
+   * DVO…). Usually seeded on regional trackers few peers reach.
+   */
+  regional?: boolean;
 }
 
 export interface TorrentioStream {
@@ -109,16 +114,25 @@ export function parseTorrentioStream(stream: TorrentioStream): StreamOption | un
   } else if (/\b(dubbed|dub|lektor|дубляж)\b/i.test(everything)) {
     option.english = false;
   }
+  if (/[^\u0000-\u024f\s\p{P}\p{S}\p{N}]/u.test(option.release) || /\b\d?x?\s?(mvo|dvo|avo)\b/i.test(option.release)) option.regional = true;
   return option;
 }
 
-/** 2022 Samsung sets decode neither DTS nor TrueHD, and show Dolby-Vision-only video wrongly; and a release without English audio is no good either. */
-const unplayable = (s: StreamOption) => (s.audio === 'dts' || s.audio === 'truehd' || s.hdr === 'dv' || s.english === false ? 1 : 0);
+/**
+ * How much worse a version is for this TV and viewer: 2 when it will not
+ * play right (2022 Samsung sets decode neither DTS nor TrueHD, show
+ * Dolby-Vision-only video wrongly) or has no English audio; 1 for a regional
+ * release (few reachable peers); 0 otherwise.
+ */
+export function penalty(s: StreamOption): number {
+  if (s.audio === 'dts' || s.audio === 'truehd' || s.hdr === 'dv' || s.english === false) return 2;
+  return s.regional ? 1 : 0;
+}
 
 /** Playable first, then higher quality, then more seeds; dead torrents last; at most `perQuality` per quality. */
 export function rankStreams(streams: readonly StreamOption[], { perQuality = 4 } = {}): StreamOption[] {
   const sorted = [...streams].sort(
-    (a, b) => Number(a.seeds === 0) - Number(b.seeds === 0) || unplayable(a) - unplayable(b) || b.height - a.height || b.seeds - a.seeds,
+    (a, b) => Number(a.seeds === 0) - Number(b.seeds === 0) || penalty(a) - penalty(b) || b.height - a.height || b.seeds - a.seeds,
   );
   const count = new Map<Quality, number>();
   return sorted.filter((s) => {

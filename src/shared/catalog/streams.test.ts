@@ -60,6 +60,15 @@ describe('languages', () => {
   });
 });
 
+describe('regional releases', () => {
+  it('marks releases titled in another script or voiced over', () => {
+    const ru = parseTorrentioStream(raw('Torrentio\n4k', 'Ломка / Dopesick / Сезон: 1 [2160p] 2x MVO + Original (Eng)\nЛомка.S01E01.mkv\n👤 89 💾 3.58 GB ⚙️ Rutracker\n🇬🇧 / 🇷🇺'));
+    expect(ru).toMatchObject({ regional: true, english: true });
+    expect(parseTorrentioStream(raw('Torrentio\n1080p', 'Film 2020 1080p DVO\n👤 5 💾 2 GB'))).toMatchObject({ regional: true });
+    expect(parseTorrentioStream(raw('Torrentio\n1080p', 'Amélie 2001 1080p BluRay — Director’s Cut\n👤 5 💾 2 GB'))).not.toHaveProperty('regional');
+  });
+});
+
 describe('rankStreams', () => {
   const s = (o: Partial<StreamOption>): StreamOption => ({
     infoHash: o.release ?? 'x', quality: '1080p', height: 1080, seeds: 50, release: 'x', ...o,
@@ -78,6 +87,11 @@ describe('rankStreams', () => {
   it('puts releases without English audio with the ones the TV cannot play', () => {
     const ranked = rankStreams([s({ release: 'pt', english: false, seeds: 900 }), s({ release: 'unknown', seeds: 10 }), s({ release: 'en', english: true, seeds: 5 })]);
     expect(ranked.map((r) => r.release)).toEqual(['unknown', 'en', 'pt']);
+  });
+
+  it('puts regional releases after clean ones, before unplayable ones', () => {
+    const ranked = rankStreams([s({ release: 'ru', regional: true, seeds: 900 }), s({ release: 'dts', audio: 'dts' }), s({ release: 'clean', seeds: 3 })]);
+    expect(ranked.map((r) => r.release)).toEqual(['clean', 'ru', 'dts']);
   });
 
   it('keeps the best few per quality', () => {
