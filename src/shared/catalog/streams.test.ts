@@ -20,6 +20,8 @@ describe('parseTorrentioStream', () => {
       audio: 'opus',
       release: 'Inception 2010 PROPER Bluray 2160p AV1 HDR10 EN/ITA OPUS 5.1-UH',
       source: '1337x',
+      languages: ['GB', 'IT'],
+      english: true,
     });
   });
 
@@ -45,6 +47,19 @@ describe('parseTorrentioStream', () => {
   });
 });
 
+describe('languages', () => {
+  it('reads the audio languages from the flags, and tells whether English is among them', () => {
+    const multi = parseTorrentioStream(raw('Torrentio\n4k', 'X 2160p\n👤 9 💾 1 GB\nMulti Audio / 🇬🇧 / 🇵🇱'));
+    expect(multi).toMatchObject({ languages: ['GB', 'PL'], english: true });
+    expect(parseTorrentioStream(raw('Torrentio\n4k', 'X 2160p\n👤 9 💾 1 GB\n🇺🇸'))).toMatchObject({ english: true });
+    expect(parseTorrentioStream(raw('Torrentio\n4k', 'X 2160p\n👤 9 💾 1 GB\n🇵🇹 / 🇪🇸'))).toMatchObject({ languages: ['PT', 'ES'], english: false });
+    expect(parseTorrentioStream(raw('Torrentio\n1080p', 'X 1080p\nDubbed'))).toMatchObject({ english: false });
+    const plain = parseTorrentioStream(raw('Torrentio\n1080p', 'X 1080p\n👤 710 💾 1.91 GB'));
+    expect(plain).not.toHaveProperty('languages');
+    expect(plain).not.toHaveProperty('english'); // unknown: most likely the original language
+  });
+});
+
 describe('rankStreams', () => {
   const s = (o: Partial<StreamOption>): StreamOption => ({
     infoHash: o.release ?? 'x', quality: '1080p', height: 1080, seeds: 50, release: 'x', ...o,
@@ -58,6 +73,11 @@ describe('rankStreams', () => {
   it('then prefers higher quality, then more seeds, and drops dead torrents to the end', () => {
     const ranked = rankStreams([s({ release: '720', quality: '720p', height: 720, seeds: 999 }), s({ release: '1080-few', seeds: 10 }), s({ release: '1080-many', seeds: 300 }), s({ release: 'dead-4k', quality: '2160p', height: 2160, seeds: 0 })]);
     expect(ranked.map((r) => r.release)).toEqual(['1080-many', '1080-few', '720', 'dead-4k']);
+  });
+
+  it('puts releases without English audio with the ones the TV cannot play', () => {
+    const ranked = rankStreams([s({ release: 'pt', english: false, seeds: 900 }), s({ release: 'unknown', seeds: 10 }), s({ release: 'en', english: true, seeds: 5 })]);
+    expect(ranked.map((r) => r.release)).toEqual(['unknown', 'en', 'pt']);
   });
 
   it('keeps the best few per quality', () => {

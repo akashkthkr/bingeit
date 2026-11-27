@@ -16,6 +16,10 @@ export interface StreamOption {
   audio?: 'eac3' | 'ac3' | 'aac' | 'opus' | 'dts' | 'truehd';
   release: string;
   source?: string;
+  /** Countries of the audio tracks, from Torrentio's flags (GB, PL…). */
+  languages?: string[];
+  /** Whether English audio is listed; absent when nothing says (usually the original audio). */
+  english?: boolean;
 }
 
 export interface TorrentioStream {
@@ -64,6 +68,17 @@ function audio(text: string): StreamOption['audio'] {
   return AUDIO.find(([, pattern]) => pattern.test(text))?.[0];
 }
 
+/** Flag emoji are pairs of regional indicator letters: 🇬🇧 is G then B. */
+function languages(text: string): string[] {
+  const out: string[] = [];
+  for (const flag of text.match(/\uD83C[\uDDE6-\uDDFF]\uD83C[\uDDE6-\uDDFF]/g) ?? []) {
+    out.push(String.fromCharCode((flag.codePointAt(0) as number) - 0x1f1e6 + 65, (flag.codePointAt(2) as number) - 0x1f1e6 + 65));
+  }
+  return out;
+}
+
+const ENGLISH = ['GB', 'US'];
+
 export function parseTorrentioStream(stream: TorrentioStream): StreamOption | undefined {
   if (!stream.infoHash) return undefined;
   const lines = (stream.title ?? '').split('\n');
@@ -87,11 +102,18 @@ export function parseTorrentioStream(stream: TorrentioStream): StreamOption | un
   if (a) option.audio = a;
   const source = /⚙️\s*(\S+)/.exec(everything)?.[1];
   if (source) option.source = source;
+  const langs = languages(everything);
+  if (langs.length > 0) {
+    option.languages = langs;
+    option.english = langs.some((l) => ENGLISH.includes(l));
+  } else if (/\b(dubbed|dub|lektor|дубляж)\b/i.test(everything)) {
+    option.english = false;
+  }
   return option;
 }
 
-/** 2022 Samsung sets decode neither DTS nor TrueHD, and show Dolby-Vision-only video wrongly. */
-const unplayable = (s: StreamOption) => (s.audio === 'dts' || s.audio === 'truehd' || s.hdr === 'dv' ? 1 : 0);
+/** 2022 Samsung sets decode neither DTS nor TrueHD, and show Dolby-Vision-only video wrongly; and a release without English audio is no good either. */
+const unplayable = (s: StreamOption) => (s.audio === 'dts' || s.audio === 'truehd' || s.hdr === 'dv' || s.english === false ? 1 : 0);
 
 /** Playable first, then higher quality, then more seeds; dead torrents last; at most `perQuality` per quality. */
 export function rankStreams(streams: readonly StreamOption[], { perQuality = 4 } = {}): StreamOption[] {

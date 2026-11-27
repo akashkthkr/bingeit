@@ -30,6 +30,8 @@ describe('chooseStream', () => {
     const dts = s('dts', 1080, 4, 500, { audio: 'dts' });
     expect(chooseStream([dts, s('ok', 720, 1)], { runtimeSeconds: two, bandwidthBps: 40e6 })?.release).toBe('ok');
     expect(chooseStream([dts], { runtimeSeconds: two, bandwidthBps: 40e6 })?.release).toBe('dts');
+    const dub = s('dub', 1080, 4, 500, { english: false });
+    expect(chooseStream([dub, s('en', 720, 1)], { runtimeSeconds: two, bandwidthBps: 40e6 })?.release).toBe('en');
   });
 
   it('treats an unknown size as fitting, and returns nothing for an empty list', () => {
@@ -54,5 +56,7 @@ describe('versionLabel', () => {
     expect(versionLabel(sizeless({ ...s('x', 0, 0, 0), quality: 'unknown', audio: 'dts' }))).toBe('Unknown quality · DTS (no sound on this TV) · 0 seeds');
     expect(versionLabel(s('x', 1080, 2, 2, { hdr: 'dv', audio: 'truehd' }))).toBe('1080p · Dolby Vision · TrueHD (no sound on this TV) · 2.0 GB · 2 seeds');
     expect(versionLabel(s('x', 1080, 2, 2, { hdr: 'hdr10+' }))).toBe('1080p · HDR10+ · 2.0 GB · 2 seeds');
+    expect(versionLabel(s('x', 1080, 2, 2, { english: false, languages: ['PT', 'ES'] }))).toBe('1080p · No English audio (PT, ES) · 2.0 GB · 2 seeds');
+    expect(versionLabel(s('x', 1080, 2, 2, { english: false }))).toBe('1080p · No English audio · 2.0 GB · 2 seeds');
   });
 });

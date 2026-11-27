@@ -9,7 +9,7 @@ export function runtimeSeconds(runtime: string | undefined): number {
   return minutes > 0 ? minutes * 60 : FEATURE_LENGTH;
 }
 
-const playable = (s: StreamOption) => s.audio !== 'dts' && s.audio !== 'truehd' && s.hdr !== 'dv';
+const playable = (s: StreamOption) => s.audio !== 'dts' && s.audio !== 'truehd' && s.hdr !== 'dv' && s.english !== false;
 
 /** The version to start: what the TV decodes, at the highest quality the connection sustains. */
 export function chooseStream(
@@ -37,6 +37,7 @@ export function versionLabel(s: StreamOption): string {
   if (s.hdr) parts.push(HDR[s.hdr]);
   if (s.audio === 'dts') parts.push('DTS (no sound on this TV)');
   if (s.audio === 'truehd') parts.push('TrueHD (no sound on this TV)');
+  if (s.english === false) parts.push(s.languages ? `No English audio (${s.languages.join(', ')})` : 'No English audio');
   if (s.sizeBytes) parts.push(size(s.sizeBytes));
   parts.push(`${s.seeds} ${s.seeds === 1 ? 'seed' : 'seeds'}`);
   return parts.join(' · ');
