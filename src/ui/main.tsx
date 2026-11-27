@@ -41,7 +41,7 @@ const trailers = createTrailerAvailability(window.localStorage);
 if (import.meta.env.BINGEIT_DEV) {
   startDevRemote(deps.fetch, document, { mute: () => muteTv(tv.tizen?.tvaudiocontrol, engine.log) });
   // How smooth each burst of keys is on the TV: one "perf:" line per burst in the engine's log.
-  const frames = { requestAnimationFrame: (f: (t: number) => void) => window.requestAnimationFrame(f), now: () => performance.now() };
+  const frames = { requestAnimationFrame: (f: (t: number) => void) => window.requestAnimationFrame(f), now: () => performance.now(), after: (f: () => void) => void setTimeout(f, 0) };
   startFrameProbe(frames, document, engine.log, longTasksOf(globalThis.PerformanceObserver));
 }
 

@@ -17,6 +17,12 @@ describe('startFrameProbe', () => {
     const frames = {
       requestAnimationFrame: (f: (t: number) => void) => queued.push(f),
       now: () => now,
+      // The handlers take 3 ms (read inside the callback; the frames' clock is left as it was).
+      after: (f: () => void) => {
+        now += 3;
+        f();
+        now -= 3;
+      },
     };
     const step = (ms: number) => {
       now += ms;
@@ -36,7 +42,7 @@ describe('startFrameProbe', () => {
     while (lines.length === 0) step(16); // the screen rests: frames at 60 Hz until QUIET_MS has passed
     expect(now).toBe(QUIET_MS);
     // Frames within 300 ms of the last key are moving (14 here: 16, 32, 112, 128, then every 16 ms to 288; one slow); the rest settling.
-    expect(lines).toEqual(['perf: 2 keys; moving 14 frames, p50 16 ms, p95 80 ms, 1 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 1 (75 ms) self 75 ms']);
+    expect(lines).toEqual(['perf: 2 keys, handlers p50 3 ms max 3 ms; moving 14 frames, p50 16 ms, p95 80 ms, 1 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 1 (75 ms) self 75 ms']);
     step(16);
     expect(queued).toHaveLength(0); // stopped until the next key
     longTasks(90); // while stopped: not counted
@@ -44,7 +50,7 @@ describe('startFrameProbe', () => {
     longTasks(60); // a frame does not say where
     longTasks(120, 'cross-origin-descendant');
     while (lines.length === 1) step(16);
-    expect(lines.at(-1)).toBe('perf: 1 key; moving 18 frames, p50 16 ms, p95 16 ms, 0 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 2 (180 ms) unknown 60 ms, cross-origin-descendant 120 ms');
+    expect(lines.at(-1)).toBe('perf: 1 key, handlers p50 3 ms max 3 ms; moving 18 frames, p50 16 ms, p95 16 ms, 0 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 2 (180 ms) unknown 60 ms, cross-origin-descendant 120 ms');
   });
 });
 

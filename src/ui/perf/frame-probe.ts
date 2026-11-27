@@ -11,6 +11,8 @@ const SLOW_MS = 33;
 export interface Frames {
   requestAnimationFrame(callback: (time: number) => void): unknown;
   now(): number;
+  /** Runs after the current task: the key's handlers have all run by then. */
+  after(callback: () => void): void;
 }
 
 export function summarise(gaps: readonly number[]): { frames: number; p50: number; p95: number; max: number; slow: number } {
@@ -28,6 +30,8 @@ export function startFrameProbe(frames: Frames, target: EventTarget, report: (li
   let moving: number[] = [];
   let settling: number[] = [];
   let tasks: number[] = [];
+  /** How long each key's handlers took (the screens' own script), to tell it from drawing. */
+  let handlers: number[] = [];
   /** Long tasks by where they ran: "self" is this page; "cross-origin-descendant" a frame such as YouTube's. */
   let where: Record<string, number> = {};
   let last = 0;
@@ -43,27 +47,33 @@ export function startFrameProbe(frames: Frames, target: EventTarget, report: (li
     last = time;
     if (frames.now() < restAt) return void frames.requestAnimationFrame(frame);
     running = false;
+    const h = summarise(handlers);
     const m = summarise(moving);
     const s = summarise(settling);
     const total = Math.round(tasks.reduce((a, b) => a + b, 0));
     report(
-      `perf: ${keys} ${keys === 1 ? 'key' : 'keys'}; moving ${m.frames} frames, p50 ${m.p50} ms, p95 ${m.p95} ms, ${m.slow} over ${SLOW_MS} ms; ` +
+      `perf: ${keys} ${keys === 1 ? 'key' : 'keys'}, handlers p50 ${h.p50} ms max ${h.max} ms; moving ${m.frames} frames, p50 ${m.p50} ms, p95 ${m.p95} ms, ${m.slow} over ${SLOW_MS} ms; ` +
         `settling ${s.frames} frames, p50 ${s.p50} ms, p95 ${s.p95} ms, max ${s.max} ms, ${s.slow} over ${SLOW_MS} ms; long tasks ${tasks.length} (${total} ms)` +
         Object.entries(where).map(([w, ms]) => ` ${w} ${ms} ms`).join(','),
     );
   };
   target.addEventListener('keydown', () => {
-    keys = running ? keys + 1 : 1;
+    if (!running) {
+      running = true;
+      keys = 0;
+      moving = [];
+      settling = [];
+      tasks = [];
+      handlers = [];
+      where = {};
+      last = frames.now();
+      frames.requestAnimationFrame(frame);
+    }
+    keys++;
     lastKey = frames.now();
     restAt = lastKey + QUIET_MS;
-    if (running) return;
-    running = true;
-    moving = [];
-    settling = [];
-    tasks = [];
-    where = {};
-    last = frames.now();
-    frames.requestAnimationFrame(frame);
+    const pressed = lastKey;
+    frames.after(() => handlers.push(frames.now() - pressed));
   });
 }
 
