@@ -50,6 +50,11 @@ export interface BrowseTabProps {
 export const GRID_COLUMNS = 5;
 /** Focus must rest this long on a tile before its trailer starts: scrolling past loads nothing. */
 export const PREVIEW_REST_MS = 500;
+/**
+ * The top section and the widened tile follow focus once it rests this long: skimming along a row
+ * then moves only the focus ring and the row (composited, no repaint), as smooth TV interfaces do.
+ */
+export const REST_MS = 300;
 /** And this long before the top section looks up quality badges. */
 const BADGES_REST_MS = 700;
 
@@ -111,6 +116,22 @@ export function BrowseTab(props: BrowseTabProps) {
     return rows().find((l) => l.items?.length)?.items?.[0];
   };
 
+  /** Where focus is (row:column), and the title it has rested on. */
+  const where = () => {
+    const line = r() >= 0 ? row() : undefined;
+    return line?.items?.length ? `${r()}:${col(line)}` : undefined;
+  };
+  const [settled, setSettled] = createSignal<{ at: string | undefined; card: TitleCard | undefined }>({ at: undefined, card: undefined });
+  createEffect(
+    on([where, () => focusedCard()?.id], ([at]) => {
+      const card = focusedCard();
+      const settle = () => setSettled({ at, card });
+      if (settled().card === undefined) return settle(); // the first title shows at once
+      const timer = setTimeout(settle, REST_MS);
+      onCleanup(() => clearTimeout(timer));
+    }),
+  );
+
   useKeys((action) => {
     if (r() < 0 && props.header) {
       if (props.header.key(action)) return;
@@ -162,7 +183,7 @@ export function BrowseTab(props: BrowseTabProps) {
 
   return (
     <div class="browse-tab">
-      <Show when={focusedCard()} keyed>
+      <Show when={settled().card} keyed>
         {(card) => <Hero card={card} badges={badges()?.id === card.id ? badges()?.list : undefined} />}
       </Show>
       <div class="region">
@@ -183,6 +204,8 @@ export function BrowseTab(props: BrowseTabProps) {
             {(line, i) => {
               const focused = () => r() === i();
               const step = line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep;
+              /** The column widened at rest in this row, or -1: the tiles after it move aside. */
+              const wide = () => (!line.grid && focused() && settled().at === `${i()}:${col(line)}` ? col(line) : -1);
               return (
                 <section class="row" classList={{ above: i() < r(), grid: line.grid }} style={{ top: u(tops()[i()] as number) }} data-testid="row">
                   <Show when={line.title}>
@@ -204,7 +227,8 @@ export function BrowseTab(props: BrowseTabProps) {
                                 <Tile
                                   card={card}
                                   focused={on()}
-                                  expanded={on() && !line.grid}
+                                  expanded={on() && wide() === c()}
+                                  x={c() * step + (wide() >= 0 && c() > wide() ? LAYOUT.wideExtra : 0)}
                                   rank={line.spec.type === 'top10' ? c() + 1 : undefined}
                                   progress={props.progressOf?.(card)}
                                   kindChip={!!props.kindChips}

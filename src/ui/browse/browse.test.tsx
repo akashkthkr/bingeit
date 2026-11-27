@@ -3,8 +3,8 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { StreamOption } from '../../shared/catalog/streams';
-import { u } from '../design/tokens';
-import { BrowseTab, PREVIEW_REST_MS, type RowSpec } from './BrowseTab';
+import { LAYOUT, SIZE, u } from '../design/tokens';
+import { BrowseTab, PREVIEW_REST_MS, REST_MS, type RowSpec } from './BrowseTab';
 import { badgesFrom, runtimeText } from './meta';
 
 const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
@@ -36,8 +36,31 @@ describe('BrowseTab', () => {
     expect(hero().querySelector('.meta')?.textContent).toBe('8.020212 h 35 minAction · Sci-Fi · Drama');
     expect(hero().querySelector('.desc')?.textContent).toBe('Spice');
     press(RIGHT);
+    vi.advanceTimersByTime(REST_MS); // the top section follows once focus rests
     expect(hero().querySelector('.title-text')?.textContent).toBe('Title 2'); // no logo: the name
     expect(hero().querySelector('.kind')?.textContent).toBe('Series');
+  });
+
+  it('widens the focused tile and changes the top section only once focus rests; the tiles after it slide aside', () => {
+    mount([{ id: 'a', title: 'Row A', items: [card('1'), card('2'), card('3'), card('4')] }]);
+    const tiles = () => [...document.querySelectorAll('.tile')] as HTMLElement[];
+    const at = () => tiles().map((t) => t.style.transform);
+    vi.advanceTimersByTime(REST_MS);
+    expect(tiles()[0]?.classList.contains('expanded')).toBe(true);
+    const extra = SIZE.tileWideWidth - SIZE.tileWidth;
+    expect(at()).toEqual([0, 1, 2, 3].map((c) => `translateX(${u(c * LAYOUT.tileStep + (c > 0 ? extra : 0))})`));
+    // Skimming along the row: only the focus moves; nothing widens, the top section stays.
+    press(RIGHT); press(RIGHT);
+    expect(focusedTile()).toBe('Title 3');
+    expect(document.querySelector('.tile.expanded')).toBeNull();
+    expect(at()).toEqual([0, 1, 2, 3].map((c) => `translateX(${u(c * LAYOUT.tileStep)})`));
+    expect(hero().querySelector('.title-text')?.textContent).toBe('Title 1');
+    vi.advanceTimersByTime(REST_MS - 1);
+    expect(document.querySelector('.tile.expanded')).toBeNull();
+    vi.advanceTimersByTime(1); // at rest
+    expect(tiles()[2]?.classList.contains('expanded')).toBe(true);
+    expect(at()[3]).toBe(`translateX(${u(3 * LAYOUT.tileStep + extra)})`);
+    expect(hero().querySelector('.title-text')?.textContent).toBe('Title 3');
   });
 
   it('moves along a row and between rows, each row keeping its place, sliding rows under the top', () => {

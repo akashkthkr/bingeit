@@ -72,6 +72,8 @@ export const SIZE = {
 /** Derived sizes: computed, never typed in. */
 export const LAYOUT = {
   tileStep: SIZE.tileWidth + SIZE.tileGap,
+  /** How far the tiles after a widened one move aside. */
+  wideExtra: SIZE.tileWideWidth - SIZE.tileWidth,
   rankedStep: SIZE.rankWidth + SIZE.tileWidth + SIZE.tileGap,
   trackHeight: SIZE.trackInset + SIZE.tileHeight + 32,
   rowTitleBlock: SIZE.rowTitleHeight + 2 * SIZE.rowTitleMargin,

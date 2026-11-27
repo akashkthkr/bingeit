@@ -1,5 +1,6 @@
 import { Show, type JSX } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
+import { u } from '../design/tokens';
 import { Img, KIND_NAME } from './meta';
 
 /** Time left and how far in, for Continue watching. */
@@ -18,6 +19,8 @@ export interface TileProps {
   progress?: Progress | undefined;
   /** SERIES or ANIME on the poster where kinds mix. */
   kindChip?: boolean;
+  /** Where it sits in its row (design units), placed by transform so moving it never relays the row out. */
+  x?: number | undefined;
   /** The trailer preview, once focus has rested here. */
   preview?: JSX.Element;
 }
@@ -25,7 +28,12 @@ export interface TileProps {
 /** A poster that widens in place to 800x450 when focused in a row. */
 export function Tile(props: TileProps) {
   return (
-    <div class="tile" classList={{ focused: !!props.focused, expanded: !!props.expanded, ranked: !!props.rank, cwatch: !!props.progress }} data-testid="tile">
+    <div
+      class="tile"
+      classList={{ focused: !!props.focused, expanded: !!props.expanded, ranked: !!props.rank, cwatch: !!props.progress }}
+      style={props.x === undefined ? undefined : { transform: `translateX(${u(props.x)})` }}
+      data-testid="tile"
+    >
       <Show when={props.rank}>{(rank) => <span class="rank">{rank()}</span>}</Show>
       <div class="art">
         <span class="fallback">{props.card.name}</span>
