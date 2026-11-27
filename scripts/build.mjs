@@ -23,7 +23,9 @@ await vite({
   },
 });
 const htmlPath = `${out}/index.html`;
-writeFileSync(htmlPath, readFileSync(htmlPath, 'utf8').replace(/ type="module" crossorigin/g, ' defer'));
+// Tizen serves its web APIs (AVPlay) from $WEBAPIS; it must load before the app script.
+const webapis = '<script src="$WEBAPIS/webapis/webapis.js"></script>\n    ';
+writeFileSync(htmlPath, readFileSync(htmlPath, 'utf8').replace(/ type="module" crossorigin/g, ' defer').replace('<script defer', `${webapis}<script defer`));
 
 await esbuild({
   entryPoints: ['src/service/main.ts'],

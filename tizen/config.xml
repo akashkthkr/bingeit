@@ -8,6 +8,7 @@
     <tizen:profile name="tv-samsung"/>
     <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
     <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
     <access origin="*" subdomains="true"/>
     <tizen:service id="BingeItApp.Engine" auto-restart="false" on-boot="false">
         <tizen:content src="service/service.js"/>
