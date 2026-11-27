@@ -35,6 +35,8 @@ type Versions = 'finding' | 'ready' | 'none' | 'failed' | 'idle';
 
 const magnetOf = (s: StreamOption) => `magnet:?xt=urn:btih:${s.infoHash}&dn=${encodeURIComponent(s.release)}`;
 const freeLabel = (f: FreeStream) => `Free ${f.height}p · ${f.source} · ${f.license}`;
+/** An episode card's width plus the gap (styles.css), to keep the focused one in view. */
+const EPISODE_STEP = 384;
 const seasonName = (n: number) => (n === 0 ? 'Specials' : `Season ${n}`);
 
 /** A title's page: a film's best version and the others, or a series' seasons and episodes. */
@@ -43,7 +45,9 @@ export function Detail(props: DetailProps) {
   const [versions, setVersions] = createSignal<StreamOption[]>([]);
   const [free, setFree] = createSignal<FreeStream[]>([]);
   const [state, setState] = createSignal<Versions>('idle');
-  const [focus, setFocus] = createSignal<Focus>({ row: 0, cols: [0, 0] });
+  const [focus, setFocus] = createSignal<Focus>({ row: 0, cols: [0, 0, 0] });
+  /** The episode chosen and its versions, shown in a third row to pick from. */
+  const [picked, setPicked] = createSignal<{ episode: Episode; versions: StreamOption[] } | undefined>(undefined);
 
   const title = () => info() ?? { ...props.card, genres: [], cast: [], episodes: [] };
   const episodic = () => title().episodes.length > 0;
@@ -65,7 +69,12 @@ export function Detail(props: DetailProps) {
     const b = best();
     return b ? { label: b.quality, play: () => play(b, title().name, { kind: 'movie', id: props.card.id }) } : undefined;
   };
-  const grid = () => (episodic() ? [seasons().length, episodes().length] : [primary() ? 1 : 0, choices().length]);
+  const pickedBest = () => {
+    const p = picked();
+    return p ? choose(p.versions) : undefined;
+  };
+  const grid = () =>
+    episodic() ? [seasons().length, episodes().length, pickedBest() ? 1 + (picked() as { versions: StreamOption[] }).versions.length : 0] : [primary() ? 1 : 0, choices().length];
 
   function find(target: Playable): Promise<StreamOption[]> {
     setState('finding');
@@ -98,13 +107,19 @@ export function Detail(props: DetailProps) {
     props.onPlay({ card: props.card, playKey: props.card.id, title: title().name, magnet: '', release: '', directUrl: f.url, subtitles: { kind: 'movie', id: props.card.id } });
   }
 
-  async function playEpisode(e: Episode): Promise<void> {
-    const s = choose(await find({ kind: 'series', id: e.id }));
-    if (s) {
-      setState('idle');
-      const episode = `S${e.season} E${e.episode} · ${e.name}`;
-      play(s, `${title().name} · ${episode}`, { kind: 'series', id: e.id }, episode);
-    }
+  /** Finds an episode's versions and offers them in the row below, like a film's. */
+  async function pickEpisode(e: Episode): Promise<void> {
+    setPicked(undefined);
+    const versions = await find({ kind: 'series', id: e.id });
+    if (versions.length === 0) return;
+    setState('idle');
+    setPicked({ episode: e, versions });
+    setFocus((f) => ({ row: 2, cols: [f.cols[0] as number, f.cols[1] as number, 0] }));
+  }
+
+  function playEpisode(e: Episode, s: StreamOption): void {
+    const episode = `S${e.season} E${e.episode} · ${e.name}`;
+    play(s, `${title().name} · ${episode}`, { kind: 'series', id: e.id }, episode);
   }
 
   onMount(async () => {
@@ -123,7 +138,12 @@ export function Detail(props: DetailProps) {
     const { row, cols } = focus();
     if (action !== 'select') return setFocus((f) => moveFocus(f, grid(), action));
     if (episodic()) {
-      if (row === 1) void playEpisode(episodes()[cols[1] as number] as Episode);
+      if (row === 1) void pickEpisode(episodes()[cols[1] as number] as Episode);
+      if (row === 2) {
+        const p = picked() as { episode: Episode; versions: StreamOption[] };
+        const col = cols[2] as number;
+        playEpisode(p.episode, col === 0 ? (pickedBest() as StreamOption) : (p.versions[col - 1] as StreamOption));
+      }
       return undefined;
     }
     const pick = row === 0 ? primary() : choices()[cols[1] as number];
@@ -135,7 +155,7 @@ export function Detail(props: DetailProps) {
   const meta = () => [title().year, title().runtime, title().rating ? `★ ${title().rating}` : undefined, title().genres.join(', ')].filter(Boolean).join(' · ');
 
   return (
-    <main class="detail" style={{ 'background-image': title().background ? `url("${title().background}")` : undefined }}>
+    <main class={episodic() ? 'detail series' : 'detail'} style={{ 'background-image': title().background ? `url("${title().background}")` : undefined }}>
       <div class="detail-shade" />
       <div class="detail-body">
         <h1>{title().name}</h1>
@@ -143,7 +163,7 @@ export function Detail(props: DetailProps) {
           {meta()}
         </p>
         <Show when={title().description}>{(d) => <p class="detail-description">{d()}</p>}</Show>
-        <Show when={title().cast.length > 0}>
+        <Show when={title().cast.length > 0 && !episodic()}>
           <p class="detail-cast" data-testid="cast">
             With {title().cast.slice(0, 4).join(', ')}
           </p>
@@ -192,7 +212,10 @@ export function Detail(props: DetailProps) {
               )}
             </For>
           </div>
-          <div class="episodes">
+          <p class="episode-count" data-testid="episode-count">
+            {episodes().length} {episodes().length === 1 ? 'episode' : 'episodes'}
+          </p>
+          <div class="episodes" style={{ transform: `translateX(-${Math.max(0, (focus().cols[1] as number) - 1) * EPISODE_STEP}px)` }}>
             <For each={episodes()}>
               {(e, i) => (
                 <div data-testid="episode" class={at(1, i()) ? 'episode focused' : 'episode'}>
@@ -203,6 +226,25 @@ export function Detail(props: DetailProps) {
               )}
             </For>
           </div>
+          <Show when={picked()}>
+            {(p) => (
+              <div class="episode-versions">
+                <p class="episode-picked">
+                  S{p().episode.season} E{p().episode.episode} · {p().episode.name}
+                </p>
+                <span class={at(2, 0) ? 'play-button small focused' : 'play-button small'} role="button">
+                  Play · {(pickedBest() as StreamOption).quality}
+                </span>
+                <For each={p().versions}>
+                  {(v, i) => (
+                    <span data-testid="episode-version" class={at(2, i() + 1) ? 'chip focused' : 'chip'}>
+                      {versionLabel(v)}
+                    </span>
+                  )}
+                </For>
+              </div>
+            )}
+          </Show>
         </Show>
       </div>
     </main>

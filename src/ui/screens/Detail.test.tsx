@@ -108,24 +108,43 @@ describe('Detail for a series', () => {
     { id: 'tt2:0:1', season: 0, episode: 1, name: 'Webisode' },
   ];
 
-  it('picks a season, then an episode, and plays its best version', async () => {
-    const streams = vi.fn(() => Promise.resolve([stream('e', 1080, 0.4, { fileIndex: 3 })]));
+  it('picks a season, then an episode, then its best version or another', async () => {
+    const streams = vi.fn(() => Promise.resolve([stream('e', 1080, 0.4, { fileIndex: 3 }), stream('f', 1080, 0.3)]));
     const onPlay = vi.fn();
     render(() => <Detail catalog={catalog({ detail: vi.fn(() => Promise.resolve(detail({ ...show, episodes }))), streams })} card={show} bandwidthBps={40e6} onPlay={onPlay} onBack={vi.fn()} />);
     await tick();
     expect(screen.getAllByTestId('season').map((s) => s.textContent)).toEqual(['Season 1', 'Season 2', 'Specials']);
     expect(screen.getAllByTestId('episode').map((e) => e.textContent)).toEqual(['1Pilot', '2Diversity Day']);
+    expect(screen.getByTestId('episode-count').textContent).toBe('2 episodes');
     press(RIGHT);
     expect(screen.getAllByTestId('episode').map((e) => e.textContent)).toEqual(['1The Dundies']);
     press(OK); // on a season: nothing to play yet
     expect(streams).not.toHaveBeenCalled();
+    expect(screen.getByTestId('episode-count').textContent).toBe('1 episode');
     press(DOWN);
     press(OK);
     expect(screen.getByRole('status').textContent).toBe('Finding versions…');
     await tick();
     expect(streams).toHaveBeenCalledWith({ kind: 'series', id: 'tt2:2:1' });
+    expect(onPlay).not.toHaveBeenCalled(); // choose first, like a film
+    expect(screen.getByRole('button', { name: /Play/ }).textContent).toBe('Play · 1080p');
+    expect(screen.getAllByTestId('episode-version')).toHaveLength(2);
+    press(OK);
     expect(onPlay).toHaveBeenCalledWith({ card: show, playKey: 'tt2:2:1', episodeTitle: 'S2 E1 · The Dundies', title: 'The Office · S2 E1 · The Dundies', magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', release: 'Release e', fileIndex: 3, subtitles: { kind: 'series', id: 'tt2:2:1' } });
+    press(RIGHT);
+    press(RIGHT);
+    press(OK);
+    expect(onPlay).toHaveBeenLastCalledWith(expect.objectContaining({ magnet: 'magnet:?xt=urn:btih:f&dn=Release%20f' }));
     press(UP);
+  });
+
+  it('scrolls the episodes row to keep the focused episode in view', async () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ id: `tt2:1:${i + 1}`, season: 1, episode: i + 1, name: `E${i + 1}` }));
+    render(() => <Detail catalog={catalog({ detail: vi.fn(() => Promise.resolve(detail({ ...show, episodes: many }))) })} card={show} bandwidthBps={40e6} onPlay={vi.fn()} onBack={vi.fn()} />);
+    await tick();
+    press(DOWN);
+    for (let i = 0; i < 4; i++) press(RIGHT);
+    expect((document.querySelector('.episodes') as HTMLElement).style.transform).toBe('translateX(-1152px)');
   });
 
   it('says when an episode has no versions', async () => {
