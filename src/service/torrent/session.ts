@@ -46,6 +46,8 @@ export interface SessionOptions {
   handshakeTimeoutMs?: number;
   /** See PENDING_BYTES. */
   maxPendingBytes?: number;
+  /** A peer that leaves a request unanswered this long is dropped, freeing its blocks. */
+  requestTimeoutMs?: number;
   now?: () => number;
 }
 
@@ -104,7 +106,7 @@ function parseSource(source: SessionOptions['source']): { infoHash: string; anno
 }
 
 export function openSession(options: SessionOptions): Session {
-  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 60, pipeline = 32, handshakeTimeoutMs = 15_000, openStore = openPieceStore, now = Date.now } = options;
+  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 60, pipeline = 32, handshakeTimeoutMs = 15_000, requestTimeoutMs = 20_000, openStore = openPieceStore, now = Date.now } = options;
   let pendingBytes = 0;
   const arrivals: Array<{ at: number; bytes: number }> = [];
   const peerId = Buffer.concat([Buffer.from('-BI0100-'), randomBytes(12)]).toString('hex');
@@ -154,6 +156,7 @@ export function openSession(options: SessionOptions): Session {
     const room = Math.floor(((options.maxPendingBytes ?? PENDING_BYTES) - inRam) / pieceLength);
     const picks = picker.pick(peer.id, {
       maxNew: inRam === 0 ? Math.max(1, room) : Math.max(0, room),
+      mustStart: playhead,
       order: order(),
       peerHas: (piece) => peer.wire.peerPieces.get(piece),
       have: has,
@@ -260,6 +263,8 @@ export function openSession(options: SessionOptions): Session {
     wire.use(utPex()); // connected peers tell us about others
     wire.ut_pex.on('peer', addPeer);
     wire.setKeepAlive(true);
+    wire.setTimeout(requestTimeoutMs, true);
+    wire.on('timeout', lost);
     wire.on('handshake', (theirs: string) => {
       if (theirs !== infoHash) return drop(peer);
       peer.handshaken = true;

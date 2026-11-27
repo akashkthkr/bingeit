@@ -40,6 +40,8 @@ export interface SeederOptions {
   missing?: number[];
   /** Destroy each connection after serving this many blocks. */
   dieAfterBlocks?: number;
+  /** Stop answering requests (without disconnecting) after this many blocks. */
+  stallAfterBlocks?: number;
   /** Delay each block by this many ms. */
   delayMs?: number;
   /** Pieces announced with HAVE only after the peer says it is interested. */
@@ -99,10 +101,12 @@ export class Seeder {
         block[0] = block[0]! ^ 0xff;
       }
       const send = () => {
+        if (this.options.stallAfterBlocks !== undefined && blocks >= this.options.stallAfterBlocks) return;
         if (this.options.dieAfterBlocks !== undefined && ++blocks > this.options.dieAfterBlocks) {
           socket.destroy();
           return;
         }
+        if (this.options.stallAfterBlocks !== undefined) blocks++;
         this.served.push(index);
         respond(null, block);
       };

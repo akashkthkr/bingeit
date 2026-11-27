@@ -107,6 +107,11 @@ describe('Picker', () => {
     expect(picker.pick('a', { order: [0, 1, 2], peerHas: all, have: () => false, max: 1, maxNew: 1 })).toHaveLength(1);
     expect(picker.pick('a', { order: [0, 1, 2], peerHas: all, have: () => false, max: 10, maxNew: 0 })).toEqual([{ piece: 0, offset: BLOCK_SIZE, length: BLOCK_SIZE }]);
     expect(picker.active()).toEqual([0]);
+    // the piece the player waits for starts whatever maxNew says
+    expect(picker.pick('b', { order: [1, 2], peerHas: all, have: () => false, max: 4, maxNew: 0, mustStart: 2 })).toEqual([
+      { piece: 2, offset: 0, length: BLOCK_SIZE },
+      { piece: 2, offset: BLOCK_SIZE, length: BLOCK_SIZE },
+    ]);
   });
 
   it('caps how many pieces are being assembled at once', () => {

@@ -318,6 +318,29 @@ describe('openSession', () => {
     expect(session.stats().downloadBps).toBe(0);
   });
 
+  it('drops a peer that stops answering without disconnecting, so its blocks go to others', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(6 * PIECE, 23) }], PIECE);
+    // One connection at a time: the good peer only gets in once the silent one is dropped.
+    const session = open({ source: { torrent: t.torrent }, requestTimeoutMs: 100, maxPeers: 1 });
+    session.addPeer(await seed(t, { stallAfterBlocks: 2 }));
+    session.addPeer(await seed(t));
+    const info = await session.ready();
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+  });
+
+  it('always starts the pieces the player needs next, even with RAM full of stalled pieces elsewhere', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(8 * PIECE, 24) }], PIECE);
+    const session = open({ source: { torrent: t.torrent }, maxPendingBytes: 2 * PIECE });
+    const info = await session.ready();
+    const film = info.files[0]!;
+    session.addPeer(await seed(t, { stallAfterBlocks: 0 })); // takes pieces 0 and 1, never answers
+    session.prefetch(film);
+    await new Promise((r) => setTimeout(r, 50));
+    session.addPeer(await seed(t));
+    const tail = await readAll(session.createReadStream(film, { start: 5 * PIECE }));
+    expectBytes(tail, t.data.subarray(5 * PIECE));
+  });
+
   it('drops a peer that sends garbage', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(PIECE, 13) }], PIECE);
     const session = open({ source: { torrent: t.torrent } });
