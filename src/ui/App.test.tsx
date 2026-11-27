@@ -162,6 +162,27 @@ describe('App', () => {
     expect(screen.getByRole('alert').textContent).toBe('The BingeIt engine did not start');
   });
 
+  it('races the versions when Play is pressed, and plays the winner', async () => {
+    const c = catalog();
+    c.streams = vi.fn(() =>
+      Promise.resolve([
+        { infoHash: 'a', quality: '1080p' as const, height: 1080, seeds: 9, release: 'A', sizeBytes: 1e9 },
+        { infoHash: 'b', quality: '720p' as const, height: 720, seeds: 9, release: 'B', sizeBytes: 5e8 },
+      ]),
+    );
+    const e = engine({ status: vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'won', name: 'B release', stats, files: [], fileIndex: 0, fileLength: 10, bufferedBytes: 10 })) });
+    const p = player();
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} />);
+    await tick();
+    press(OK);
+    await tick();
+    press(OK);
+    await tick();
+    expect(e.play).not.toHaveBeenCalled();
+    expect((e.race as ReturnType<typeof vi.fn>).mock.calls[0]![0].map((x: { label: string }) => x.label)).toEqual(['1080p · 954 MB · 9 seeds', '720p · 477 MB · 9 seeds']);
+    expect(p.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/won');
+  });
+
   it('plays a free copy straight from its site, without the engine', async () => {
     const e = engine();
     const p = player();

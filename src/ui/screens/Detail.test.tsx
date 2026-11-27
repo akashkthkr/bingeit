@@ -36,7 +36,19 @@ describe('Detail for a film', () => {
     expect(screen.getByTestId('cast').textContent).toBe('With Leonardo DiCaprio, Elliot Page');
     expect(screen.getByRole('button', { name: /Play/ }).textContent).toBe('Play · 2160p');
     press(OK);
-    expect(onPlay).toHaveBeenCalledWith({ card: movie, playKey: 'tt1', title: 'Inception', magnet: 'magnet:?xt=urn:btih:b&dn=Release%20b', release: 'Release b', subtitles: { kind: 'movie', id: 'tt1' } });
+    expect(onPlay).toHaveBeenCalledWith({
+      // Play races the versions the connection carries (not the 60 GB one), best first.
+      candidates: [
+        { magnet: 'magnet:?xt=urn:btih:b&dn=Release%20b', bitrateBps: Math.round((15 * GB) / 8880), height: 2160, label: '2160p · HDR10 · 15.0 GB · 80 seeds' },
+        { magnet: 'magnet:?xt=urn:btih:c&dn=Release%20c', bitrateBps: Math.round((4 * GB) / 8880), height: 1080, label: '1080p · 4.0 GB · 80 seeds' },
+      ],
+      card: movie,
+      playKey: 'tt1',
+      title: 'Inception',
+      magnet: 'magnet:?xt=urn:btih:b&dn=Release%20b',
+      release: 'Release b',
+      subtitles: { kind: 'movie', id: 'tt1' },
+    });
   });
 
   it('lists the other versions to pick from', async () => {
@@ -130,11 +142,18 @@ describe('Detail for a series', () => {
     expect(screen.getByRole('button', { name: /Play/ }).textContent).toBe('Play · 1080p');
     expect(screen.getAllByTestId('episode-version')).toHaveLength(2);
     press(OK);
-    expect(onPlay).toHaveBeenCalledWith({ card: show, playKey: 'tt2:2:1', episodeTitle: 'S2 E1 · The Dundies', title: 'The Office · S2 E1 · The Dundies', magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', release: 'Release e', fileIndex: 3, subtitles: { kind: 'series', id: 'tt2:2:1' } });
+    expect(onPlay).toHaveBeenCalledWith({
+      candidates: [
+        { magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', fileIndex: 3, bitrateBps: Math.round((0.4 * GB) / 8880), height: 1080, label: '1080p · 410 MB · 80 seeds' },
+        { magnet: 'magnet:?xt=urn:btih:f&dn=Release%20f', bitrateBps: Math.round((0.3 * GB) / 8880), height: 1080, label: '1080p · 307 MB · 80 seeds' },
+      ],
+      card: show, playKey: 'tt2:2:1', episodeTitle: 'S2 E1 · The Dundies', title: 'The Office · S2 E1 · The Dundies', magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', release: 'Release e', fileIndex: 3, subtitles: { kind: 'series', id: 'tt2:2:1' },
+    });
     press(RIGHT);
     press(RIGHT);
     press(OK);
     expect(onPlay).toHaveBeenLastCalledWith(expect.objectContaining({ magnet: 'magnet:?xt=urn:btih:f&dn=Release%20f' }));
+    expect(onPlay.mock.lastCall![0]).not.toHaveProperty('candidates'); // a version picked by hand plays alone
     press(UP);
   });
 

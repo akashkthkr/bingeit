@@ -15,7 +15,8 @@ export interface StartingProps {
   title: string;
   subtitle?: string | undefined;
   backdrop?: string | undefined;
-  onReady(id: string): void;
+  /** `release`: the torrent's name, which a race may have changed. */
+  onReady(id: string, release?: string): void;
   onCancel(): void;
 }
 
@@ -62,7 +63,7 @@ export function Starting(props: StartingProps) {
       setInfo({ label: 'Buffering', percent: Math.floor((100 * have) / target), ...live });
       return false;
     }
-    props.onReady(status.id);
+    props.onReady(status.id, status.name);
     return true;
   }
 

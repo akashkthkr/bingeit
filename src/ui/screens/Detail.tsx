@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createSignal, onMount } from 'solid-js';
 import type { Catalog, Episode, Playable, TitleCard, TitleDetail } from '../../shared/catalog/catalog';
-import { chooseStream, runtimeSeconds, versionLabel } from '../../shared/catalog/choose';
+import { chooseStream, raceCandidates, runtimeSeconds, versionLabel } from '../../shared/catalog/choose';
 import type { FreeStream } from '../../shared/catalog/free';
 import type { StreamOption } from '../../shared/catalog/streams';
 import { moveFocus, type Focus } from '../remote/focus';
@@ -18,6 +18,8 @@ export interface PlayRequest {
   release: string;
   /** A free copy to play straight over HTTPS, without the engine (then `magnet` is empty). */
   directUrl?: string;
+  /** Versions to race (Play pressed): the engine keeps the best healthy one. `magnet` is the first. */
+  candidates?: Array<{ magnet: string; fileIndex?: number; bitrateBps: number; height: number; label: string }>;
   fileIndex?: number;
   /** Where to look for subtitles. */
   subtitles: Playable;
@@ -67,7 +69,7 @@ export function Detail(props: DetailProps) {
     const f = free()[0];
     if (f) return { label: `Free ${f.height}p`, play: () => playFree(f) };
     const b = best();
-    return b ? { label: b.quality, play: () => play(b, title().name, { kind: 'movie', id: props.card.id }) } : undefined;
+    return b ? { label: b.quality, play: () => play(b, title().name, { kind: 'movie', id: props.card.id }, undefined, versions()) } : undefined;
   };
   const pickedBest = () => {
     const p = picked();
@@ -90,8 +92,18 @@ export function Detail(props: DetailProps) {
     );
   }
 
-  function play(s: StreamOption, name: string, subtitles: Playable, episodeTitle?: string): void {
+  function play(s: StreamOption, name: string, subtitles: Playable, episodeTitle?: string, race?: StreamOption[]): void {
+    const candidates = race
+      ? raceCandidates(race, { runtimeSeconds: runtimeSeconds(title().runtime), bandwidthBps: props.bandwidthBps }).map((c) => ({
+          magnet: magnetOf(c.stream),
+          ...(c.stream.fileIndex === undefined ? {} : { fileIndex: c.stream.fileIndex }),
+          bitrateBps: c.bitrateBps,
+          height: c.stream.height,
+          label: c.label,
+        }))
+      : [];
     props.onPlay({
+      ...(candidates.length > 1 ? { candidates } : {}),
       card: props.card,
       playKey: subtitles.id,
       ...(episodeTitle === undefined ? {} : { episodeTitle }),
@@ -117,9 +129,9 @@ export function Detail(props: DetailProps) {
     setFocus((f) => ({ row: 2, cols: [f.cols[0] as number, f.cols[1] as number, 0] }));
   }
 
-  function playEpisode(e: Episode, s: StreamOption): void {
+  function playEpisode(e: Episode, s: StreamOption, race?: StreamOption[]): void {
     const episode = `S${e.season} E${e.episode} · ${e.name}`;
-    play(s, `${title().name} · ${episode}`, { kind: 'series', id: e.id }, episode);
+    play(s, `${title().name} · ${episode}`, { kind: 'series', id: e.id }, episode, race);
   }
 
   onMount(async () => {
@@ -142,7 +154,8 @@ export function Detail(props: DetailProps) {
       if (row === 2) {
         const p = picked() as { episode: Episode; versions: StreamOption[] };
         const col = cols[2] as number;
-        playEpisode(p.episode, col === 0 ? (pickedBest() as StreamOption) : (p.versions[col - 1] as StreamOption));
+        if (col === 0) playEpisode(p.episode, pickedBest() as StreamOption, p.versions);
+        else playEpisode(p.episode, p.versions[col - 1] as StreamOption);
       }
       return undefined;
     }

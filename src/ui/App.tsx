@@ -56,7 +56,8 @@ export function App(props: AppProps) {
       return;
     }
     push({ kind: 'starting', request });
-    props.engine.play(request.magnet, request.fileIndex).catch((error: Error) => replaceTop({ kind: 'problem', message: error.message }));
+    const started = request.candidates ? props.engine.race(request.candidates) : props.engine.play(request.magnet, request.fileIndex);
+    started.catch((error: Error) => replaceTop({ kind: 'problem', message: error.message }));
   }
 
   /** The TV stopped the engine mid-film: start it again and resume where it broke. */
@@ -91,7 +92,10 @@ export function App(props: AppProps) {
             title={entry.request.card.name}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
-            onReady={(id) => replaceTop({ kind: 'playing', request: entry.request, url: props.engine.streamUrl(id) })}
+            onReady={(id, release) =>
+              // After a race the winner's release name picks the subtitles.
+              replaceTop({ kind: 'playing', request: { ...entry.request, release: release ?? entry.request.release }, url: props.engine.streamUrl(id) })
+            }
             onCancel={stopPlaying}
           />
         );
