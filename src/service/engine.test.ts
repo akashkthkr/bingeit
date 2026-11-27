@@ -101,6 +101,7 @@ describe('createEngine races versions', () => {
     const racing = e.status() as Extract<EngineStatus, { phase: 'racing' }>;
     expect(racing.phase).toBe('racing');
     expect(racing.candidates.map((c) => c.label)).toEqual(['2160p', '1080p']);
+    expect(racing.candidates.map((c) => [c.id, c.neededBps])).toEqual([[dead, 187.5], [good.info.infoHash, 187.5]]); // 1000 bit/s = 125 B/s, x1.5
     await until(() => (e.status() as { candidates?: Array<{ metadata: boolean }> }).candidates?.[1]?.metadata === true);
     clock = 10_000; // the deadline: the 2160p never answered
     await until(() => e.status().phase === 'ready');

@@ -192,7 +192,9 @@ describe('App', () => {
         { infoHash: 'b', quality: '720p' as const, height: 720, seeds: 9, release: 'B', sizeBytes: 5e8 },
       ]),
     );
-    const e = engine({ status: vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'won', name: 'B release', stats, files: [], fileIndex: 0, fileLength: 10, bufferedBytes: 10 })) });
+    const ready = { phase: 'ready' as const, id: 'won', name: 'B release', stats, files: [], fileIndex: 0, fileLength: 10, bufferedBytes: 10 };
+    // After the race, the winner connects first: the starting screen must not name the version asked for.
+    const e = engine({ status: vi.fn().mockResolvedValueOnce({ phase: 'finding' as const, id: 'won', stats }).mockResolvedValue(ready) });
     const p = player();
     render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} library={lib()} />);
     await start();
@@ -202,6 +204,8 @@ describe('App', () => {
     await tick();
     expect(e.play).not.toHaveBeenCalled();
     expect((e.race as ReturnType<typeof vi.fn>).mock.calls[0]![0].map((x: { label: string }) => x.label)).toEqual(['1080p · 954 MB · 9 seeds', '720p · 477 MB · 9 seeds']);
+    expect(screen.getByTestId('start-status').textContent).toBe('Connecting to people sharing it…');
+    await vi.advanceTimersByTimeAsync(600);
     expect(p.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/won');
   });
 

@@ -353,3 +353,5 @@ img.broken { visibility: hidden; }
 .desc.long { -webkit-line-clamp: 4; }
 .compact-name { font-size: 40px; }
 .sec-title small { color: var(--muted); font-weight: 500; font-size: 22px; }
+.start-info .status.now { color: var(--text); }
+.start-info .status.problem { color: var(--bad); }

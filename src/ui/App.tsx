@@ -265,8 +265,11 @@ export function App(props: AppProps) {
           <Starting
             engine={props.engine}
             title={entry.request.card.name}
+            logo={entry.request.card.logo}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
+            resumeAtMs={entry.request.fromStart ? 0 : props.history.resumeAt(entry.request.playKey)}
+            label={entry.request.candidates ? undefined : entry.request.label}
             onReady={(id, release, fileIndex) => replaceTop({ kind: 'playing', request: winner(entry.request, id, release, fileIndex), url: props.engine.streamUrl(id) })}
             onCancel={stopPlaying}
           />

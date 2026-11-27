@@ -1,8 +1,9 @@
-import { Show, createSignal, onCleanup, onMount } from 'solid-js';
-import type { EngineStatus } from '../../service/engine';
+import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import type { EngineStatus, RaceEntry } from '../../service/engine';
+import { Img } from '../browse/meta';
+import { formatSpeed, formatTime } from '../player/format';
 import { actionFor } from '../remote/keys';
 import type { EngineClient } from '../service-client';
-import { LoadingPanel, type LoadingInfo } from './LoadingPanel';
 
 const POLL_MS = 500;
 /** Metadata comes from the first peer that connects: none by now means nobody is reachable. */
@@ -13,57 +14,67 @@ export const PREBUFFER_BYTES = 8 * 1048576;
 export interface StartingProps {
   engine: EngineClient;
   title: string;
+  /** The title's logo, shown instead of its name. */
+  logo?: string | undefined;
+  /** "S1:E3 · Name" for an episode. */
   subtitle?: string | undefined;
   backdrop?: string | undefined;
+  /** Where playback will resume, if it will. */
+  resumeAtMs?: number | undefined;
+  /** The version asked for, when there is no race. */
+  label?: string | undefined;
   /** The torrent that will play (a race may have picked another than asked): its id, name and file. */
   onReady(id: string, release: string | undefined, fileIndex: number): void;
   onCancel(): void;
 }
 
-/** Between choosing a title and playing it: peers, metadata and the first minutes are being fetched. */
+/** Between choosing a title and playing it: the versions racing, then the first minutes downloading. */
 export function Starting(props: StartingProps) {
-  const [info, setInfo] = createSignal<LoadingInfo>({ label: 'Connecting to peers…' });
+  const [status, setStatus] = createSignal('Connecting to people sharing it…');
+  const [racers, setRacers] = createSignal<RaceEntry[]>([]);
+  const [winner, setWinner] = createSignal<string | undefined>(undefined);
+  const [percent, setPercent] = createSignal<number | undefined>(undefined);
+  const [live, setLive] = createSignal<{ peers: number; bps: number } | undefined>(undefined);
   const [problem, setProblem] = createSignal<string | undefined>(undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
   const startedAt = Date.now();
 
-  function judge(status: EngineStatus): boolean {
-    if (status.phase === 'idle') return false;
-    if (status.phase === 'racing') {
-      // The candidate furthest along: metadata, then peers, then speed.
-      const best = [...status.candidates].sort((a, b) => Number(b.metadata) - Number(a.metadata) || b.peers - a.peers || b.downloadBps - a.downloadBps)[0];
-      const n = status.candidates.length;
-      setInfo({
-        label: n === 1 ? 'Connecting to peers…' : `Checking ${n} versions…`,
-        ...(best ? { peers: best.peers, downloadBps: best.downloadBps, note: `Best so far: ${best.label}` } : {}),
-      });
+  function judge(s: EngineStatus): boolean {
+    if (s.phase === 'idle') return false;
+    if (s.phase === 'racing') {
+      setRacers(s.candidates);
+      const anyone = s.candidates.some((c) => c.metadata || c.peers > 0);
+      setStatus(!anyone ? 'Connecting to people sharing it…' : s.candidates.length > 1 ? 'Trying the best versions at once…' : `Connecting to ${(s.candidates[0] as RaceEntry).label}…`);
       return false;
     }
-    const live = status.stats ? { peers: status.stats.peers, discovered: status.stats.discovered, downloadBps: status.stats.downloadBps } : {};
-    if (status.phase === 'failed') {
-      setProblem(status.error);
+    if (s.phase === 'failed') {
+      setProblem(s.error);
       return true;
     }
-    if (status.phase === 'finding') {
-      if (Date.now() - startedAt >= NOBODY_MS && (status.stats?.peers ?? 0) === 0) {
+    setWinner(s.id);
+    if (s.stats) setLive({ peers: s.stats.peers, bps: s.stats.downloadBps });
+    if (s.phase === 'finding') {
+      if (Date.now() - startedAt >= NOBODY_MS && (s.stats?.peers ?? 0) === 0) {
         setProblem('Nobody is sharing this version right now. Press Back to choose another.');
         return true;
       }
-      setInfo({ label: 'Connecting to peers…', ...live });
+      setStatus(props.label ? `Connecting to ${props.label}…` : 'Connecting to people sharing it…');
       return false;
     }
-    if (status.fileIndex === undefined) {
+    if (s.fileIndex === undefined) {
       setProblem('This title has no video file BingeIt can play.');
       return true;
     }
-    const target = Math.min(PREBUFFER_BYTES, status.fileLength as number);
-    const have = status.bufferedBytes as number;
+    const target = Math.min(PREBUFFER_BYTES, s.fileLength as number);
+    const have = s.bufferedBytes as number;
     if (have < target) {
-      setInfo({ label: 'Buffering', percent: Math.floor((100 * have) / target), ...live });
+      const won = racers().find((r) => r.id === s.id)?.label ?? props.label;
+      setStatus(`Playing ${won ?? 'it'} · downloading the first minutes`);
+      setPercent(Math.floor((100 * have) / target));
       return false;
     }
-    props.onReady(status.id, status.name, status.fileIndex);
+    props.onReady(s.id, s.name, s.fileIndex);
     return true;
   }
 
@@ -91,20 +102,82 @@ export function Starting(props: StartingProps) {
     document.removeEventListener('keydown', onKey);
   });
 
+  /** The meters' full scale: the fastest version or the highest need, with room to spare. */
+  const scale = () => Math.max(1, ...racers().map((r) => Math.max(r.downloadBps, r.neededBps))) * 1.25;
+  const pct = (bps: number) => `${Math.min(100, (100 * bps) / scale())}%`;
+
   return (
-    <main class="starting">
-      <Show
-        when={problem()}
-        fallback={<LoadingPanel title={props.title} subtitle={props.subtitle} backdrop={props.backdrop} info={info()} />}
-      >
-        {(message) => (
-          <div class="starting-problem">
-            <h1>{props.title}</h1>
-            <p role="alert">{message()}</p>
-            <p class="hint">Press Back to choose another version.</p>
-          </div>
-        )}
-      </Show>
-    </main>
+    <div class="starting">
+      <div class="backdrop">
+        <Img src={props.backdrop} />
+      </div>
+      <div class="start-info">
+        <Show when={props.logo} fallback={<div class="title-text">{props.title}</div>}>
+          <Img class="logo" src={props.logo} alt={props.title} />
+        </Show>
+        <Show when={props.subtitle}>{(s) => <h2>{s()}</h2>}</Show>
+        <Show when={problem()} fallback={<StartStatus />}>
+          {(message) => (
+            <>
+              <p class="status problem" role="alert">
+                {message()}
+              </p>
+              <p class="status">Press Back to choose another version.</p>
+            </>
+          )}
+        </Show>
+      </div>
+      <div class="start-foot">
+        <Show when={racers().length > 1}>White mark: the speed a version needs to play smoothly · </Show>
+        <span class="kbd">Back</span> cancels
+      </div>
+    </div>
   );
+
+  function StartStatus() {
+    return (
+      <>
+        <Show when={props.resumeAtMs}>{(at) => <div class="status">Resuming at {formatTime(at())}</div>}</Show>
+        <div class="status now" role="status" data-testid="start-status">
+          {status()}
+        </div>
+        <Show when={racers().length > 1}>
+          <div class="racers">
+            <For each={racers()}>
+              {(r) => (
+                <div class="racer" classList={{ won: winner() === r.id, lost: !!winner() && winner() !== r.id }} data-testid="racer">
+                  <span>{r.label}</span>
+                  <span>
+                    {r.peers} {r.peers === 1 ? 'peer' : 'peers'}
+                  </span>
+                  <span>{formatSpeed(r.downloadBps)}</span>
+                  <span class="meter">
+                    <i classList={{ slow: r.neededBps > 0 && r.downloadBps < r.neededBps }} style={{ width: pct(r.downloadBps) }} />
+                    <Show when={r.neededBps > 0}>
+                      <b style={{ left: pct(r.neededBps) }} />
+                    </Show>
+                  </span>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+        <Show when={percent() !== undefined}>
+          <div class="ring">
+            <span class="track2">
+              <i style={{ width: `${percent()}%` }} />
+            </span>
+            <span data-testid="percent">{percent()}%</span>
+          </div>
+        </Show>
+        <Show when={racers().length <= 1 && live()}>
+          {(l) => (
+            <div class="status live" data-testid="live">
+              {l().peers} {l().peers === 1 ? 'peer' : 'peers'} · {formatSpeed(l().bps)}
+            </div>
+          )}
+        </Show>
+      </>
+    );
+  }
 }

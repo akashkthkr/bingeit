@@ -28,7 +28,8 @@ const DEADLINE_MS = 10_000;
 /** Metadata comes from the first peer that connects; none by now means nobody is reachable. */
 const NOBODY_MS = 25_000;
 const MIN_PEERS = 3;
-const HEADROOM = 1.5;
+/** A version is fast enough when it downloads this many times faster than it plays. */
+export const HEADROOM = 1.5;
 
 const headroom = (c: Sample) => c.rateBps / Math.max(1, c.bitrateBps);
 /** An unknown size gives no bitrate (0): then any measured speed will do. */

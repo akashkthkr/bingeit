@@ -2,7 +2,7 @@
 // pool of hash workers, and a cache that is cleaned before each new title.
 import type { Duplex } from 'stream';
 import type { HashPool } from './hashing/hash-pool';
-import { judgeRace } from './race/judge';
+import { HEADROOM, judgeRace } from './race/judge';
 import { cleanCache, freeAllBut, type CleanupResult } from './storage/cleanup';
 import { fromMagnet, fromTorrentFile, pickVideoFile, type TorrentFileEntry, type TorrentInfo } from './torrent/metadata';
 import { openSession, type Session, type SessionOptions, type SessionStats } from './torrent/session';
@@ -43,7 +43,11 @@ export interface Candidate {
 }
 
 export interface RaceEntry {
+  /** The torrent's id (info hash): the winner's is the id the status carries once the race is over. */
+  id: string;
   label: string;
+  /** The speed it must keep to play smoothly (its bitrate with headroom); 0 when unknown. */
+  neededBps: number;
   height: number;
   metadata: boolean;
   peers: number;
@@ -251,7 +255,7 @@ export function createEngine(options: EngineOptions): Engine {
           candidates: r.titles.map((t, i) => {
             const stats = t.session.stats();
             const c = r.candidates[i] as Candidate;
-            return { label: c.label, height: c.height, metadata: t.info !== undefined, peers: stats.peers, downloadBps: stats.downloadBps };
+            return { id: t.id, label: c.label, neededBps: (c.bitrateBps / 8) * HEADROOM, height: c.height, metadata: t.info !== undefined, peers: stats.peers, downloadBps: stats.downloadBps };
           }),
         };
       }
