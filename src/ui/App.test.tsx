@@ -183,6 +183,61 @@ describe('App', () => {
     expect(p.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/won');
   });
 
+  it('on resume races the torrent played last time first, and remembers the winner', async () => {
+    const c = catalog();
+    c.streams = vi.fn(() =>
+      Promise.resolve([
+        { infoHash: 'a', quality: '1080p' as const, height: 1080, seeds: 9, release: 'A', sizeBytes: 1e9 },
+        { infoHash: 'b', quality: '720p' as const, height: 720, seeds: 9, release: 'B', sizeBytes: 5e8 },
+      ]),
+    );
+    const history = memory();
+    history.save({ card, playKey: 'tt1', positionMs: 600_000, durationMs: 6_000_000, source: { magnet: 'magnet:?xt=urn:btih:b&dn=B', release: 'B', height: 720, label: '720p', fileIndex: 2 } });
+    const e = engine({ status: vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'b', name: 'B', stats, files: [], fileIndex: 2, fileLength: 10, bufferedBytes: 10 })) });
+    const p = player();
+    (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 6_000_000 });
+    p.currentMs = () => 700_000;
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={history} />);
+    await tick();
+    press(OK); // Continue watching
+    await tick();
+    press(OK);
+    await tick();
+    const raced = (e.race as ReturnType<typeof vi.fn>).mock.calls[0]![0] as Array<{ magnet: string; label: string; preferred?: boolean; fileIndex?: number }>;
+    expect(raced.map((x) => [x.label, x.preferred === true, x.fileIndex])).toEqual([
+      ['Last played · 720p', true, 2],
+      ['1080p · 954 MB · 9 seeds', false, undefined],
+    ]);
+    press(BACK);
+    await tick();
+    expect(history.lastSource('tt1')).toEqual({ magnet: 'magnet:?xt=urn:btih:b&dn=B', release: 'B', height: 720, label: 'Last played · 720p', fileIndex: 2 });
+  });
+
+  it('labels a remembered torrent plainly when little is known about it', async () => {
+    const c = catalog();
+    c.streams = vi.fn(() =>
+      Promise.resolve([
+        { infoHash: 'a', quality: '1080p' as const, height: 1080, seeds: 9, release: 'A', sizeBytes: 1e9 },
+        { infoHash: 'b', quality: '720p' as const, height: 720, seeds: 9, release: 'B', sizeBytes: 5e8 },
+      ]),
+    );
+    const history = memory();
+    history.save({ card, playKey: 'tt1', positionMs: 600_000, durationMs: 6_000_000, source: { magnet: 'magnet:?dn=odd', release: 'R' } });
+    const e = engine();
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={player} fetchText={fetchText} history={history} />);
+    await tick();
+    press(OK);
+    await tick();
+    press(OK);
+    await tick();
+    const raced = (e.race as ReturnType<typeof vi.fn>).mock.calls[0]![0] as Array<{ label: string; height: number }>;
+    expect(raced.map((x) => [x.label, x.height])).toEqual([
+      ['Last played', 0],
+      ['1080p · 954 MB · 9 seeds', 1080],
+      ['720p · 477 MB · 9 seeds', 720],
+    ]);
+  });
+
   it('plays a free copy straight from its site, without the engine', async () => {
     const e = engine();
     const p = player();

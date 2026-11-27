@@ -45,6 +45,13 @@ describe('createHistory', () => {
     expect(history.resumeAt('tt2:1:2')).toBe(400_000);
   });
 
+  it('remembers the torrent each title last played from', () => {
+    const history = createHistory(memory(), () => 1);
+    history.save({ card: card('a'), playKey: 'a', positionMs: 600_000, durationMs: 6_000_000, source: { magnet: 'magnet:?xt=urn:btih:x', release: 'R', height: 1080 } });
+    expect(history.lastSource('a')).toEqual({ magnet: 'magnet:?xt=urn:btih:x', release: 'R', height: 1080 });
+    expect(history.lastSource('b')).toBeUndefined();
+  });
+
   it('survives a restart, and starts empty from missing, broken or blocked storage', () => {
     const store = memory();
     createHistory(store, () => 1).save({ card: card('a'), playKey: 'a', positionMs: 600_000, durationMs: 6_000_000 });

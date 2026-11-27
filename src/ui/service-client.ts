@@ -37,7 +37,7 @@ export async function connect(deps: ClientDeps, { attempts = 40, delayMs = 250 }
 export interface EngineClient {
   play(magnet: string, fileIndex?: number): Promise<string>;
   /** Starts the start-up race between versions; the winner shows up in status() as ready. */
-  race(candidates: Array<{ magnet: string; fileIndex?: number; bitrateBps: number; height: number; label: string }>): Promise<void>;
+  race(candidates: Array<{ magnet: string; fileIndex?: number; bitrateBps: number; height: number; label: string; preferred?: boolean }>): Promise<void>;
   status(): Promise<EngineStatus>;
   stop(): Promise<void>;
   streamUrl(id: string): string;

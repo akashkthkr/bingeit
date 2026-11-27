@@ -19,7 +19,10 @@ export interface PlayRequest {
   /** A free copy to play straight over HTTPS, without the engine (then `magnet` is empty). */
   directUrl?: string;
   /** Versions to race (Play pressed): the engine keeps the best healthy one. `magnet` is the first. */
-  candidates?: Array<{ magnet: string; fileIndex?: number; bitrateBps: number; height: number; label: string }>;
+  candidates?: Array<{ magnet: string; fileIndex?: number; bitrateBps: number; height: number; label: string; preferred?: boolean }>;
+  /** The version's quality and label, remembered for resuming. */
+  height?: number;
+  label?: string;
   fileIndex?: number;
   /** Where to look for subtitles. */
   subtitles: Playable;
@@ -110,6 +113,8 @@ export function Detail(props: DetailProps) {
       title: name,
       magnet: magnetOf(s),
       release: s.release,
+      height: s.height,
+      label: versionLabel(s),
       ...(s.fileIndex === undefined ? {} : { fileIndex: s.fileIndex }),
       subtitles,
     });

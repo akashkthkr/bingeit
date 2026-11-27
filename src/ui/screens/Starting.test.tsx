@@ -43,7 +43,7 @@ describe('Starting', () => {
     expect(label()).toBe('Buffering 25%');
     expect(onReady).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(500);
-    expect(onReady).toHaveBeenCalledWith('x', 'Sintel');
+    expect(onReady).toHaveBeenCalledWith('x', 'Sintel', 5);
   });
 
   it('says so when the title fails or has nothing to play, and Back cancels', async () => {
@@ -75,7 +75,7 @@ describe('Starting', () => {
     const onReady = vi.fn();
     render(() => <Starting engine={client([{ phase: 'ready', id: 'x', stats, fileIndex: 0, files: [], fileLength: 1000, bufferedBytes: 1000 }])} title="T" onReady={onReady} onCancel={vi.fn()} />);
     await vi.advanceTimersByTimeAsync(0);
-    expect(onReady).toHaveBeenCalledWith('x', undefined);
+    expect(onReady).toHaveBeenCalledWith('x', undefined, 0);
   });
 
   it('shows a race between versions: how many, and the best so far', async () => {

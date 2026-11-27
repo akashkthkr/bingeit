@@ -45,11 +45,25 @@ export function App(props: AppProps) {
   const continueRow = () => (watching().length > 0 ? [{ title: 'Continue watching', items: watching().map((e) => e.card) }] : []);
 
   function remember(request: PlayRequest, positionMs: number, durationMs: number): void {
-    props.history.save({ card: request.card, playKey: request.playKey, positionMs, durationMs, episodeTitle: request.episodeTitle });
+    const source = request.directUrl
+      ? undefined
+      : { magnet: request.magnet, fileIndex: request.fileIndex, release: request.release, height: request.height, label: request.label };
+    props.history.save({ card: request.card, playKey: request.playKey, positionMs, durationMs, episodeTitle: request.episodeTitle, source });
     setWatching(props.history.continueWatching());
   }
 
-  function play(request: PlayRequest): void {
+  /** Resuming: the torrent played last time races first, and wins if it is healthy. */
+  function withLastSource(request: PlayRequest): PlayRequest {
+    const last = props.history.lastSource(request.playKey);
+    if (!last || !request.candidates) return request;
+    const hash = (magnet: string) => /btih:([0-9a-f]+)/i.exec(magnet)?.[1]?.toLowerCase();
+    const others = request.candidates.filter((c) => hash(c.magnet) !== hash(last.magnet));
+    const preferred = { magnet: last.magnet, bitrateBps: 0, height: last.height ?? 0, label: `Last played${last.label ? ` · ${last.label}` : ''}`, preferred: true, ...(last.fileIndex === undefined ? {} : { fileIndex: last.fileIndex }) };
+    return { ...request, candidates: [preferred, ...others] };
+  }
+
+  function play(asked: PlayRequest): void {
+    const request = withLastSource(asked);
     // A free copy streams straight from its site: no engine, no waiting for peers.
     if (request.directUrl) {
       push({ kind: 'playing', request, url: request.directUrl });
@@ -68,6 +82,18 @@ export function App(props: AppProps) {
       .connect()
       .then(() => props.engine.play(request.magnet, request.fileIndex))
       .catch((error: Error) => replaceTop({ kind: 'problem', message: error.message }));
+  }
+
+  /** What actually plays: after a race, the winning torrent, whose release picks the subtitles and is remembered. */
+  function winner(request: PlayRequest, id: string, release: string | undefined, fileIndex: number): PlayRequest {
+    const won = request.candidates?.find((c) => c.magnet.toLowerCase().includes(id));
+    return {
+      ...request,
+      magnet: won?.magnet ?? request.magnet,
+      release: release ?? request.release,
+      fileIndex,
+      ...(won ? { height: won.height, label: won.label } : {}),
+    };
   }
 
   function stopPlaying(): void {
@@ -92,10 +118,7 @@ export function App(props: AppProps) {
             title={entry.request.card.name}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
-            onReady={(id, release) =>
-              // After a race the winner's release name picks the subtitles.
-              replaceTop({ kind: 'playing', request: { ...entry.request, release: release ?? entry.request.release }, url: props.engine.streamUrl(id) })
-            }
+            onReady={(id, release, fileIndex) => replaceTop({ kind: 'playing', request: winner(entry.request, id, release, fileIndex), url: props.engine.streamUrl(id) })}
             onCancel={stopPlaying}
           />
         );

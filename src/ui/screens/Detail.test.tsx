@@ -47,6 +47,8 @@ describe('Detail for a film', () => {
       title: 'Inception',
       magnet: 'magnet:?xt=urn:btih:b&dn=Release%20b',
       release: 'Release b',
+      height: 2160,
+      label: '2160p · HDR10 · 15.0 GB · 80 seeds',
       subtitles: { kind: 'movie', id: 'tt1' },
     });
   });
@@ -147,7 +149,7 @@ describe('Detail for a series', () => {
         { magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', fileIndex: 3, bitrateBps: Math.round((0.4 * GB) / 8880), height: 1080, label: '1080p · 410 MB · 80 seeds' },
         { magnet: 'magnet:?xt=urn:btih:f&dn=Release%20f', bitrateBps: Math.round((0.3 * GB) / 8880), height: 1080, label: '1080p · 307 MB · 80 seeds' },
       ],
-      card: show, playKey: 'tt2:2:1', episodeTitle: 'S2 E1 · The Dundies', title: 'The Office · S2 E1 · The Dundies', magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', release: 'Release e', fileIndex: 3, subtitles: { kind: 'series', id: 'tt2:2:1' },
+      card: show, playKey: 'tt2:2:1', episodeTitle: 'S2 E1 · The Dundies', title: 'The Office · S2 E1 · The Dundies', magnet: 'magnet:?xt=urn:btih:e&dn=Release%20e', release: 'Release e', height: 1080, label: '1080p · 410 MB · 80 seeds', fileIndex: 3, subtitles: { kind: 'series', id: 'tt2:2:1' },
     });
     press(RIGHT);
     press(RIGHT);

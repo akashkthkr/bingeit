@@ -7,6 +7,15 @@ export interface Storage {
   setItem(key: string, value: string): void;
 }
 
+/** The torrent that played, so resuming tries it first (same quality, same subtitle timing). */
+export interface PlayedSource {
+  magnet: string;
+  fileIndex?: number | undefined;
+  release: string;
+  height?: number | undefined;
+  label?: string | undefined;
+}
+
 export interface WatchEntry {
   card: TitleCard;
   /** What exactly played: the film's id, or the episode's id for a series. */
@@ -14,6 +23,7 @@ export interface WatchEntry {
   positionMs: number;
   durationMs: number;
   episodeTitle?: string | undefined;
+  source?: PlayedSource | undefined;
   savedAt?: number;
 }
 
@@ -43,6 +53,10 @@ export function createHistory(storage: Storage, now: () => number = Date.now) {
       } catch {
         // storage full or blocked: remembered for this session only
       }
+    },
+    /** The torrent `playKey` last played from, if remembered. */
+    lastSource(playKey: string): PlayedSource | undefined {
+      return entries.find((e) => e.playKey === playKey)?.source;
     },
     resumeAt(playKey: string): number {
       const entry = entries.find((e) => e.playKey === playKey);
