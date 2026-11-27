@@ -1,0 +1,347 @@
+// One torrent being streamed: finds peers, fetches metadata for a magnet
+// link, downloads blocks in streaming order, verifies each piece off the
+// main thread, keeps it in the rolling cache, and serves reads of any byte
+// range of a file, waiting for pieces as they arrive.
+//
+// Leech-only for now: we never unchoke peers, so nothing is uploaded.
+import { randomBytes } from 'crypto';
+import { EventEmitter } from 'events';
+import { promises as fs } from 'fs';
+import path from 'path';
+import { Readable, type Duplex } from 'stream';
+import BitField from 'bitfield';
+import Protocol from 'bittorrent-protocol';
+import utMetadata from 'ut_metadata';
+import { deferred } from '../../shared/deferred';
+import type { HashPool } from '../hashing/hash-pool';
+import { touch } from '../storage/cleanup';
+import { openPieceStore, type PieceStore, type PieceStoreOptions } from '../storage/piece-store';
+import { fromInfoDictionary, fromMagnet, fromTorrentFile, type TorrentFileEntry, type TorrentInfo } from './metadata';
+import { streamingOrder } from './order';
+import { Picker } from './picker';
+
+
+export interface DiscoveryLike {
+  on(event: 'peer', listener: (address: string) => void): void;
+  destroy(): void;
+}
+
+export interface SessionOptions {
+  source: { magnet: string } | { torrent: Buffer };
+  /** Each title gets a folder here, named by its info hash. */
+  cacheRoot: string;
+  cacheBytes: number;
+  hashPool: HashPool;
+  connect(address: string): Duplex;
+  /** The port announced to trackers and the DHT. */
+  port: number;
+  discover?: (options: { infoHash: string; peerId: string; announce: string[]; port: number }) => DiscoveryLike;
+  openStore?: (options: PieceStoreOptions) => Promise<PieceStore>;
+  maxPeers?: number;
+  /** Block requests in flight per peer. */
+  pipeline?: number;
+}
+
+export interface SessionStats {
+  peers: number;
+  verifiedPieces: number;
+  badPieces: number;
+  evictedPieces: number;
+  downloadedBytes: number;
+  errors: number;
+}
+
+export interface Session {
+  ready(): Promise<TorrentInfo>;
+  addPeer(address: string): void;
+  createReadStream(file: TorrentFileEntry, range?: { start?: number; end?: number }): Readable;
+  stats(): SessionStats;
+  close(): Promise<void>;
+}
+
+interface Peer {
+  id: string;
+  wire: Protocol;
+  socket: Duplex;
+  handshaken: boolean;
+  inFlight: number;
+}
+
+// Pieces assembled in RAM at once, in bytes: bounded whatever the piece size.
+const ASSEMBLY_BYTES = 64 * 1048576;
+
+function parseSource(source: SessionOptions['source']): { infoHash: string; announce: string[]; known?: TorrentInfo } {
+  if ('torrent' in source) {
+    const known = fromTorrentFile(source.torrent);
+    return { infoHash: known.infoHash, announce: known.announce, known };
+  }
+  return fromMagnet(source.magnet);
+}
+
+export function openSession(options: SessionOptions): Session {
+  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 40, pipeline = 32, openStore = openPieceStore } = options;
+  const peerId = Buffer.concat([Buffer.from('-BI0100-'), randomBytes(12)]).toString('hex');
+  const events = new EventEmitter();
+  events.setMaxListeners(0);
+  const peers = new Map<string, Peer>();
+  const verifying = new Set<number>();
+  let info: TorrentInfo | undefined;
+  let store: PieceStore | undefined;
+  let picker: Picker | undefined;
+  let window = 1;
+  let playhead = 0;
+  let focusLast = -1;
+  let closed = false;
+  let verifiedPieces = 0;
+  let badPieces = 0;
+  let downloadedBytes = 0;
+  let errors = 0;
+  let discovery: DiscoveryLike | undefined;
+  const metadata = deferred<TorrentInfo>(); // from the first peer, for a magnet link
+  metadata.promise.catch(() => {}); // only awaited when the source is a magnet link
+
+  let parsed: ReturnType<typeof parseSource> | undefined;
+  let parseError: Error | undefined;
+  try {
+    parsed = parseSource(options.source);
+  } catch (error) {
+    parseError = error as Error;
+  }
+
+  const has = (piece: number) => (store as PieceStore).has(piece) || verifying.has(piece);
+
+  function order(): number[] {
+    if (focusLast < 0) return [];
+    return streamingOrder({ playhead, lastPiece: focusLast, have: has, window });
+  }
+
+  function fill(peer: Peer): void {
+    if (picker === undefined || peers.get(peer.id) !== peer || !peer.handshaken || peer.wire.peerChoking) return;
+    const picks = picker.pick(peer.id, {
+      order: order(),
+      peerHas: (piece) => peer.wire.peerPieces.get(piece),
+      have: has,
+      max: pipeline - peer.inFlight,
+      urgent: 2,
+    });
+    for (const pick of picks) {
+      peer.inFlight++;
+      peer.wire.request(pick.piece, pick.offset, pick.length, (error, block) => {
+        peer.inFlight--;
+        onBlock(peer, pick.piece, pick.offset, error, block);
+      });
+    }
+  }
+
+  const fillAll = () => {
+    for (const peer of peers.values()) fill(peer);
+  };
+
+  function onBlock(peer: Peer, piece: number, offset: number, error: Error | null, block: Buffer): void {
+    const p = picker as Picker;
+    if (error) {
+      p.forget(peer.id, piece, offset);
+    } else {
+      downloadedBytes += block.length;
+      const received = p.receive(peer.id, piece, offset, block);
+      for (const other of received.alsoRequestedBy) peers.get(other)?.wire.cancel(piece, offset, block.length);
+      if (received.complete) void complete(piece, received.complete);
+    }
+    fill(peer);
+  }
+
+  async function complete(piece: number, data: Buffer): Promise<void> {
+    const t = info as TorrentInfo;
+    verifying.add(piece);
+    try {
+      const ok = await hashPool.verify(data, t.pieceHashes[piece] as Buffer);
+      if (ok) {
+        await (store as PieceStore).write(piece, data);
+        verifiedPieces++;
+        for (const peer of peers.values()) if (peer.handshaken) peer.wire.have(piece);
+        events.emit('piece', piece);
+      } else {
+        badPieces++;
+      }
+    } catch {
+      errors++; // the piece is simply fetched again
+    } finally {
+      verifying.delete(piece);
+    }
+    fillAll();
+  }
+
+  function greet(peer: Peer, early: boolean): void {
+    const s = store as PieceStore;
+    if (early) {
+      for (const piece of s.stored()) peer.wire.have(piece);
+    } else {
+      const bitfield = new BitField((info as TorrentInfo).pieceCount);
+      for (const piece of s.stored()) bitfield.set(piece, true);
+      peer.wire.bitfield(bitfield);
+    }
+    peer.wire.interested();
+    fill(peer);
+  }
+
+  function drop(peer: Peer): void {
+    if (peers.get(peer.id) !== peer) return;
+    peers.delete(peer.id);
+    picker?.release(peer.id);
+    peer.wire.destroy();
+    peer.socket.destroy();
+    fillAll();
+  }
+
+  function addPeer(address: string): void {
+    if (closed || parsed === undefined || peers.has(address) || peers.size >= maxPeers) return;
+    const { infoHash } = parsed;
+    const socket = connect(address);
+    const wire = new Protocol();
+    const peer: Peer = { id: address, wire, socket, handshaken: false, inFlight: 0 };
+    peers.set(address, peer);
+    const lost = () => drop(peer);
+    socket.on('error', lost);
+    socket.on('close', lost);
+    wire.on('error', lost); // a protocol violation
+    socket.pipe(wire).pipe(socket);
+    wire.use(utMetadata(info?.infoDictionary));
+    wire.setKeepAlive(true);
+    wire.on('handshake', (theirs: string) => {
+      if (theirs !== infoHash) return drop(peer);
+      peer.handshaken = true;
+      if (store !== undefined) return greet(peer, false);
+      if (info === undefined) wire.ut_metadata.fetch();
+    });
+    // ut_metadata checks the dictionary against the info hash, then hands it over wrapped as a .torrent.
+    wire.ut_metadata.on('metadata', (torrent) => metadata.resolve({ ...fromTorrentFile(torrent), announce: parsed!.announce }));
+    wire.on('unchoke', () => fill(peer));
+    wire.on('choke', () => picker?.release(peer.id));
+    wire.on('have', () => fill(peer));
+    wire.on('bitfield', () => fill(peer));
+    wire.handshake(infoHash, peerId, { dht: true });
+  }
+
+  async function loadSaved(dir: string, announce: string[]): Promise<TorrentInfo | undefined> {
+    try {
+      return fromInfoDictionary(await fs.readFile(path.join(dir, 'info.dat')), announce);
+    } catch {
+      return undefined;
+    }
+  }
+
+  async function setUp(t: TorrentInfo, dir: string): Promise<void> {
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'info.dat'), t.infoDictionary);
+    await touch(dir, Date.now());
+    const capacity = Math.max(1, Math.floor(cacheBytes / t.pieceLength));
+    window = Math.max(1, capacity - 2);
+    const s = await openStore({
+      dir,
+      pieceLength: t.pieceLength,
+      pieceCount: t.pieceCount,
+      lastPieceLength: t.lastPieceLength,
+      capacityBytes: cacheBytes,
+      readAhead: window,
+    });
+    // After a crash the saved slot map may be stale: trust nothing unverified.
+    for (const piece of s.stored()) {
+      if (await hashPool.verify(await s.read(piece), t.pieceHashes[piece] as Buffer)) {
+        verifiedPieces++;
+      } else {
+        s.discard(piece);
+        badPieces++;
+      }
+    }
+    picker = new Picker({ ...t, maxActive: Math.max(2, Math.floor(ASSEMBLY_BYTES / t.pieceLength)) });
+    store = s;
+    for (const peer of peers.values()) {
+      if (peer.handshaken) {
+        peer.wire.ut_metadata.setMetadata(t.infoDictionary);
+        greet(peer, true);
+      }
+    }
+  }
+
+  const init = (async (): Promise<TorrentInfo> => {
+    if (parsed === undefined) throw parseError as Error;
+    const { infoHash, announce } = parsed;
+    const dir = path.join(cacheRoot, infoHash);
+    if (options.discover) {
+      discovery = options.discover({ infoHash, peerId, announce, port });
+      discovery.on('peer', addPeer);
+    }
+    info = parsed.known ?? (await loadSaved(dir, announce)) ?? (await metadata.promise);
+    await setUp(info, dir);
+    return info;
+  })();
+  init.catch(() => {}); // surfaced through ready()
+
+  function waitFor(piece: number): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (closed) return reject(new Error('session closed'));
+      const onPiece = (arrived: number) => {
+        if (arrived !== piece) return;
+        events.off('piece', onPiece);
+        events.off('closed', onClosed);
+        resolve();
+      };
+      const onClosed = () => {
+        events.off('piece', onPiece);
+        reject(new Error('session closed'));
+      };
+      events.on('piece', onPiece);
+      events.once('closed', onClosed);
+    });
+  }
+
+  async function* read(file: TorrentFileEntry, start: number, end: number): AsyncGenerator<Buffer> {
+    const t = await init;
+    const s = store as PieceStore;
+    const lastPiece = Math.floor((file.offset + file.length - 1) / t.pieceLength);
+    let position = file.offset + start;
+    const stop = file.offset + end + 1;
+    while (position < stop) {
+      const piece = Math.floor(position / t.pieceLength);
+      const offset = position - piece * t.pieceLength;
+      const pieceSize = piece === t.pieceCount - 1 ? t.lastPieceLength : t.pieceLength;
+      const length = Math.min(stop - position, pieceSize - offset);
+      playhead = piece;
+      focusLast = lastPiece;
+      s.setPlayhead(piece);
+      fillAll();
+      while (!s.has(piece)) await waitFor(piece);
+      const chunk = await s.read(piece, offset, length);
+      position += length;
+      yield chunk;
+    }
+  }
+
+  return {
+    ready: () => init,
+    addPeer,
+    createReadStream(file, range = {}) {
+      if (closed) throw new Error('session closed');
+      return Readable.from(read(file, range.start ?? 0, range.end ?? file.length - 1));
+    },
+    stats() {
+      let handshaken = 0;
+      for (const peer of peers.values()) if (peer.handshaken) handshaken++;
+      const evictedPieces = store === undefined ? 0 : store.stats().evicted;
+      return { peers: handshaken, verifiedPieces, badPieces, evictedPieces, downloadedBytes, errors };
+    },
+    async close() {
+      if (closed) return;
+      closed = true;
+      events.emit('closed');
+      metadata.reject(new Error('session closed'));
+      discovery?.destroy();
+      for (const peer of [...peers.values()]) drop(peer);
+      await init.then(
+        () => undefined,
+        () => undefined,
+      );
+      await store?.close();
+    },
+  };
+}

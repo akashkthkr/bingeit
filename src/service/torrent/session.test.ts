@@ -1,0 +1,274 @@
+import { promises as fs } from 'fs';
+import net from 'net';
+import os from 'os';
+import path from 'path';
+import { Readable } from 'stream';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createHashPool, type HashPool } from '../hashing/hash-pool';
+import type { PieceStore, PieceStoreOptions } from '../storage/piece-store';
+import { openPieceStore } from '../storage/piece-store';
+import { openSession, type Session, type SessionOptions } from './session';
+import { makeTorrent, randomData, Seeder } from './testing/seeder';
+
+const PIECE = 32768; // 2 blocks per piece
+let pool: HashPool;
+let root: string;
+const sessions: Session[] = [];
+const seeders: Seeder[] = [];
+
+beforeAll(() => {
+  pool = createHashPool({ workers: 2 });
+});
+afterAll(() => pool.close());
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'bingeit-session-'));
+});
+afterEach(async () => {
+  await Promise.all(sessions.splice(0).map((s) => s.close()));
+  await Promise.all(seeders.splice(0).map((s) => s.stop()));
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+const connect = (address: string) => {
+  const [host, port] = address.split(':');
+  return net.connect(Number(port), host);
+};
+
+function open(overrides: Partial<SessionOptions> & Pick<SessionOptions, 'source'>): Session {
+  const session = openSession({ cacheRoot: root, cacheBytes: 64 * PIECE, hashPool: pool, connect, port: 6881, ...overrides });
+  sessions.push(session);
+  return session;
+}
+
+async function seed(info: Parameters<typeof makeTorrent> extends never ? never : Awaited<ReturnType<typeof makeTorrent>>, options = {}) {
+  const seeder = new Seeder(info.info, info.data, options);
+  seeders.push(seeder);
+  return seeder.start();
+}
+
+async function readAll(stream: Readable): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+
+/** Compares bytes without asking the test runner to diff megabytes on failure. */
+function expectBytes(actual: Buffer, expected: Buffer): void {
+  let first = -1;
+  for (let i = 0; i < Math.max(actual.length, expected.length); i++) if (actual[i] !== expected[i]) { first = i; break; }
+  expect({ length: actual.length, firstDifference: first }).toEqual({ length: expected.length, firstDifference: -1 });
+}
+
+/** A peer that accepts the connection and then never speaks, or speaks garbage. */
+async function oddPeer(garbage: boolean): Promise<string> {
+  const server = net.createServer((socket) => {
+    socket.on('error', () => {});
+    if (garbage) socket.write(Buffer.alloc(200, 0x42));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  seeders.push({ stop: () => new Promise<void>((resolve) => server.close(() => resolve())) } as unknown as Seeder);
+  server.on('connection', (socket) => sockets.push(socket));
+  return `127.0.0.1:${(server.address() as net.AddressInfo).port}`;
+}
+const sockets: net.Socket[] = [];
+afterEach(() => {
+  for (const socket of sockets.splice(0)) socket.destroy();
+});
+
+const magnetOf = (infoHash: string) => `magnet:?xt=urn:btih:${infoHash}&dn=Test`;
+
+describe('openSession', () => {
+  it('fetches metadata for a magnet link from a peer, then streams the file', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(10 * PIECE + 500, 1) }], PIECE);
+    const session = open({ source: { magnet: magnetOf(t.info.infoHash) } });
+    expect(session.stats()).toMatchObject({ peers: 0, evictedPieces: 0 });
+    session.addPeer(await oddPeer(false)); // still connecting when metadata and pieces arrive
+    session.addPeer(await seed(t));
+    const info = await session.ready();
+    expect(info.files[0]!.name).toBe('film.mp4');
+    const file = info.files[0]!;
+    expectBytes(await readAll(session.createReadStream(file)), t.data);
+    expect(session.stats()).toMatchObject({ verifiedPieces: 11, badPieces: 0, peers: 1 });
+  });
+
+  it('streams a byte range of one file in a multi-file torrent', async () => {
+    const t = await makeTorrent(
+      [{ name: 'a.srt', data: randomData(5000, 2) }, { name: 'film.mkv', data: randomData(6 * PIECE, 3) }],
+      PIECE,
+    );
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(await seed(t));
+    const info = await session.ready();
+    const film = info.files[1]!;
+    const range = await readAll(session.createReadStream(film, { start: PIECE - 10, end: 3 * PIECE + 20 }));
+    expectBytes(range, t.data.subarray(film.offset + PIECE - 10, film.offset + 3 * PIECE + 21));
+  });
+
+  it('throws away a corrupt piece and downloads it again', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(4 * PIECE, 4) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(await seed(t, { corruptOnce: [2] }));
+    const info = await session.ready();
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+    expect(session.stats().badPieces).toBe(1);
+  });
+
+  it('carries on from another peer when one disconnects mid-download', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(8 * PIECE, 5) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(await seed(t, { dieAfterBlocks: 3 }));
+    const info = await session.ready();
+    const reading = readAll(session.createReadStream(info.files[0]!));
+    setTimeout(async () => session.addPeer(await seed(t)), 50);
+    expectBytes(await reading, t.data);
+  });
+
+  it('plays a film bigger than its cache, evicting what was watched', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(20 * PIECE, 6) }], PIECE);
+    const session = open({ source: { torrent: t.torrent }, cacheBytes: 6 * PIECE });
+    session.addPeer(await seed(t));
+    const info = await session.ready();
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+    expect(session.stats().evictedPieces).toBeGreaterThan(10);
+    const bin = await fs.stat(path.join(root, t.info.infoHash, 'pieces.bin'));
+    expect(bin.size).toBeLessThanOrEqual(6 * PIECE);
+  });
+
+  it('resumes from the cache with no peers: metadata and verified pieces survive a restart', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(4 * PIECE, 7) }], PIECE);
+    const first = open({ source: { magnet: magnetOf(t.info.infoHash) } });
+    first.addPeer(await seed(t));
+    const info = await first.ready();
+    await readAll(first.createReadStream(info.files[0]!));
+    await first.close();
+    await Promise.all(seeders.splice(0).map((s) => s.stop()));
+
+    const second = open({ source: { magnet: magnetOf(t.info.infoHash) } });
+    second.addPeer(await seed(t)); // handshakes while the cache is re-checked: told what we have
+    const again = await second.ready();
+    expectBytes(await readAll(second.createReadStream(again.files[0]!)), t.data);
+    expect(second.stats().verifiedPieces).toBe(4); // re-checked on open
+  });
+
+  it('drops a cached piece that fails its re-check on open', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(4 * PIECE, 8) }], PIECE);
+    const first = open({ source: { torrent: t.torrent } });
+    first.addPeer(await seed(t));
+    await readAll(first.createReadStream((await first.ready()).files[0]!));
+    await first.close();
+    const bin = path.join(root, t.info.infoHash, 'pieces.bin');
+    const bytes = await fs.readFile(bin);
+    bytes[5] = bytes[5]! ^ 1; // whichever piece sits in slot 0 is now bad
+    await fs.writeFile(bin, bytes);
+    const second = open({ source: { torrent: t.torrent } });
+    await second.ready();
+    expect(second.stats()).toMatchObject({ verifiedPieces: 3, badPieces: 1 });
+  });
+
+  it('ignores a peer that answers for a different torrent', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 9) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(await seed(t, { wrongInfoHash: true }));
+    await session.ready();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(session.stats().peers).toBe(0);
+  });
+
+  it('adds each discovered peer once, and a peer that cannot be reached is dropped', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 10) }], PIECE);
+    const found: Array<(address: string) => void> = [];
+    let destroyed = false;
+    const session = open({
+      source: { torrent: t.torrent },
+      discover: (o) => {
+        expect(o).toMatchObject({ infoHash: t.info.infoHash, port: 6881 });
+        return { on: (_e, cb) => found.push(cb), destroy: () => (destroyed = true) };
+      },
+    });
+    await session.ready();
+    const address = await seed(t);
+    found[0]!('127.0.0.1:1'); // refused
+    found[0]!(address);
+    found[0]!(address);
+    expectBytes(await readAll(session.createReadStream((await session.ready()).files[0]!)), t.data);
+    expect(session.stats().peers).toBe(1);
+    await session.close();
+    expect(destroyed).toBe(true);
+  });
+
+  it('close ends waiting reads with an error and is idempotent', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 11) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    const info = await session.ready();
+    const reading = readAll(session.createReadStream(info.files[0]!, { start: 0, end: 0 }));
+    const waiting = expect(reading).rejects.toThrow('session closed');
+    await new Promise((r) => setTimeout(r, 20)); // the read is now waiting for its piece
+    const failed = expect(readAll(session.createReadStream(info.files[0]!))).rejects.toThrow('session closed');
+    await session.close();
+    await session.close();
+    await failed;
+    await waiting;
+    expect(() => session.createReadStream(info.files[0]!)).toThrow('session closed');
+    session.addPeer('127.0.0.1:2'); // ignored after close
+  });
+
+  it('asks a fast peer for blocks a slow peer is still holding, and cancels the slow copy', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(3 * PIECE, 15) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    const slow = new Seeder(t.info, t.data, { delayMs: 400 });
+    seeders.push(slow);
+    session.addPeer(await slow.start());
+    const info = await session.ready();
+    const reading = readAll(session.createReadStream(info.files[0]!));
+    await new Promise((r) => setTimeout(r, 50));
+    const fast = new Seeder(t.info, t.data);
+    seeders.push(fast);
+    session.addPeer(await fast.start());
+    const started = Date.now();
+    expectBytes(await reading, t.data);
+    expect(Date.now() - started).toBeLessThan(400);
+    expect(fast.served.length).toBeGreaterThan(0);
+  });
+
+  it('downloads nothing until something reads, and takes pieces a peer announces later', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(3 * PIECE, 12) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    const address = await seed(t, { lateHave: [1] });
+    session.addPeer(address);
+    const info = await session.ready();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(session.stats().downloadedBytes).toBe(0);
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+  });
+
+  it('drops a peer that sends garbage', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(PIECE, 13) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(await oddPeer(true));
+    await session.ready();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(session.stats().peers).toBe(0);
+  });
+
+  it('fetches a piece again when the cache fails to store it', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 14) }], PIECE);
+    let failures = 1;
+    const flaky = async (o: PieceStoreOptions): Promise<PieceStore> => {
+      const real = await openPieceStore(o);
+      return {
+        ...real,
+        write: (piece, data) => (failures-- > 0 ? Promise.reject(new Error('disk full')) : real.write(piece, data)),
+      };
+    };
+    const session = open({ source: { torrent: t.torrent }, openStore: flaky });
+    session.addPeer(await seed(t));
+    const info = await session.ready();
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+    expect(session.stats().errors).toBe(1);
+  });
+
+  it('rejects ready() for a source that is not a torrent', async () => {
+    const session = open({ source: { magnet: 'nope' } });
+    await expect(session.ready()).rejects.toThrow('not a magnet link');
+  });
+});
