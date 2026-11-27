@@ -1,16 +1,25 @@
 import solid from 'vite-plugin-solid';
 import { defineConfig } from 'vitest/config';
 
+// Two projects: the service runs on Node and must load packages' Node builds;
+// the screens run in a browser and need Solid's browser build.
 export default defineConfig({
-  plugins: [solid()],
-  resolve: { conditions: ['development', 'browser'] },
   test: {
-    include: ['src/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/**/testing/**', 'src/**/*.d.ts'],
       thresholds: { lines: 100, functions: 100, branches: 100, statements: 100 },
     },
+    projects: [
+      {
+        test: { name: 'service', include: ['src/service/**/*.test.ts', 'src/shared/**/*.test.ts', 'src/playback/**/*.test.ts'], environment: 'node' },
+      },
+      {
+        plugins: [solid()],
+        resolve: { conditions: ['development', 'browser'] },
+        test: { name: 'ui', include: ['src/ui/**/*.test.{ts,tsx}'], environment: 'jsdom' },
+      },
+    ],
   },
 });
