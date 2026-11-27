@@ -91,7 +91,10 @@ describe('createEngine', () => {
     expect(id).toBe(t.info.infoHash);
     expect(e.status()).toMatchObject({ phase: 'finding', id });
     const status = await untilReady(e);
-    expect(status).toMatchObject({ phase: 'ready', name: 'Test', fileIndex: 1 });
+    expect(status).toMatchObject({ phase: 'ready', name: 'Test', fileIndex: 1, fileLength: 4 * PIECE });
+    // The film starts downloading before anything reads it.
+    for (let i = 0; i < 200 && playing(e).bufferedBytes !== 4 * PIECE; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(playing(e).bufferedBytes).toBe(4 * PIECE);
     expect(status.files).toEqual([
       { index: 0, name: 'sample.mkv', length: PIECE },
       { index: 1, name: 'film.mkv', length: 4 * PIECE },

@@ -40,6 +40,9 @@ export type EngineStatus =
       files?: TitleFile[];
       /** The file to play: the largest video. */
       fileIndex?: number;
+      /** Of that file: its size, and how much from its start is downloaded. */
+      fileLength?: number;
+      bufferedBytes?: number;
       stats?: SessionStats;
       error?: string;
     };
@@ -101,7 +104,10 @@ export function createEngine(options: EngineOptions): Engine {
         const title = current;
         if (source.fileIndex !== undefined) {
           if (title.info === undefined) title.wanted = source.fileIndex;
-          else if (source.fileIndex < title.info.files.length) title.fileIndex = source.fileIndex;
+          else if (source.fileIndex < title.info.files.length) {
+            title.fileIndex = source.fileIndex;
+            title.session.prefetch(title.info.files[source.fileIndex] as TorrentFileEntry);
+          }
         }
         return { id };
       }
@@ -123,7 +129,10 @@ export function createEngine(options: EngineOptions): Engine {
         (info) => {
           title.info = info;
           const file = chooseFile(info, title.wanted);
-          if (file !== undefined) title.fileIndex = file;
+          if (file !== undefined) {
+            title.fileIndex = file;
+            session.prefetch(info.files[file] as TorrentFileEntry); // start downloading before the player asks
+          }
           title.phase = 'ready';
         },
         (error: Error) => {
@@ -141,7 +150,9 @@ export function createEngine(options: EngineOptions): Engine {
         id,
         stats: current.session.stats(),
         ...(info ? { name: info.name, files: info.files.map((f, index) => ({ index, name: f.name, length: f.length })) } : {}),
-        ...(fileIndex === undefined ? {} : { fileIndex }),
+        ...(fileIndex === undefined || info === undefined
+          ? {}
+          : { fileIndex, fileLength: (info.files[fileIndex] as TorrentFileEntry).length, bufferedBytes: current.session.buffered(info.files[fileIndex] as TorrentFileEntry) }),
         ...(error === undefined ? {} : { error }),
       };
     },

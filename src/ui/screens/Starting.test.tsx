@@ -26,12 +26,16 @@ describe('Starting', () => {
   it('shows how many peers it found, then hands over the file to play', async () => {
     const engine = client([
       { phase: 'finding', id: 'x', stats },
-      { phase: 'ready', id: 'x', stats, name: 'Sintel', fileIndex: 5, files: [] },
+      { phase: 'ready', id: 'x', stats, name: 'Sintel', fileIndex: 5, files: [], fileLength: 100 * 1048576, bufferedBytes: 2 * 1048576 },
+      { phase: 'ready', id: 'x', stats, name: 'Sintel', fileIndex: 5, files: [], fileLength: 100 * 1048576, bufferedBytes: 8 * 1048576 },
     ]);
     const onReady = vi.fn();
     render(() => <Starting engine={engine} title="Sintel" onReady={onReady} onCancel={vi.fn()} />);
     await vi.advanceTimersByTimeAsync(0);
-    expect(screen.getByRole('status').textContent).toBe('Finding peers… 3 connected');
+    expect(screen.getByRole('status').textContent).toBe('Finding peers… · 3 connected');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(screen.getByRole('status').textContent).toBe('Buffering 25% · 3 connected');
+    expect(onReady).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(500);
     expect(onReady).toHaveBeenCalledWith('x');
   });
@@ -56,7 +60,7 @@ describe('Starting', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(screen.getByRole('status').textContent).toBe('Finding peers…');
     await vi.advanceTimersByTimeAsync(1500);
-    expect(screen.getByRole('status').textContent).toBe('Finding peers… 3 connected');
+    expect(screen.getByRole('status').textContent).toBe('Finding peers… · 3 connected');
     press(40); // not Back
   });
 });
