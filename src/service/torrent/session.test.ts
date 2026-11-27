@@ -191,7 +191,7 @@ describe('openSession', () => {
     found[0]!(address);
     found[0]!(address);
     expectBytes(await readAll(session.createReadStream((await session.ready()).files[0]!)), t.data);
-    expect(session.stats().peers).toBe(1);
+    expect(session.stats()).toMatchObject({ peers: 1, discovered: 2 });
     await session.close();
     expect(destroyed).toBe(true);
   });
@@ -238,6 +238,25 @@ describe('openSession', () => {
     const info = await session.ready();
     await new Promise((r) => setTimeout(r, 60));
     expect(session.stats().downloadedBytes).toBe(0);
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+  });
+
+  it('keeps trying discovered peers as earlier ones fail, beyond the connection limit', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 16) }], PIECE);
+    const session = open({ source: { torrent: t.torrent }, maxPeers: 1 });
+    session.addPeer('127.0.0.1:1'); // refused
+    session.addPeer('127.0.0.1:1'); // already known: ignored
+    session.addPeer(await seed(t));
+    const info = await session.ready();
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+  });
+
+  it('gives up on a peer that connects but never completes the handshake', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 17) }], PIECE);
+    const session = open({ source: { torrent: t.torrent }, maxPeers: 1, handshakeTimeoutMs: 50 });
+    session.addPeer(await oddPeer(false));
+    session.addPeer(await seed(t));
+    const info = await session.ready();
     expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
   });
 

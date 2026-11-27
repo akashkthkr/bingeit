@@ -4,7 +4,7 @@ import type { EngineStatus } from '../../service/engine';
 import type { EngineClient } from '../service-client';
 import { Starting } from './Starting';
 
-const stats = { peers: 3, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, errors: 0 };
+const stats = { peers: 3, discovered: 9, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, errors: 0 };
 function client(statuses: EngineStatus[]): EngineClient {
   return {
     play: vi.fn(),

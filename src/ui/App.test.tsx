@@ -8,7 +8,7 @@ import { createHistory } from './history/history';
 import type { EngineClient } from './service-client';
 
 const health: Health = { app: 'bingeit', version: '1.0.0', runtime: 'node v12.16.3', uptimeSeconds: 1 };
-const stats = { peers: 2, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, errors: 0 };
+const stats = { peers: 2, discovered: 9, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, errors: 0 };
 const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode }));
 const UP = 38, OK = 13, BACK = 10009;
 const tick = () => vi.advanceTimersByTimeAsync(0);

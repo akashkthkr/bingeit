@@ -37,13 +37,18 @@ export interface SessionOptions {
   port: number;
   discover?: (options: { infoHash: string; peerId: string; announce: string[]; port: number }) => DiscoveryLike;
   openStore?: (options: PieceStoreOptions) => Promise<PieceStore>;
+  /** Connections at once; more discovered peers wait their turn. */
   maxPeers?: number;
   /** Block requests in flight per peer. */
   pipeline?: number;
+  /** A connected peer that has not completed the handshake by then is dropped. */
+  handshakeTimeoutMs?: number;
 }
 
 export interface SessionStats {
   peers: number;
+  /** Every peer address heard of, connected or not. */
+  discovered: number;
   verifiedPieces: number;
   badPieces: number;
   evictedPieces: number;
@@ -65,6 +70,7 @@ interface Peer {
   socket: Duplex;
   handshaken: boolean;
   inFlight: number;
+  handshakeTimer: ReturnType<typeof setTimeout>;
 }
 
 // Pieces assembled in RAM at once, in bytes: bounded whatever the piece size.
@@ -79,11 +85,14 @@ function parseSource(source: SessionOptions['source']): { infoHash: string; anno
 }
 
 export function openSession(options: SessionOptions): Session {
-  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 40, pipeline = 32, openStore = openPieceStore } = options;
+  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 40, pipeline = 32, handshakeTimeoutMs = 15_000, openStore = openPieceStore } = options;
   const peerId = Buffer.concat([Buffer.from('-BI0100-'), randomBytes(12)]).toString('hex');
   const events = new EventEmitter();
   events.setMaxListeners(0);
   const peers = new Map<string, Peer>();
+  // Discovery hands over hundreds of peers at once; they wait here for a free connection.
+  const candidates: string[] = [];
+  const known = new Set<string>();
   const verifying = new Set<number>();
   let info: TorrentInfo | undefined;
   let store: PieceStore | undefined;
@@ -187,18 +196,30 @@ export function openSession(options: SessionOptions): Session {
   function drop(peer: Peer): void {
     if (peers.get(peer.id) !== peer) return;
     peers.delete(peer.id);
+    clearTimeout(peer.handshakeTimer);
     picker?.release(peer.id);
     peer.wire.destroy();
     peer.socket.destroy();
+    connectMore();
     fillAll();
   }
 
   function addPeer(address: string): void {
-    if (closed || parsed === undefined || peers.has(address) || peers.size >= maxPeers) return;
-    const { infoHash } = parsed;
+    if (closed || parsed === undefined || known.has(address)) return;
+    known.add(address);
+    candidates.push(address);
+    connectMore();
+  }
+
+  function connectMore(): void {
+    while (!closed && peers.size < maxPeers && candidates.length > 0) connectPeer(candidates.shift() as string);
+  }
+
+  function connectPeer(address: string): void {
+    const { infoHash } = parsed as NonNullable<typeof parsed>;
     const socket = connect(address);
     const wire = new Protocol();
-    const peer: Peer = { id: address, wire, socket, handshaken: false, inFlight: 0 };
+    const peer: Peer = { id: address, wire, socket, handshaken: false, inFlight: 0, handshakeTimer: setTimeout(() => drop(peer), handshakeTimeoutMs) };
     peers.set(address, peer);
     const lost = () => drop(peer);
     socket.on('error', lost);
@@ -210,6 +231,7 @@ export function openSession(options: SessionOptions): Session {
     wire.on('handshake', (theirs: string) => {
       if (theirs !== infoHash) return drop(peer);
       peer.handshaken = true;
+      clearTimeout(peer.handshakeTimer);
       if (store !== undefined) return greet(peer, false);
       if (info === undefined) wire.ut_metadata.fetch();
     });
@@ -328,7 +350,7 @@ export function openSession(options: SessionOptions): Session {
       let handshaken = 0;
       for (const peer of peers.values()) if (peer.handshaken) handshaken++;
       const evictedPieces = store === undefined ? 0 : store.stats().evicted;
-      return { peers: handshaken, verifiedPieces, badPieces, evictedPieces, downloadedBytes, errors };
+      return { peers: handshaken, discovered: known.size, verifiedPieces, badPieces, evictedPieces, downloadedBytes, errors };
     },
     async close() {
       if (closed) return;
