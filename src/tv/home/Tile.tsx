@@ -8,6 +8,7 @@ import type { Progress } from '../../ui/browse/Tile';
 import { KIND_NAME } from '../../ui/browse/describe';
 import { EASE, WIDEN_MS } from '../../ui/design/motion';
 import { ALPHA, COLOR, SIZE, TYPE } from '../../ui/design/tokens';
+import type { Hint } from '../images/hint';
 import { textStyle } from '../text';
 import { rankImage } from './rank';
 
@@ -19,6 +20,14 @@ const PROGRESS_HEIGHT = SIZE.progressShade + TYPE.progress.size * 1.2 + SIZE.pro
 /** A widened tile's foot shade covers this much of it. */
 const WIDE_SHADE = 0.55;
 
+/** The images a widened tile shows, exactly as it asks for them (and as they are prepared ahead). */
+export function wideImages(card: TitleCard, image: (url: string, hint?: Hint) => string): { backdrop: string | undefined; logo: string | undefined } {
+  return {
+    backdrop: card.background ? image(card.background, { size: [SIZE.tileWideWidth, SIZE.tileHeight] }) : undefined,
+    logo: card.logo ? image(card.logo, { fit: [SIZE.wideLogoMaxWidth, SIZE.wideLogoMaxHeight] }) : undefined,
+  };
+}
+
 export interface TileProps {
   card: TitleCard;
   /** Where it sits in its row (design units). */
@@ -27,13 +36,14 @@ export interface TileProps {
   rank?: number | undefined;
   progress?: Progress | undefined;
   kindChip?: boolean;
-  image(url: string): string;
+  image(url: string, hint?: Hint): string;
 }
 
 export function Tile(props: TileProps) {
   const left = props.rank ? SIZE.rankWidth : 0;
   const w = () => (props.wide ? SIZE.tileWideWidth : SIZE.tileWidth);
   const rank = props.rank ? rankImage(props.rank) : undefined;
+  const wide = () => wideImages(props.card, props.image);
   return (
     <View x={props.x} w={left + w()} h={SIZE.tileHeight} transition={{ x: widen }}>
       {/* Drawn in the worker, given as a texture: the binding's src takes URLs only. */}
@@ -43,7 +53,7 @@ export function Tile(props: TileProps) {
         when={props.card.poster}
         fallback={
           <View x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} colorTop={COLOR.surface2} colorBottom={COLOR.surface} borderRadius={R}>
-            <Text x={14} y={SIZE.tileHeight - 14} mountY={1} maxWidth={SIZE.tileWidth - 28} color={COLOR.text} {...textStyle(TYPE.fallback)}>
+            <Text x={14} y={SIZE.tileHeight - 14} mountY={1} maxWidth={SIZE.tileWidth - 28} color={COLOR.text} {...textStyle(TYPE.fallback, props.card.name)}>
               {props.card.name}
             </Text>
           </View>
@@ -52,12 +62,12 @@ export function Tile(props: TileProps) {
         {(poster) => <View x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} src={props.image(poster())} borderRadius={R} />}
       </Show>
       <Show when={props.card.background}>
-        {(background) => (
+        {(_background) => (
           <View
             x={left}
             w={w()}
             h={SIZE.tileHeight}
-            src={props.image(background())}
+            src={wide().backdrop as string}
             textureOptions={{ resizeMode: { type: 'cover', clipX: 0 } }}
             borderRadius={R}
             alpha={props.wide ? 1 : 0}
@@ -72,18 +82,18 @@ export function Tile(props: TileProps) {
         <Show
           when={props.card.logo}
           fallback={
-            <Text x={SIZE.wideInset} y={SIZE.tileHeight - (props.progress ? SIZE.wideBottomWithProgress : SIZE.wideNameBottom)} mountY={1} maxWidth={SIZE.tileWideWidth - 2 * SIZE.wideInset} color={COLOR.text} {...textStyle(TYPE.wideName)}>
+            <Text x={SIZE.wideInset} y={SIZE.tileHeight - (props.progress ? SIZE.wideBottomWithProgress : SIZE.wideNameBottom)} mountY={1} maxWidth={SIZE.tileWideWidth - 2 * SIZE.wideInset} color={COLOR.text} {...textStyle(TYPE.wideName, props.card.name)}>
               {props.card.name}
             </Text>
           }
         >
-          {(logo) => (
+          {(_logo) => (
             <View
               x={SIZE.wideInset}
               y={SIZE.tileHeight - (props.progress ? SIZE.wideBottomWithProgress : SIZE.wideLogoBottom) - SIZE.wideLogoMaxHeight}
               w={SIZE.wideLogoMaxWidth}
               h={SIZE.wideLogoMaxHeight}
-              src={props.image(logo())}
+              src={wide().logo as string}
               textureOptions={{ resizeMode: { type: 'contain', x: 0, y: 1 } }}
             />
           )}
@@ -107,7 +117,7 @@ export function Tile(props: TileProps) {
         {(p) => (
           <View x={left} y={SIZE.tileHeight - PROGRESS_HEIGHT} w={w()} h={PROGRESS_HEIGHT} transition={{ w: widen }}>
             <View w={w()} h={PROGRESS_HEIGHT} colorTop={clear(COLOR.progressShade)} colorBottom={COLOR.progressShade} borderRadius={[0, 0, R, R]} transition={{ w: widen }} />
-            <Text x={SIZE.progressPad} y={SIZE.progressShade} color={COLOR.text} {...textStyle(TYPE.progress)}>
+            <Text x={SIZE.progressPad} y={SIZE.progressShade} color={COLOR.text} {...textStyle(TYPE.progress, p().label)}>
               {p().label}
             </Text>
             <View

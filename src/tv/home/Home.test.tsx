@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { WatchEntry } from '../../ui/history/history';
 import { BADGES_REST_MS, REST_MS } from '../../ui/design/motion';
+import { withHint } from '../images/hint';
 import { Keys, createKeyHub } from '../keys';
 import { renderTv, screenText } from '../testing/render';
 import { Home, type HomeProps } from './Home';
@@ -31,7 +32,7 @@ function mount(overrides: Partial<HomeProps> = {}, lists: Record<string, TitleCa
     streams: vi.fn(() => Promise.resolve([{ height: 2160, hdr: true, audio: 'eac3' }] as never)),
   };
   const onOpen = vi.fn();
-  const props: HomeProps = { catalog, history: { continueWatching: () => [] }, library, image: (url) => `img:${url}`, onOpen, ...overrides };
+  const props: HomeProps = { catalog, history: { continueWatching: () => [] }, library, image: (url, hint) => withHint(`img:${url}`, hint ?? {}), onOpen, ...overrides };
   dispose = renderTv(() => (
     <Keys.Provider value={keys}>
       <Home {...props} />
@@ -73,6 +74,25 @@ describe('Home on the WebGL screens', () => {
     keys.press(LEFT, false);
     await vi.advanceTimersByTimeAsync(BADGES_REST_MS);
     expect(catalog.streams).toHaveBeenCalledTimes(2); // the first title's: looked up once per title
+  });
+
+  it('readies, at each rest, the images one key away: their heroes\' and widened tiles\'', async () => {
+    const prepare = vi.fn();
+    const { keys } = mount({ prepare }, { 'movie/top': [card('1'), card('2', { logo: 'l/2' }), card('3')] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(prepare).toHaveBeenLastCalledWith([
+      'img:b/2#crop=0,0,0.5,0.5&size=750x422',
+      'img:b/2#crop=0.5,0,0.5,0.5&size=750x422',
+      'img:b/2#crop=0,0.5,0.5,0.5&size=750x422',
+      'img:b/2#crop=0.5,0.5,0.5,0.5&size=750x422',
+      'img:l/2#fit=480x100',
+      'img:b/2#size=800x450',
+      'img:l/2#fit=380x110',
+    ]);
+    keys.press(RIGHT, false);
+    await vi.advanceTimersByTimeAsync(REST_MS);
+    const srcs = prepare.mock.lastCall?.[0] as string[];
+    expect(srcs.filter((s) => s.includes('size=800x450'))).toEqual(['img:b/1#size=800x450', 'img:b/3#size=800x450']);
   });
 
   it('puts Continue watching first, with time left, and opens titles with OK', async () => {

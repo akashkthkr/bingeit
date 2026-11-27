@@ -26,7 +26,7 @@ export default defineConfig({
         plugins: [solid({ solid: { moduleName: '@solidtv/solid', generate: 'universal' } })],
         define: { SOLIDTV_DOM_RENDERING: 'true' },
         resolve: { conditions: ['development', 'browser'], dedupe: ['solid-js', '@solidtv/solid'] },
-        test: { name: 'tv', include: ['src/tv/**/*.test.{ts,tsx}', 'src/host/**/*.test.{ts,tsx}'], environment: 'jsdom', setupFiles: ['src/tv/testing/setup.ts'] },
+        test: { name: 'tv', include: ['src/tv/**/*.test.{ts,tsx}', 'src/host/**/*.test.{ts,tsx}', 'src/tools/**/*.test.ts'], environment: 'jsdom', setupFiles: ['src/tv/testing/setup.ts'] },
       },
     ],
   },

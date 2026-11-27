@@ -146,10 +146,22 @@ export function createBrowseState(props: BrowseStateProps) {
       return !line.grid && at !== undefined && at === where() && at.startsWith(`${i()}:`) ? Number(at.slice(at.indexOf(':') + 1)) : -1;
     });
 
+  /** The titles one key away from where focus rested: each side, and where Up and Down would land. */
+  const neighbours = (): TitleCard[] => {
+    const at = settled().at;
+    if (at === undefined) return [];
+    const [i, c] = at.split(':').map(Number) as [number, number];
+    const all = rows();
+    const line = all[i] as Line;
+    const around = [line.items?.[c - 1], line.items?.[c + 1]];
+    for (const other of [all[i - 1], all[i + 1]]) if (other) around.push(other.items?.[col(other)]);
+    return around.filter((card): card is TitleCard => card !== undefined);
+  };
+
   /** The badges of the settled title, once looked up. */
   const settledBadges = () => (badges()?.id === settled().card?.id ? badges()?.list : undefined);
   const offset = () => (r() < 0 ? 0 : (tops()[r()] as number));
   const stepOf = (line: Line) => (line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep);
 
-  return { rows, tops, r, col, where, settled, settledBadges, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
+  return { rows, tops, r, col, where, settled, settledBadges, neighbours, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
 }

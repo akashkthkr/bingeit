@@ -58,6 +58,9 @@ describe('the page entry', () => {
     const fonts = (posted[0] as { fonts: Record<string, string> }).fonts;
     expect(Object.keys(fonts)).toEqual(['Manrope', 'Bricolage Grotesque', 'Fraunces']);
     expect(fonts.Manrope).toBe('blob:manrope');
+    const atlases = (posted[0] as { atlases: Record<string, string> }).atlases;
+    expect(Object.keys(atlases)).toContain('manrope-700.json');
+    expect(Object.keys(atlases)).toContain('bricolage-grotesque-800-80.png');
     await vi.waitFor(() => expect(setMute).toHaveBeenCalledWith(true));
     vi.unstubAllGlobals();
   });

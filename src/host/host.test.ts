@@ -21,9 +21,9 @@ describe('startHost', () => {
     const { sent, worker } = fakeWorker();
     localStorage.clear();
     localStorage.setItem('bingeit.history', '[]');
-    startHost({ canvas: { transferControlToOffscreen: () => offscreen }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1920, height: 1080 }, fonts: { Manrope: 'blob:1' }, imagesThroughEngine: true, dev: true });
+    startHost({ canvas: { transferControlToOffscreen: () => offscreen }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1920, height: 1080 }, fonts: { Manrope: 'blob:1' }, atlases: { 'manrope-400.png': 'blob:2' }, imagesThroughEngine: true, dev: true });
     expect(sent[0]).toEqual({
-      message: { type: 'init', canvas: offscreen, screen: { width: 1920, height: 1080 }, storage: { 'bingeit.history': '[]' }, fonts: { Manrope: 'blob:1' }, imagesThroughEngine: true, dev: true },
+      message: { type: 'init', canvas: offscreen, screen: { width: 1920, height: 1080 }, storage: { 'bingeit.history': '[]' }, fonts: { Manrope: 'blob:1' }, atlases: { 'manrope-400.png': 'blob:2' }, imagesThroughEngine: true, dev: true },
       transfer: [offscreen],
     });
   });
@@ -31,7 +31,7 @@ describe('startHost', () => {
   it('forwards every key down and up, keeping the app\'s keys from the page', () => {
     const { sent, worker } = fakeWorker();
     const keys = new EventTarget();
-    startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas }, worker, keys, storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, imagesThroughEngine: false, dev: false });
+    startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas }, worker, keys, storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     const right = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
     keys.dispatchEvent(right);
     const other = new KeyboardEvent('keydown', { keyCode: 999, cancelable: true });
@@ -49,7 +49,7 @@ describe('startHost', () => {
   it('saves what the worker writes to storage', () => {
     const { worker, say } = fakeWorker();
     const storage = { length: 0, key: vi.fn(), getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn(), clear: vi.fn() } as unknown as Storage;
-    startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas }, worker, keys: new EventTarget(), storage, screen: { width: 1, height: 1 }, fonts: {}, imagesThroughEngine: false, dev: false });
+    startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas }, worker, keys: new EventTarget(), storage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     say({ type: 'storage', key: 'a', value: '1' });
     say({ type: 'storage', key: 'a', value: null });
     expect(storage.setItem).toHaveBeenCalledWith('a', '1');

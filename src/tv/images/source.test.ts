@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { imageSource } from './images';
+import { imageSource } from './source';
 
 describe('imageSource', () => {
   it('reads images directly on the TV, and through the engine in a desktop browser', () => {

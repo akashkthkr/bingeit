@@ -19,7 +19,7 @@ describe('TvApp', () => {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp storage={storage} fetch={fetch} image={(url) => url} engine={{ log } as never} />
+        <TvApp storage={storage} fetch={fetch} image={(url) => url} prepare={() => {}} engine={{ log } as never} />
       </Keys.Provider>
     ));
     await vi.waitFor(() => expect(screenText()).toContain('Dune'));

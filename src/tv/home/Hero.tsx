@@ -3,28 +3,72 @@
 // the GPU: the backdrop, faded into the page by quads with corner colours (blended like CSS gradients,
 // and batched, unlike a gradient shader), then the text.
 import { For, Show, Text, View, type ElementNode } from '@solidtv/solid';
+import { createEffect, createMemo, on } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import { KIND_NAME, runtimeText } from '../../ui/browse/describe';
 import { EASE } from '../../ui/design/motion';
 import { ALPHA, CANVAS, COLOR, SIZE, TYPE } from '../../ui/design/tokens';
+import type { Hint } from '../images/hint';
 import { textStyle } from '../text';
 
 /** The CSS: rising 12 units into place while fading in, over 280 ms. */
 export const RISE = { distance: 12, duration: 280 } as const;
+/** A new backdrop fades in (the DOM's img.fade). */
+const ART_FADE_MS = 300;
 /** The backdrop's fades, as fractions of its size: from its left edge, and towards its foot. */
 const FADE_LEFT = 0.45;
 const FADE_FOOT_FROM = 0.4;
 const FADE_FOOT_TO = 0.72;
 const clear = (rgba: number) => rgba & 0xffffff00;
+const PIECE_W = SIZE.heroArtWidth / 2;
+const PIECE_H = SIZE.heroArtHeight / 2;
+const QUARTERS: Array<[number, number]> = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [1, 1],
+];
 
-export function Hero(props: { card: TitleCard; badges?: string[] | undefined; image(url: string): string }) {
+type Image = (url: string, hint?: Hint) => string;
+
+/** The images the hero shows for a title, exactly as it asks for them (and as they are prepared ahead). */
+export function heroImages(card: TitleCard, image: Image): { art: string[]; logo: string | undefined } {
+  const art = card.background ? QUARTERS.map(([i, j]) => image(card.background as string, { crop: [i / 2, j / 2, 0.5, 0.5], size: [PIECE_W, PIECE_H] })) : [];
+  return { art, logo: card.logo ? image(card.logo, { fit: [SIZE.heroLogoMaxWidth, SIZE.heroLogoMaxHeight] }) : undefined };
+}
+
+/** Made once, then follows the title: a new title changes its text and images in place (making a hero
+ * anew at each rest cost the TV 60-90 ms), fading its backdrop in and its text up. */
+export function Hero(props: { card: TitleCard; badges?: string[] | undefined; image: Image }) {
   const artX = CANVAS.width - SIZE.heroArtWidth;
+  const images = createMemo(() => heroImages(props.card, props.image));
+  let art: ElementNode | undefined;
+  let info: ElementNode | undefined;
   const rise = (node: ElementNode) => node.animate({ alpha: 1, y: SIZE.heroInfoTop }, { duration: RISE.duration, easing: EASE }).start();
+  const fadeIn = (node: ElementNode) => node.animate({ alpha: ALPHA.heroArt }, { duration: ART_FADE_MS }).start();
+  createEffect(
+    on(
+      () => props.card.id,
+      () => {
+        // Both exist by now: the effect waits for the first change, after the hero is made.
+        const [text, backdrop] = [info as ElementNode, art as ElementNode];
+        text.alpha = 0;
+        text.y = SIZE.heroInfoTop + RISE.distance;
+        rise(text);
+        backdrop.alpha = 0;
+        fadeIn(backdrop);
+      },
+      { defer: true },
+    ),
+  );
   return (
     <View w={CANVAS.width} h={SIZE.heroArtHeight}>
-      <Show when={props.card.background}>
-        {(src) => <View x={artX} w={SIZE.heroArtWidth} h={SIZE.heroArtHeight} src={props.image(src())} alpha={ALPHA.heroArt} />}
-      </Show>
+      {/* In four pieces, decoded at the size shown: each uploads to the GPU within a frame. */}
+      <View ref={(node) => (art = node)} alpha={0} onCreate={fadeIn}>
+        <For each={QUARTERS}>
+          {([i, j], k) => <View x={artX + i * PIECE_W} y={j * PIECE_H} w={PIECE_W} h={PIECE_H} src={images().art[k()] ?? ''} />}
+        </For>
+      </View>
       <View x={artX} w={SIZE.heroArtWidth * FADE_LEFT} h={SIZE.heroArtHeight} colorLeft={COLOR.bg} colorRight={clear(COLOR.bg)} />
       <View
         x={artX}
@@ -35,25 +79,25 @@ export function Hero(props: { card: TitleCard; badges?: string[] | undefined; im
         colorBottom={COLOR.bg}
       />
       <View x={artX} y={SIZE.heroArtHeight * FADE_FOOT_TO} w={SIZE.heroArtWidth} h={SIZE.heroArtHeight * (1 - FADE_FOOT_TO)} color={COLOR.bg} />
-      <View x={SIZE.gutter} y={SIZE.heroInfoTop + RISE.distance} w={SIZE.heroInfoWidth} alpha={0} display="flex" flexDirection="column" onCreate={rise}>
+      <View ref={(node) => (info = node)} x={SIZE.gutter} y={SIZE.heroInfoTop + RISE.distance} w={SIZE.heroInfoWidth} alpha={0} display="flex" flexDirection="column" onCreate={rise}>
         <Text color={COLOR.accent} {...textStyle(TYPE.kind)}>
           {KIND_NAME[props.card.kind].toUpperCase()}
         </Text>
         <Show
           when={props.card.logo}
           fallback={
-            <Text marginTop={12} marginBottom={18} maxWidth={SIZE.heroInfoWidth} color={COLOR.text} {...textStyle(TYPE.title)} lineHeight={TYPE.title.size * 0.95}>
+            <Text marginTop={12} marginBottom={18} maxWidth={SIZE.heroInfoWidth} color={COLOR.text} {...textStyle(TYPE.title, props.card.name)} lineHeight={TYPE.title.size * 0.95}>
               {props.card.name}
             </Text>
           }
         >
-          {(logo) => (
+          {(_logo) => (
             <View
               marginTop={10}
               marginBottom={14}
               w={SIZE.heroLogoMaxWidth}
               h={SIZE.heroLogoMaxHeight}
-              src={props.image(logo())}
+              src={images().logo as string}
               textureOptions={{ resizeMode: { type: 'contain', x: 0, y: 1 } }}
             />
           )}
@@ -61,7 +105,7 @@ export function Hero(props: { card: TitleCard; badges?: string[] | undefined; im
         <MetaLine card={props.card} badges={props.badges} />
         <Show when={props.card.description}>
           {(desc) => (
-            <Text marginTop={16} maxWidth={SIZE.descWidth} maxLines={2} overflowSuffix="…" color={COLOR.descText} {...textStyle(TYPE.desc)}>
+            <Text marginTop={16} maxWidth={SIZE.descWidth} maxLines={2} overflowSuffix="…" color={COLOR.descText} {...textStyle(TYPE.desc, desc())}>
               {desc()}
             </Text>
           )}
@@ -90,7 +134,7 @@ export function MetaLine(props: { card: TitleCard; badges?: string[] | undefined
       </Show>
       <For each={parts()}>
         {(part) => (
-          <Text color={COLOR.muted} {...textStyle(TYPE.meta)}>
+          <Text color={COLOR.muted} {...textStyle(TYPE.meta, part)}>
             {part}
           </Text>
         )}

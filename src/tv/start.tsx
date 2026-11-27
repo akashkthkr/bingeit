@@ -3,11 +3,17 @@
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import type { JSX } from 'solid-js';
 import type { InitMessage, ToHost } from '../shared/host-protocol';
-import { FONT_METRICS, FONT_WEIGHTS } from '../ui/design/tokens';
+import { FONT_METRICS, FONT_WEIGHTS, SDF_FACES } from '../ui/design/tokens';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { registerFonts, type MakeFace } from './fonts';
 import { probeGpu, type StageLike } from './perf/gpu-probe';
-import { imageSource } from './images';
+import { watchWorkerTasks, type TaskScope } from './perf/long-tasks';
+import { withHint, type Hint } from './images/hint';
+import { useSizedImages } from './images/decoder-thread';
+import { createPreparer, type TextureManagerLike } from './images/prepare';
+import { gentleUploads, type UploadingManager } from './images/upload-policy';
+import { DecoderWorker } from './images/decoder-worker';
+import { imageSource } from './images/source';
 import { engineClient, type EngineClient } from '../ui/service-client';
 import { Keys, createKeyHub, type KeyHub } from './keys';
 import { workerPlatform, type FontSet } from './platform';
@@ -19,13 +25,16 @@ export interface WorkerScope {
   fonts?: FontSet | undefined;
   postMessage(message: ToHost): void;
   requestAnimationFrame(callback: (time: number) => void): unknown;
+  setTimeout(handler: (...args: unknown[]) => void, ms?: number): unknown;
   fetch(url: string, init?: RequestInit): Promise<Response>;
 }
 
 export interface AppDeps {
   storage: Storage;
-  /** Where to read an image from (see InitMessage.imagesThroughEngine). */
-  image(url: string): string;
+  /** Where to read an image from (see InitMessage.imagesThroughEngine), at the size it is shown. */
+  image(url: string, hint?: Hint): string;
+  /** Readies images ahead: decoded and on the GPU while the screen rests (images/prepare.ts). */
+  prepare(srcs: string[]): void;
   engine: EngineClient;
   fetch(url: string): Promise<Response>;
 }
@@ -33,18 +42,33 @@ export interface AppDeps {
 export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps: AppDeps) => JSX.Element, now: () => number = () => performance.now(), makeFace?: MakeFace): Promise<KeyHub> {
   const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(Object.keys(init.fonts)))) as never, 'app');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
-  registerDefaultShaders((renderer as unknown as { stage: { shManager: Parameters<typeof registerDefaultShaders>[0] } }).stage.shManager);
+  const stage = (renderer as unknown as { stage: { shManager: Parameters<typeof registerDefaultShaders>[0]; txManager?: { registerTextureType(name: string, type: unknown): void } } }).stage;
+  registerDefaultShaders(stage.shManager);
+  // Every image decoded at the size it is shown (images/sized-texture.ts), on the image thread
+  // (images/decoder-thread.ts). Not under test: the DOM renderer has no textures.
+  useSizedImages(stage, DecoderWorker);
+  gentleUploads(stage.txManager as UploadingManager | undefined);
   const fetch = (url: string, options?: RequestInit) => scope.fetch(url, options);
   const engine = engineClient({ fetch });
   // Development builds: one "perf:" line per burst of keys in the engine's log, as the DOM screens did.
   // A worker's frame timestamps use another clock origin than performance.now(): frames are stamped with
   // the same clock as the keys instead.
-  const probe = init.dev ? createFrameProbe({ requestAnimationFrame: (f) => scope.requestAnimationFrame(() => f(now())), now }, engine.log, () => {}) : undefined;
+  const probe = init.dev ? createFrameProbe({ requestAnimationFrame: (f) => scope.requestAnimationFrame(() => f(now())), now }, engine.log, watchWorkerTasks(scope as TaskScope, now)) : undefined;
   const keys = createKeyHub(now, probe ? (at, ms) => probe.key(at, ms) : undefined);
   if (init.dev) probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
   await registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace);
-  await loadFonts(Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] })) as never);
+  const canvasFonts = Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
+  // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
+  const atlasFonts = SDF_FACES.filter((face) => init.atlases[`${face.file}.png`] && init.atlases[`${face.file}.json`]).map((face) => ({
+    type: 'ssdf',
+    fontFamily: face.name,
+    atlasUrl: init.atlases[`${face.file}.png`],
+    atlasDataUrl: init.atlases[`${face.file}.json`],
+    metrics: FONT_METRICS[face.family],
+  }));
+  await loadFonts([...canvasFonts, ...atlasFonts] as never);
+  const source = imageSource(init.imagesThroughEngine);
   const storage = workerStorage(init.storage, (message) => scope.postMessage(message));
-  render(() => <Keys.Provider value={keys}>{app({ storage, engine, fetch, image: imageSource(init.imagesThroughEngine) })}</Keys.Provider>);
+  render(() => <Keys.Provider value={keys}>{app({ storage, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>);
   return keys;
 }

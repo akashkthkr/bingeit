@@ -13,5 +13,5 @@ export function TvApp(deps: AppDeps) {
   const history = createHistory(deps.storage);
   const library = createLibrary(deps.storage);
   // The title page comes with phase 3; until then OK says which title it would open.
-  return <Home catalog={catalog} history={history} library={library} image={deps.image} onOpen={(card) => deps.engine.log(`open ${card.id}`)} />;
+  return <Home catalog={catalog} history={history} library={library} image={deps.image} prepare={deps.prepare} onOpen={(card) => deps.engine.log(`open ${card.id}`)} />;
 }

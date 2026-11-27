@@ -8,13 +8,15 @@ import { homeRows } from '../../ui/browse/rows';
 import type { History } from '../../ui/history/history';
 import { progressOf } from '../../ui/history/progress';
 import type { Library } from '../../ui/library/library';
+import type { Hint } from '../images/hint';
 import { Rows } from './Rows';
 
 export interface HomeProps {
   catalog: Pick<Catalog, 'list' | 'streams'>;
   history: Pick<History, 'continueWatching'>;
   library: Pick<Library, 'myList' | 'likes' | 'onChange'>;
-  image(url: string): string;
+  image(url: string, hint?: Hint): string;
+  prepare?: (srcs: string[]) => void;
   onOpen(card: TitleCard): void;
 }
 
@@ -43,6 +45,7 @@ export function Home(props: HomeProps) {
       badgesOf={badgesOf}
       kindChips
       image={props.image}
+      prepare={props.prepare}
       onOpen={props.onOpen}
       onUp={() => {}}
     />

@@ -12,7 +12,7 @@ describe('the worker entry', () => {
     const scope = { onmessage: null as ((e: MessageEvent) => void) | null, postMessage: vi.fn(), requestAnimationFrame: vi.fn(), fetch: vi.fn() };
     listen(scope as never);
     const send = (data: unknown) => scope.onmessage?.({ data } as MessageEvent);
-    send({ type: 'init', canvas: {}, screen: { width: 1, height: 1 }, storage: {}, fonts: {}, imagesThroughEngine: false, dev: false });
+    send({ type: 'init', canvas: {}, screen: { width: 1, height: 1 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     send({ type: 'key', keyCode: 39, up: false }); // before the app is up
     expect(startApp).toHaveBeenCalled();
     start({ press });

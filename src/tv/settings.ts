@@ -1,8 +1,8 @@
 // How the renderer runs on the TV: WebGL from the worker, onto the page's canvas, in design units.
 import type { RendererMainSettings } from '@solidtv/renderer';
 import { CanvasTextRenderer } from '@solidtv/renderer/canvas';
-import { WebGlRenderer } from '@solidtv/renderer/webgl';
-import { CANVAS } from '../ui/design/tokens';
+import { SdfTextRenderer, WebGlRenderer } from '@solidtv/renderer/webgl';
+import { CANVAS, LAYOUT, SIZE } from '../ui/design/tokens';
 import type { WebPlatform } from '@solidtv/renderer/platform';
 
 export function rendererSettings(canvas: OffscreenCanvas, screen: { width: number; height: number }, platform: typeof WebPlatform): Partial<RendererMainSettings> {
@@ -17,11 +17,15 @@ export function rendererSettings(canvas: OffscreenCanvas, screen: { width: numbe
     canvas: canvas as unknown as HTMLCanvasElement,
     platform,
     renderEngine: WebGlRenderer,
-    fontEngines: [CanvasTextRenderer],
+    // Text from atlases (cheap to show on the TV), and on a canvas for what the atlases lack.
+    fontEngines: [SdfTextRenderer, CanvasTextRenderer],
     // Already off the main thread: no image workers of its own. Chromium 85 decodes with every option.
     numImageWorkers: 0,
     createImageBitmapSupport: 'full',
     premultiplyAlphaHonored: true,
+    // Images load this far beyond the screen (design units): four tiles to the right, one to the left, the
+    // next row below; so they are ready before a row slides them in.
+    boundsMargin: [SIZE.rowTitleHeight, 4 * LAYOUT.tileStep, SIZE.rowHeight, LAYOUT.tileStep],
     // Transparent: the TV's video plane shows through where nothing is drawn.
     clearColor: 0x00000000,
   };

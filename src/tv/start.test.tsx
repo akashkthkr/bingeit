@@ -10,7 +10,7 @@ function scope() {
   const frames: Array<(t: number) => void> = [];
   const sent: ToHost[] = [];
   const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('')));
-  return { frames, sent, fetch, s: { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => frames.push(f), fetch } };
+  return { frames, sent, fetch, s: { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => frames.push(f), setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch } };
 }
 
 describe('startApp', () => {
@@ -19,7 +19,7 @@ describe('startApp', () => {
     const { sent, s } = scope();
     let deps: AppDeps | undefined;
     const heard: string[] = [];
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, fonts: { Manrope: 'blob:manrope' }, imagesThroughEngine: false, dev: false }, s, (d) => {
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, fonts: { Manrope: 'blob:manrope' }, atlases: { 'manrope-700.png': 'blob:png', 'manrope-700.json': 'blob:json', 'manrope-400.png': 'blob:only-png' }, imagesThroughEngine: false, dev: false }, s, (d) => {
       deps = d;
       useKeys((action) => heard.push(action));
       return <Text>Hello from the worker</Text>;
@@ -30,6 +30,9 @@ describe('startApp', () => {
     expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }]);
     keys.press(39, false);
     expect(heard).toEqual(['right']);
+    expect(deps?.image('https://images.metahub.space/a')).toBe('https://images.metahub.space/a');
+    expect(deps?.image('https://images.metahub.space/a', { size: [1, 2] })).toBe('https://images.metahub.space/a#size=1x2');
+    deps?.prepare(['https://images.metahub.space/a']); // nothing to ready under test
     await deps?.fetch('http://x/');
     expect(s.fetch).toHaveBeenCalledWith('http://x/', undefined);
   });
@@ -37,7 +40,7 @@ describe('startApp', () => {
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
     const { frames, fetch, s } = scope();
     let clock = 0;
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, imagesThroughEngine: true, dev: true }, s, () => <Text>x</Text>, () => clock);
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true }, s, () => <Text>x</Text>, () => clock);
     keys.press(39, false);
     while (!fetch.mock.calls.some(([url]) => String(url).endsWith('/api/log'))) {
       clock += 16;

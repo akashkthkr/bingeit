@@ -81,6 +81,41 @@ export const FONT_METRICS: Record<string, { ascender: number; descender: number;
   [FONT.logo]: { ascender: 1956, descender: -510, lineGap: 0, unitsPerEm: 2000, capHeight: 1400, xHeight: 964 },
 };
 
+/** Families with optical sizes (an opsz axis): the browser draws each size's own shapes, within this range. */
+export const FONT_OPSZ: Record<string, [number, number]> = { [FONT.display]: [12, 96], [FONT.logo]: [9, 144] };
+
+/**
+ * A face of the WebGL screens' text atlases (scripts/sdf, src/tv/fonts/sdf): one family at one weight
+ * and, for families with optical sizes, the size its shapes are taken from (as the browser would).
+ */
+export interface SdfFace {
+  name: string;
+  family: string;
+  weight: number;
+  opsz?: number;
+  /** The atlas files' name, without extension. */
+  file: string;
+}
+
+export function sdfFace(type: { family: string; size: number; weight: number }): SdfFace {
+  const range = FONT_OPSZ[type.family];
+  const opsz = range ? Math.min(range[1], Math.max(range[0], type.size)) : undefined;
+  const name = `${type.family} ${type.weight}${opsz === undefined ? '' : ` ${opsz}`}`;
+  const face: SdfFace = { name, family: type.family, weight: type.weight, file: name.toLowerCase().replace(/ /g, '-') };
+  if (opsz !== undefined) face.opsz = opsz;
+  return face;
+}
+
+/** Every face the type tokens use, except the Top 10 ranks (drawn once on a canvas, outlined). */
+export const SDF_FACES: SdfFace[] = [
+  ...new Map(
+    Object.entries(TYPE)
+      .filter(([key]) => key !== 'rank')
+      .map(([, type]) => sdfFace(type))
+      .map((face) => [face.name, face] as const),
+  ).values(),
+];
+
 /** The weights each font file covers (variable fonts): a face registered without them would be faked bold. */
 export const FONT_WEIGHTS: Record<string, string> = { [FONT.body]: '400 800', [FONT.display]: '600 800', [FONT.logo]: '900' };
 

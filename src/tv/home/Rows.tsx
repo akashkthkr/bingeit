@@ -3,14 +3,16 @@
 // browse-state): the focused title fixed at the top, rows of posters sliding beneath it under one still
 // focus ring.
 import { For, Show, Text, View } from '@solidtv/solid';
+import { createEffect, on } from 'solid-js';
 import type { BrowseTabProps } from '../../ui/browse/BrowseTab';
 import { createBrowseState, type Line } from '../../ui/browse/browse-state';
 import { EASE, SLIDE_MS, WIDEN_MS } from '../../ui/design/motion';
 import { CANVAS, COLOR, LAYOUT, SIZE, TYPE } from '../../ui/design/tokens';
 import { useKeys } from '../keys';
+import type { Hint } from '../images/hint';
 import { textStyle } from '../text';
-import { Hero } from './Hero';
-import { Tile } from './Tile';
+import { Hero, heroImages } from './Hero';
+import { Tile, wideImages } from './Tile';
 
 const slide = { duration: SLIDE_MS, easing: EASE };
 const widen = { duration: WIDEN_MS, easing: EASE };
@@ -20,18 +22,34 @@ const SKELETONS = [0, 1, 2, 3, 4, 5];
 /** Between a row's title and its note. */
 const NOTE_GAP = 16;
 
-export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty'> & { image(url: string): string };
+export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty'> & {
+  image(url: string, hint?: Hint): string;
+  /** Readies images ahead (images/prepare.ts). */
+  prepare?: ((srcs: string[]) => void) | undefined;
+};
 
 export function Rows(props: RowsProps) {
   const state = createBrowseState(props);
   useKeys(state.key, () => props.enabled?.() ?? true);
+  // At rest, the next moves' images are readied (decoded, and on the GPU) while nothing moves.
+  createEffect(
+    on(
+      () => state.settled().at,
+      () => {
+        const images = state.neighbours().flatMap((card) => {
+          const hero = heroImages(card, props.image);
+          const wide = wideImages(card, props.image);
+          return [...hero.art, hero.logo, wide.backdrop, wide.logo];
+        });
+        props.prepare?.(images.filter((src): src is string => src !== undefined));
+      },
+    ),
+  );
   return (
     <View w={CANVAS.width} h={CANVAS.height} color={COLOR.bg}>
-      {/* A container made once: a hero made anew for each title would otherwise be drawn last, over the rows. */}
+      {/* A container made once, so the hero is drawn under the rows. */}
       <View>
-        <Show when={state.settled().card} keyed>
-          {(card) => <Hero card={card} badges={state.settledBadges()} image={props.image} />}
-        </Show>
+        <Show when={state.settled().card}>{(card) => <Hero card={card()} badges={state.settledBadges()} image={props.image} />}</Show>
       </View>
       <View y={SIZE.rowsTop} w={CANVAS.width} h={CANVAS.height - SIZE.rowsTop} clipping>
         <View y={-state.offset()} transition={{ y: slide }}>
@@ -51,12 +69,12 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
     <View y={state.tops()[i()] as number} w={CANVAS.width} h={SIZE.rowHeight} alpha={i() < state.r() ? 0 : 1} transition={{ alpha: fade }}>
       <Show when={line.title}>
         <View x={SIZE.gutter} y={SIZE.rowTitleMargin} h={SIZE.rowTitleHeight} display="flex" gap={NOTE_GAP} alignItems="flexEnd">
-          <Text color={COLOR.text} {...textStyle(TYPE.rowTitle)}>
+          <Text color={COLOR.text} {...textStyle(TYPE.rowTitle, line.spec.title)}>
             {line.spec.title}
           </Text>
           <Show when={line.spec.note}>
             {(note) => (
-              <Text color={COLOR.muted} {...textStyle(TYPE.rowNote)}>
+              <Text color={COLOR.muted} {...textStyle(TYPE.rowNote, note())}>
                 {note()}
               </Text>
             )}
