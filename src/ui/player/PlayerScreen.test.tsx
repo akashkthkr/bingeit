@@ -33,6 +33,52 @@ afterEach(() => {
 });
 
 const reports: string[] = [];
+
+describe('PlayerScreen subtitles', () => {
+  const cues = [
+    { start: 1000, end: 7000, text: 'Hello' },
+    { start: 8000, end: 9000, text: 'Line one\nLine two' },
+  ];
+
+  it('shows the cue for the moment playing, and Up turns subtitles off and on', async () => {
+    const player = fakePlayer();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} subtitles={() => Promise.resolve(cues)} />);
+    await flush();
+    await player.seek(1500);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(screen.getByTestId('subtitle').textContent).toBe('Hello');
+    expect(screen.getByTestId('subtitle').classList.contains('raised')).toBe(true); // above the bar while it shows
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(screen.getByTestId('subtitle').classList.contains('raised')).toBe(false);
+    await player.seek(7500);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(screen.queryByTestId('subtitle')).toBeNull();
+    await player.seek(8500);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(screen.getByTestId('subtitle').innerHTML).toBe('Line one<br>Line two');
+    press(38);
+    expect(screen.queryByTestId('subtitle')).toBeNull();
+    expect(screen.getByTestId('toast').textContent).toBe('Subtitles off');
+    press(38);
+    expect(screen.getByTestId('subtitle')).toBeTruthy();
+    expect(screen.getByTestId('toast').textContent).toBe('Subtitles on');
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(screen.queryByTestId('toast')).toBeNull();
+  });
+
+  it('says when no subtitles could be found, and plays on', async () => {
+    const player = fakePlayer();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} subtitles={() => Promise.resolve(undefined)} />);
+    await flush();
+    press(38);
+    expect(screen.getByTestId('toast').textContent).toBe('No English subtitles found');
+    cleanup();
+    render(() => <PlayerScreen player={fakePlayer()} url="u" title="T" onClose={vi.fn()} subtitles={() => Promise.reject(new Error('offline'))} />);
+    await flush();
+    press(38);
+    expect(screen.getByTestId('toast').textContent).toBe('No English subtitles found');
+  });
+});
 function mount(player = fakePlayer(), onClose = vi.fn()) {
   render(() => (
     <PlayerScreen player={player} url="http://127.0.0.1:8642/stream/abc" title="Sintel" onClose={onClose} report={(m) => reports.push(m)} />

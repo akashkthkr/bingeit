@@ -1,4 +1,5 @@
 import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { cueAt, type Cue } from '../../shared/subtitles/cues';
 import { actionFor } from '../remote/keys';
 import { formatTime } from './format';
 import type { VideoPlayer } from './video-player';
@@ -7,6 +8,11 @@ const SKIP_MS = 10_000;
 /** Repeated skips within this pause add up into one seek. */
 const SEEK_SETTLE_MS = 700;
 const HIDE_AFTER_MS = 4_000;
+/** How often the subtitle checks the player's position. */
+const SUBTITLE_TICK_MS = 250;
+const TOAST_MS = 2_000;
+
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export interface PlayerScreenProps {
   player: VideoPlayer;
@@ -15,6 +21,8 @@ export interface PlayerScreenProps {
   onClose(): void;
   /** Where to report what the player does (the engine's log). */
   report?(message: string): void;
+  /** Loads the subtitle cues to show; undefined when there are none. */
+  subtitles?(): Promise<Cue[] | undefined>;
 }
 
 export function PlayerScreen(props: PlayerScreenProps) {
@@ -28,6 +36,12 @@ export function PlayerScreen(props: PlayerScreenProps) {
   const [buffering, setBuffering] = createSignal(false);
   const [visible, setVisible] = createSignal(true);
   const [error, setError] = createSignal<string | undefined>(undefined);
+  const [cues, setCues] = createSignal<Cue[] | undefined>(undefined);
+  const [subtitlesOn, setSubtitlesOn] = createSignal(true);
+  const [now, setNow] = createSignal(0);
+  const [toast, setToast] = createSignal<string | undefined>(undefined);
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let tick: ReturnType<typeof setInterval> | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let seekTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -61,6 +75,23 @@ export function PlayerScreen(props: PlayerScreenProps) {
     }, SEEK_SETTLE_MS);
   }
 
+  function say(message: string): void {
+    setToast(message);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => setToast(undefined), TOAST_MS);
+  }
+
+  function toggleSubtitles(): void {
+    if (cues() === undefined) return say('No English subtitles found');
+    setSubtitlesOn((on) => !on);
+    say(subtitlesOn() ? 'Subtitles on' : 'Subtitles off');
+  }
+
+  const cue = () => {
+    const list = cues();
+    return list && subtitlesOn() ? cueAt(list, now()) : undefined;
+  };
+
   function onKey(event: KeyboardEvent): void {
     const action = actionFor(event);
     poke();
@@ -78,6 +109,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
       case 'right':
       case 'forward':
         return skip(SKIP_MS);
+      case 'up':
+        return toggleSubtitles();
       case 'back':
       case 'stop':
         return props.onClose();
@@ -102,6 +135,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
       }
     });
     document.addEventListener('keydown', onKey);
+    props.subtitles?.().then(setCues, () => setCues(undefined));
+    tick = setInterval(() => setNow(player.currentMs()), SUBTITLE_TICK_MS);
     player.open(props.url).then(
       ({ durationMs }) => {
         report(`opened, ${durationMs} ms`);
@@ -120,6 +155,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
     document.removeEventListener('keydown', onKey);
     clearTimeout(hideTimer);
     clearTimeout(seekTimer);
+    clearTimeout(toastTimer);
+    clearInterval(tick);
     player.close();
   });
 
@@ -143,6 +180,16 @@ export function PlayerScreen(props: PlayerScreenProps) {
       </Show>
       <Show when={started() && !playing()}>
         <div class="player-paused" data-testid="paused" aria-label="Paused" />
+      </Show>
+      <Show when={cue()}>
+        {(c) => <div class={`subtitle${visible() ? ' raised' : ''}`} data-testid="subtitle" innerHTML={escapeHtml(c().text).replace(/\n/g, '<br>')} />}
+      </Show>
+      <Show when={toast()}>
+        {(message) => (
+          <div class="player-toast" data-testid="toast">
+            {message()}
+          </div>
+        )}
       </Show>
       <div class={`player-overlay${visible() ? '' : ' hidden'}`} data-testid="overlay">
         <h1 class="player-title">{props.title}</h1>
