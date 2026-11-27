@@ -22,6 +22,7 @@ import type { History, WatchEntry } from './history/history';
 import { episodeOf, progressOf } from './history/progress';
 import type { Library } from './library/library';
 import { ENGINE, type EngineClient } from './service-client';
+import { OnScreen } from './trailer/on-screen';
 import { TrailerFrame } from './trailer/TrailerFrame';
 import type { TabId } from './shell/Nav';
 import { Shell } from './shell/Shell';
@@ -382,9 +383,11 @@ export function App(props: AppProps) {
               const top = () => i() === stack().length - 1 && splash() !== 'on';
               return (
                 <KeysActive.Provider value={top}>
-                  <div class="layer" classList={{ hidden: i() !== stack().length - 1 }}>
-                    {screen(entry)}
-                  </div>
+                  <OnScreen.Provider value={() => i() === stack().length - 1}>
+                    <div class="layer" classList={{ hidden: i() !== stack().length - 1 }}>
+                      {screen(entry)}
+                    </div>
+                  </OnScreen.Provider>
                 </KeysActive.Provider>
               );
             }}

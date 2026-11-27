@@ -1,5 +1,6 @@
 import { For, createSignal, useContext, type JSX } from 'solid-js';
 import { KeysActive, useKeys } from '../remote/use-keys';
+import { OnScreen } from '../trailer/on-screen';
 import { Nav, TABS, type TabId } from './Nav';
 
 export interface ShellProps {
@@ -16,6 +17,7 @@ export interface ShellProps {
  */
 export function Shell(props: ShellProps) {
   const parent = useContext(KeysActive);
+  const shown = useContext(OnScreen);
   const [tab, setTab] = createSignal<TabId>(props.initial ?? 'home');
   const [zone, setZone] = createSignal<'nav' | 'content'>('content');
   const [visited, setVisited] = createSignal<TabId[]>([tab()]);
@@ -44,9 +46,11 @@ export function Shell(props: ShellProps) {
       <For each={visited()}>
         {(id) => (
           <KeysActive.Provider value={() => parent() && zone() === 'content' && tab() === id}>
-            <div class="tab-content" classList={{ hidden: tab() !== id }} data-tab={id}>
-              {props.content(id, () => setZone('nav'))}
-            </div>
+            <OnScreen.Provider value={() => shown() && tab() === id}>
+              <div class="tab-content" classList={{ hidden: tab() !== id }} data-tab={id}>
+                {props.content(id, () => setZone('nav'))}
+              </div>
+            </OnScreen.Provider>
           </KeysActive.Provider>
         )}
       </For>

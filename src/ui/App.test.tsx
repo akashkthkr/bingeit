@@ -349,6 +349,33 @@ describe('App', () => {
     expect(document.querySelector('.tile.expanded iframe')?.getAttribute('src')).toBe('http://127.0.0.1:8642/trailer.html?v=yt1&mode=preview');
   });
 
+  it('streams no trailer out of sight: a covered screen or a tab left behind drops its preview', async () => {
+    const c = catalog();
+    c.list = vi.fn(() => Promise.resolve([{ ...card, trailer: 'yt1' }]));
+    c.detail = vi.fn(() => Promise.resolve({ ...card, trailer: 'yt1', genres: [], cast: [], episodes: [] }));
+    const e = engine();
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(document.querySelectorAll('iframe')).toHaveLength(1); // Home's preview
+    press(OK); // the title page covers Home
+    await vi.advanceTimersByTimeAsync(1500);
+    const frames = () => [...document.querySelectorAll('iframe')].map((f) => f.closest('.layer') === visible());
+    expect(frames()).toEqual([true]); // only the title page's backdrop trailer, on top
+    press(OK); // Play: the race covers the title page
+    await tick();
+    expect(document.querySelectorAll('iframe')).toHaveLength(0);
+    press(BACK); // back on the title page: its trailer comes back
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(frames()).toEqual([true]);
+    press(BACK); // Home again; then leave the tab
+    await vi.advanceTimersByTimeAsync(600);
+    expect(frames()).toEqual([true]);
+    press(UP); press(RIGHT); // the Movies tab: Home stays mounted, hidden
+    await tick();
+    expect(document.querySelectorAll('[data-tab="home"] iframe')).toHaveLength(0);
+  });
+
   it('follows My List and likes changing, for the personal rows', async () => {
     const c = catalog();
     const library = lib();

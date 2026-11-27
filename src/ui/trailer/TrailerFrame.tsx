@@ -1,8 +1,9 @@
-import { createSignal, onCleanup, onMount } from 'solid-js';
+import { Show, createSignal, onCleanup, onMount, useContext } from 'solid-js';
+import { OnScreen } from './on-screen';
 
 /** What the engine's trailer page reports (src/service/http/trailer-page.ts). */
 export interface TrailerStatus {
-  /** Visible with nothing of YouTube's on top. */
+  /** Playing: shown (YouTube's own controls may be on it for its first seconds). */
   clean: boolean;
   time: number;
   duration: number;
@@ -15,7 +16,7 @@ export type TrailerCommand = { cmd: 'play' } | { cmd: 'pause' } | { cmd: 'seek';
 export interface TrailerFrameProps {
   /** The trailer's YouTube id. */
   id: string;
-  /** A muted, looping preview; or the full trailer with sound. */
+  /** A looping preview, or the full trailer; both with sound. */
   mode: 'preview' | 'full';
   /** The engine's address: its page is the one YouTube accepts (it has a referrer). */
   engine: string;
@@ -25,8 +26,17 @@ export interface TrailerFrameProps {
   control?(send: (command: TrailerCommand) => void): void;
 }
 
-/** A trailer from the engine's page, shown only while YouTube's own controls cannot be on it. */
+/** A trailer from the engine's page; it exists only while its screen can be seen (see OnScreen). */
 export function TrailerFrame(props: TrailerFrameProps) {
+  const onScreen = useContext(OnScreen);
+  return (
+    <Show when={onScreen()}>
+      <Frame {...props} />
+    </Show>
+  );
+}
+
+function Frame(props: TrailerFrameProps) {
   let frame: HTMLIFrameElement | undefined;
   const [status, setStatus] = createSignal<TrailerStatus>({ clean: false, time: 0, duration: 0, playing: false, ended: false });
   const listener = (event: MessageEvent) => {
