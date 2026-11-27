@@ -23,6 +23,17 @@ const UNSUPPORTED: Array<[RegExp, string]> = [
   [/\b(dvh|svh|lvh)\b/, 'dynamic viewport units (Chrome 108)'],
 ];
 
+describe('trailer frames on the TV', () => {
+  it('fills its box exactly: the TV draws video on its own layer and ignores clipping, so a bigger frame shows as a window', () => {
+    const css = (SHEETS[0] as { css: string }).css;
+    const rules = css.match(/\.yt[^{]*iframe\s*\{[^}]*\}/g) ?? [];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) {
+      expect(rule).not.toMatch(/transform|width:\s*(?!100%)\d|height:\s*(?!100%)\d/);
+    }
+  });
+});
+
 describe('stylesheets on Chromium 85', () => {
   for (const { name, css } of SHEETS) {
     it(`${name} uses nothing Chromium 85 lacks`, () => {

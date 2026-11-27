@@ -108,7 +108,8 @@ img.broken { visibility: hidden; }
 .yt { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 600ms ease-out; }
 .yt.on { opacity: 1; }
 /* A little larger than the box: letterboxed trailers (2.39:1) fill the 16:9 tile. */
-.yt iframe { position: absolute; left: 50%; top: 50%; width: 135%; height: 135%; transform: translate(-50%, -50%); border: 0; pointer-events: none; }
+/* Exactly the box, never bigger or transformed: the TV draws the video on its own layer, ignoring clipping. */
+.yt iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .ranked { width: calc(var(--rank-w) + var(--tile-w)); }
 .ranked.expanded { width: calc(var(--rank-w) + var(--tile-wide-w)); }
 .ranked .art { left: var(--rank-w); }
@@ -333,7 +334,6 @@ img.broken { visibility: hidden; }
 .glass .track-note { margin: 8px 0 0 18px; font-size: 20px; color: var(--muted); }
 .sheet.see-through { background: rgba(12, 12, 18, 0.62); box-shadow: none; }
 .player.av-open .cue { bottom: var(--av-cue-bottom); }
-.yt.full iframe { width: 100%; height: 100%; }
 
 /* Person page */
 .person-head { position: absolute; left: var(--gutter); top: 140px; display: flex; align-items: center; gap: 36px; }
