@@ -1,4 +1,5 @@
 import type { Subtitle } from '../catalog/catalog';
+import { languageName } from '../languages';
 
 const CAMERA = /^(cam|ts|telesync|hdcam|telecine|tc)$/i;
 const tokens = (text: string) => new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length >= 2));
@@ -20,4 +21,26 @@ export function chooseSubtitle(subtitles: readonly Subtitle[], torrentRelease: s
     .filter((s) => s.lang === 'eng')
     .map((s, i) => ({ s, i, score: score(s) }))
     .sort((a, b) => b.score - a.score || a.i - b.i)[0]?.s;
+}
+
+export interface SubtitleChoice {
+  subtitle: Subtitle;
+  /** "English · BluRay", "French" */
+  label: string;
+}
+
+/**
+ * What the subtitle menu offers: the best English match first, a few more
+ * English ones (a different timing may fit better), then one per other
+ * language. At most `limit`.
+ */
+export function subtitleChoices(subtitles: readonly Subtitle[], torrentRelease: string, limit = 12): SubtitleChoice[] {
+  const best = chooseSubtitle(subtitles, torrentRelease);
+  const english = subtitles.filter((s) => s.lang === 'eng' && s !== best).slice(0, 4);
+  const others: Subtitle[] = [];
+  for (const s of subtitles) if (s.lang !== 'eng' && !others.some((o) => o.lang === s.lang)) others.push(s);
+  return [...(best ? [best] : []), ...english, ...others].slice(0, limit).map((subtitle) => ({
+    subtitle,
+    label: [languageName(subtitle.lang), subtitle.lang === 'eng' ? subtitle.format : undefined].filter(Boolean).join(' · '),
+  }));
 }

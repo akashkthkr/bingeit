@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Subtitle } from '../catalog/catalog';
-import { chooseSubtitle } from './choose';
+import { chooseSubtitle, subtitleChoices } from './choose';
 
 const sub = (id: string, release?: string, format?: string, lang = 'eng'): Subtitle => ({ id, lang, url: `u${id}`, ...(release ? { release } : {}), ...(format ? { format } : {}) });
 
@@ -23,5 +23,31 @@ describe('chooseSubtitle', () => {
 
   it('returns nothing without an English subtitle', () => {
     expect(chooseSubtitle([sub('fr', undefined, undefined, 'fre')], 'X')).toBeUndefined();
+  });
+});
+
+describe('subtitleChoices', () => {
+  it('offers the best English first, a few more English, then one per other language', () => {
+    const subs = [
+      sub('cam', 'X.CAM', 'Cam'),
+      sub('bd', 'X.1080p.BluRay', 'BluRay'),
+      sub('fr1', undefined, undefined, 'fre'),
+      sub('fr2', undefined, undefined, 'fre'),
+      sub('es', undefined, undefined, 'spa'),
+      sub('web', 'X.WEB', 'Web'),
+    ];
+    expect(subtitleChoices(subs, 'X 1080p BluRay').map((c) => [c.subtitle.id, c.label])).toEqual([
+      ['bd', 'English · BluRay'],
+      ['cam', 'English · Cam'],
+      ['web', 'English · Web'],
+      ['fr1', 'French'],
+      ['es', 'Spanish'],
+    ]);
+    expect(subtitleChoices(subs, 'X', 2)).toHaveLength(2);
+  });
+
+  it('works without any English subtitle, and labels English without a format plainly', () => {
+    expect(subtitleChoices([sub('fr', undefined, undefined, 'fre')], 'X').map((c) => c.label)).toEqual(['French']);
+    expect(subtitleChoices([sub('plain')], 'X').map((c) => c.label)).toEqual(['English']);
   });
 });
