@@ -80,28 +80,39 @@ verdict is known, and a flipped byte that must be rejected exactly. Each
 row below is the median of 5 interleaved rounds, and each speed-up is paired
 with the single-core baseline of the same round.
 
-| Verifier (on the TV) | 16 KiB | 256 KiB | 1 MiB | 4 MiB | Main-thread stall |
-|---|---:|---:|---:|---:|---:|
-| `createHash` on the main thread (baseline) | 164 | 227 | 229 | 230 | 219-245 ms |
-| 3 worker threads, `createHash` | 393 (2.5x) | 637 (2.8x) | 634 (2.8x) | 564 (2.4x) | <= 26 ms |
-| 4 worker threads, `createHash` | 577 (3.6x) | 785 (3.5x) | 740 (3.2x) | 806 (3.5x) | <= 14 ms |
-| 4 worker threads, 4-lane wasm SIMD kernel | 768 (4.7x) | 879 (3.9x) | 885 (3.9x) | 849 (3.6x) | <= 14 ms |
+| Verifier (on the TV) | 16 KiB | 256 KiB | 1 MiB | 4 MiB |
+|---|---:|---:|---:|---:|
+| `createHash` on the main thread (baseline) | 164 | 227 | 229 | 230 |
+| 3 worker threads, `createHash` | 393 (2.5x) | 637 (2.8x) | 634 (2.8x) | 564 (2.4x) |
+| 4 worker threads, `createHash` | 577 (3.6x) | 785 (3.5x) | 740 (3.2x) | 806 (3.5x) |
+| 4 worker threads, 4-lane wasm SIMD kernel | 768 (4.7x) | 879 (3.9x) | 885 (3.9x) | 849 (3.6x)\* |
 
-MiB/s. On this TV single results move by up to ~35% and 5-round medians by
-~15%: the set runs its own processes (load average 11-15), and identical code
-once differed by 18% within one race. Differences under ~15% mean nothing.
+MiB/s, verifying all 32 MiB in one call. \*At 4 MiB the SIMD candidate does
+not use its kernel (too few pieces to fill 4 lanes per worker): that cell is
+`createHash` in 4 workers. On this TV single results move by up to ~35% and
+5-round medians by up to ~25%: the set runs its own processes (load average
+11-15), and identical code differed by 22% over 5 rounds. Differences under
+~25% mean nothing.
 
 - **Doubling 157 is easy; the lever is the other three cores.** Every
-  4-thread verifier does 3.2-4.7x the baseline at every piece size. Each
-  thread runs the same OpenSSL at the same ~230 MiB/s; the main thread only
-  hands out work, so its stalls drop from ~230 ms per 32 MiB to ~10 ms. For
-  a torrent engine that streams video from the same thread, the stall is
-  the bigger win.
+  4-thread verifier does 3.2-4.7x the baseline at every piece size when it
+  checks a whole batch at once, as when resuming a download. Each thread runs
+  the same OpenSSL at the same ~230 MiB/s.
+- **While streaming, speed is not the limit.** The engine checks each piece
+  as it completes, one at a time. Measured that way on the TV, the 4-thread
+  pool reaches 1.8-2.5x the baseline in bursts at 256 KiB-1 MiB and gains
+  nothing at 16 KiB (the hand-off costs as much as hashing a small piece).
+  But downloads peaked at ~24 MiB/s, a tenth of what one core verifies. The
+  pool's real benefit is that the main thread, which feeds the video, stays
+  80-100% free at 256 KiB and up, against fully busy while it hashes.
+  Hashing one piece on the main thread blocks it for 0.1 ms (16 KiB) to
+  17 ms (4 MiB); the 219-245 ms seen in the batch race was the whole 32 MiB
+  call, not a per-piece cost.
 - **The SIMD kernel is the first thing faster than the platform's crypto.**
   A hand-assembled WebAssembly SIMD kernel hashes 4 pieces at once and does
   264-279 MiB/s per core against OpenSSL's 200-212 with all cores busy. It
-  clearly wins only at 16 KiB (+40%); from 256 KiB up the gain is within
-  the noise. It also needs V8 8.5's `--experimental-wasm-simd` flag and 1.5 s
+  clearly wins only at 16 KiB (+33%); from 256 KiB up the gain is within
+  the noise, and at 4 MiB it does not run at all. It also needs V8 8.5's `--experimental-wasm-simd` flag and 1.5 s
   of setup.
 - **The ceiling is ~0.9-1.1 GiB/s.** Four cores at OpenSSL's 232 MiB/s is
   ~930; at the SIMD kernel's rate ~1,080, minus copies and the TV's own load.
@@ -116,8 +127,9 @@ once differed by 18% within one race. Differences under ~15% mean nothing.
 
 **Engine decision:** verify pieces in a pool of `createHash` worker threads
 created once when the service starts, 3 threads while a video plays and 4
-otherwise. It is 2.4-3.6x the baseline at real torrent piece sizes (256 KiB
-and up), proven tech with no flags. The SIMD kernel stays in the spike: its
+otherwise. It re-checks a download at 2.4-3.5x the baseline at real torrent
+piece sizes (256 KiB and up), keeps the main thread free while streaming,
+and is proven tech with no flags. The SIMD kernel stays in the spike: its
 measurable gain is at 16 KiB pieces, which real torrents do not use.
 
 **The service can be killed without warning.** In 4 of 11 TV runs the
