@@ -20,7 +20,7 @@ type Entry =
   | { kind: 'search' }
   | { kind: 'detail'; card: TitleCard }
   | { kind: 'starting'; request: PlayRequest }
-  | { kind: 'playing'; request: PlayRequest; id: string }
+  | { kind: 'playing'; request: PlayRequest; url: string }
   | { kind: 'problem'; message: string };
 
 export interface AppProps {
@@ -50,6 +50,11 @@ export function App(props: AppProps) {
   }
 
   function play(request: PlayRequest): void {
+    // A free copy streams straight from its site: no engine, no waiting for peers.
+    if (request.directUrl) {
+      push({ kind: 'playing', request, url: request.directUrl });
+      return;
+    }
     push({ kind: 'starting', request });
     props.engine.play(request.magnet, request.fileIndex).catch((error: Error) => replaceTop({ kind: 'problem', message: error.message }));
   }
@@ -67,7 +72,7 @@ export function App(props: AppProps) {
   function stopPlaying(): void {
     document.body.classList.remove('playing');
     pop();
-    void props.engine.stop();
+    void props.engine.stop(); // harmless for a free copy: nothing is downloading
   }
   onCleanup(() => document.body.classList.remove('playing'));
 
@@ -86,7 +91,7 @@ export function App(props: AppProps) {
             title={entry.request.card.name}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
-            onReady={(id) => replaceTop({ kind: 'playing', request: entry.request, id })}
+            onReady={(id) => replaceTop({ kind: 'playing', request: entry.request, url: props.engine.streamUrl(id) })}
             onCancel={stopPlaying}
           />
         );
@@ -96,7 +101,7 @@ export function App(props: AppProps) {
         return (
           <PlayerScreen
             player={props.createPlayer()}
-            url={props.engine.streamUrl(entry.id)}
+            url={entry.url}
             title={entry.request.title}
             onClose={stopPlaying}
             report={props.engine.log}
@@ -104,7 +109,7 @@ export function App(props: AppProps) {
             startAt={props.history.resumeAt(entry.request.playKey)}
             onProgress={(position, duration) => remember(entry.request, position, duration)}
             status={props.engine.status}
-            onLost={() => recover(entry.request)}
+            {...(entry.request.directUrl ? {} : { onLost: () => recover(entry.request) })}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
           />

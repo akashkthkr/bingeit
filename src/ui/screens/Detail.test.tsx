@@ -17,8 +17,9 @@ const DOWN = 40, RIGHT = 39, UP = 38, OK = 13, BACK = 10009;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 afterEach(cleanup);
 
-function catalog(over: Partial<Pick<Catalog, 'detail' | 'streams'>> = {}): Pick<Catalog, 'detail' | 'streams'> {
+function catalog(over: Partial<Pick<Catalog, 'detail' | 'streams' | 'free'>> = {}): Pick<Catalog, 'detail' | 'streams' | 'free'> {
   return {
+    free: vi.fn(() => Promise.resolve([])),
     detail: vi.fn(() => Promise.resolve(detail())),
     streams: vi.fn(() => Promise.resolve([stream('a', 2160, 60), stream('b', 2160, 15, { hdr: 'hdr10' }), stream('c', 1080, 4)])),
     ...over,
@@ -64,6 +65,27 @@ describe('Detail for a film', () => {
     await tick();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Inception');
     expect(screen.getByRole('alert').textContent).toBe('Could not find versions to play. Check the connection and try again.');
+  });
+
+  it('offers a free HD copy first and plays it straight, without a torrent', async () => {
+    const onPlay = vi.fn();
+    const free = vi.fn(() => Promise.resolve([{ url: 'https://archive.org/download/x/x.mp4', height: 1080, sizeBytes: 1, source: 'Internet Archive', license: 'Public domain' }]));
+    render(() => <Detail catalog={catalog({ free, streams: vi.fn(() => Promise.resolve([])) })} card={movie} bandwidthBps={40e6} onPlay={onPlay} onBack={vi.fn()} />);
+    await tick();
+    expect(screen.getByRole('button', { name: /Play/ }).textContent).toBe('Play · Free 1080p');
+    expect(screen.getAllByTestId('version').map((v) => v.textContent)).toEqual(['Free 1080p · Internet Archive · Public domain']);
+    expect(screen.queryByRole('status')).toBeNull(); // no "No versions found" when a free copy exists
+    press(OK);
+    expect(onPlay).toHaveBeenCalledWith({ card: movie, playKey: 'tt1', title: 'Inception', magnet: '', release: '', directUrl: 'https://archive.org/download/x/x.mp4', subtitles: { kind: 'movie', id: 'tt1' } });
+    press(DOWN);
+    press(OK);
+    expect(onPlay).toHaveBeenCalledTimes(2);
+  });
+
+  it('carries on with torrents when the free source fails', async () => {
+    render(() => <Detail catalog={catalog({ free: vi.fn(() => Promise.reject(new Error('down'))) })} card={movie} bandwidthBps={40e6} onPlay={vi.fn()} onBack={vi.fn()} />);
+    await tick();
+    expect(screen.getByRole('button', { name: /Play/ }).textContent).toBe('Play · 2160p');
   });
 
   it('shows "Finding versions…" until they arrive', async () => {

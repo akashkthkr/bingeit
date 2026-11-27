@@ -1,6 +1,7 @@
 import { For, Match, Show, Switch, createSignal, onMount } from 'solid-js';
 import type { Catalog, Episode, Playable, TitleCard, TitleDetail } from '../../shared/catalog/catalog';
 import { chooseStream, runtimeSeconds, versionLabel } from '../../shared/catalog/choose';
+import type { FreeStream } from '../../shared/catalog/free';
 import type { StreamOption } from '../../shared/catalog/streams';
 import { moveFocus, type Focus } from '../remote/focus';
 import { useKeys } from '../remote/use-keys';
@@ -15,13 +16,15 @@ export interface PlayRequest {
   magnet: string;
   /** The torrent's release name, to find subtitles timed for it. */
   release: string;
+  /** A free copy to play straight over HTTPS, without the engine (then `magnet` is empty). */
+  directUrl?: string;
   fileIndex?: number;
   /** Where to look for subtitles. */
   subtitles: Playable;
 }
 
 export interface DetailProps {
-  catalog: Pick<Catalog, 'detail' | 'streams'>;
+  catalog: Pick<Catalog, 'detail' | 'streams' | 'free'>;
   card: TitleCard;
   bandwidthBps: number;
   onPlay(request: PlayRequest): void;
@@ -31,12 +34,14 @@ export interface DetailProps {
 type Versions = 'finding' | 'ready' | 'none' | 'failed' | 'idle';
 
 const magnetOf = (s: StreamOption) => `magnet:?xt=urn:btih:${s.infoHash}&dn=${encodeURIComponent(s.release)}`;
+const freeLabel = (f: FreeStream) => `Free ${f.height}p · ${f.source} · ${f.license}`;
 const seasonName = (n: number) => (n === 0 ? 'Specials' : `Season ${n}`);
 
 /** A title's page: a film's best version and the others, or a series' seasons and episodes. */
 export function Detail(props: DetailProps) {
   const [info, setInfo] = createSignal<TitleDetail | undefined>(undefined);
   const [versions, setVersions] = createSignal<StreamOption[]>([]);
+  const [free, setFree] = createSignal<FreeStream[]>([]);
   const [state, setState] = createSignal<Versions>('idle');
   const [focus, setFocus] = createSignal<Focus>({ row: 0, cols: [0, 0] });
 
@@ -49,7 +54,18 @@ export function Detail(props: DetailProps) {
   const episodes = () => title().episodes.filter((e) => e.season === season());
   const choose = (list: StreamOption[]) => chooseStream(list, { runtimeSeconds: runtimeSeconds(title().runtime), bandwidthBps: props.bandwidthBps });
   const best = () => choose(versions());
-  const grid = () => (episodic() ? [seasons().length, episodes().length] : [best() ? 1 : 0, versions().length]);
+  /** Free copies first, then torrents: what Play and the versions row offer. */
+  const choices = () => [
+    ...free().map((f) => ({ label: freeLabel(f), play: () => playFree(f) })),
+    ...versions().map((v) => ({ label: versionLabel(v), play: () => play(v, title().name, { kind: 'movie', id: props.card.id }) })),
+  ];
+  const primary = () => {
+    const f = free()[0];
+    if (f) return { label: `Free ${f.height}p`, play: () => playFree(f) };
+    const b = best();
+    return b ? { label: b.quality, play: () => play(b, title().name, { kind: 'movie', id: props.card.id }) } : undefined;
+  };
+  const grid = () => (episodic() ? [seasons().length, episodes().length] : [primary() ? 1 : 0, choices().length]);
 
   function find(target: Playable): Promise<StreamOption[]> {
     setState('finding');
@@ -78,6 +94,10 @@ export function Detail(props: DetailProps) {
     });
   }
 
+  function playFree(f: FreeStream): void {
+    props.onPlay({ card: props.card, playKey: props.card.id, title: title().name, magnet: '', release: '', directUrl: f.url, subtitles: { kind: 'movie', id: props.card.id } });
+  }
+
   async function playEpisode(e: Episode): Promise<void> {
     const s = choose(await find({ kind: 'series', id: e.id }));
     if (s) {
@@ -93,7 +113,9 @@ export function Detail(props: DetailProps) {
     } catch {
       // the card's own name and art are enough to go on
     }
-    if (!episodic()) setVersions(await find({ kind: 'movie', id: props.card.id }));
+    if (episodic()) return;
+    props.catalog.free(title()).then(setFree, () => setFree([]));
+    setVersions(await find({ kind: 'movie', id: props.card.id }));
   });
 
   useKeys((action) => {
@@ -104,8 +126,8 @@ export function Detail(props: DetailProps) {
       if (row === 1) void playEpisode(episodes()[cols[1] as number] as Episode);
       return undefined;
     }
-    const pick = row === 0 ? best() : versions()[cols[1] as number];
-    if (pick) play(pick, title().name, { kind: 'movie', id: props.card.id });
+    const pick = row === 0 ? primary() : choices()[cols[1] as number];
+    pick?.play();
     return undefined;
   });
 
@@ -127,6 +149,7 @@ export function Detail(props: DetailProps) {
           </p>
         </Show>
         <Switch>
+          <Match when={free().length > 0}>{null}</Match>
           <Match when={state() === 'finding'}>
             <p role="status">Finding versions…</p>
           </Match>
@@ -140,17 +163,17 @@ export function Detail(props: DetailProps) {
         <Show
           when={episodic()}
           fallback={
-            <Show when={best()}>
-              {(s) => (
+            <Show when={primary()}>
+              {(p) => (
                 <>
                   <div class={at(0, 0) ? 'play-button focused' : 'play-button'} role="button">
-                    Play · {s().quality}
+                    Play · {p().label}
                   </div>
                   <div class="versions">
-                    <For each={versions()}>
-                      {(v, i) => (
+                    <For each={choices()}>
+                      {(c, i) => (
                         <span data-testid="version" class={at(1, i()) ? 'chip focused' : 'chip'}>
-                          {versionLabel(v)}
+                          {c.label}
                         </span>
                       )}
                     </For>

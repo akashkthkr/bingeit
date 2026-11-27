@@ -22,6 +22,7 @@ function catalog(): Catalog {
     detail: vi.fn(() => Promise.resolve({ ...card, genres: [], cast: [], episodes: [] })),
     streams: vi.fn(() => Promise.resolve([{ infoHash: 'h', quality: '1080p' as const, height: 1080, seeds: 9, release: 'R' }])),
     subtitles: vi.fn(() => Promise.resolve([{ id: '1', lang: 'eng', url: 'https://subs/1' }])),
+    free: vi.fn(() => Promise.resolve([])),
   };
 }
 function engine(overrides: Partial<EngineClient> = {}): EngineClient {
@@ -154,6 +155,21 @@ describe('App', () => {
     again.emit({ type: 'error', message: 'x' });
     await tick();
     expect(screen.getByRole('alert').textContent).toBe('The BingeIt engine did not start');
+  });
+
+  it('plays a free copy straight from its site, without the engine', async () => {
+    const e = engine();
+    const p = player();
+    const c = catalog();
+    c.free = vi.fn(() => Promise.resolve([{ url: 'https://archive.org/download/x/x.mp4', height: 1080, sizeBytes: 1, source: 'Internet Archive', license: 'Public domain' }]));
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={() => p} fetchText={fetchText} history={memory()} />);
+    await tick();
+    press(OK);
+    await tick();
+    press(OK);
+    await tick();
+    expect(e.play).not.toHaveBeenCalled();
+    expect(p.open).toHaveBeenCalledWith('https://archive.org/download/x/x.mp4');
   });
 
   it('opens search from home, and only the screen on top hears the remote', async () => {
