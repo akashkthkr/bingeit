@@ -1,0 +1,63 @@
+/** @jsxImportSource @solidtv/solid */
+import { createRoot, createSignal } from 'solid-js';
+import { describe, expect, it } from 'vitest';
+import { Keys, createKeyHub, useKeys } from './keys';
+
+describe('the key hub', () => {
+  it('turns key presses into actions for whoever listens, ignores releases, and times each one', () => {
+    let clock = 0;
+    const timed: Array<[number, number]> = [];
+    const hub = createKeyHub(() => clock, (at, ms) => timed.push([at, ms]));
+    const heard: string[] = [];
+    const stop = hub.listen((action) => {
+      heard.push(action);
+      clock += 4; // the screens' work
+    });
+    hub.press(39, false);
+    hub.press(39, true);
+    hub.press(999, false); // not a key the app uses: nobody hears it, still timed
+    stop();
+    hub.press(37, false);
+    expect(heard).toEqual(['right']);
+    expect(timed).toEqual([[0, 4], [4, 0], [4, 0]]);
+  });
+
+  it('gives a screen the keys while it is mounted and enabled', () => {
+    const hub = createKeyHub(() => 0);
+    const heard: string[] = [];
+    const [enabled, setEnabled] = createSignal(true);
+    const dispose = createRoot((dispose) => {
+      Keys.Provider({
+        value: hub,
+        get children() {
+          useKeys((action) => heard.push(action), enabled);
+          return undefined;
+        },
+      });
+      return dispose;
+    });
+    hub.press(40, false);
+    setEnabled(false);
+    hub.press(38, false);
+    dispose();
+    setEnabled(true);
+    hub.press(37, false);
+    expect(heard).toEqual(['down']);
+  });
+
+  it('is enabled unless told otherwise', () => {
+    const hub = createKeyHub(() => 0);
+    const heard: string[] = [];
+    createRoot(() =>
+      Keys.Provider({
+        value: hub,
+        get children() {
+          useKeys((action) => heard.push(action));
+          return undefined;
+        },
+      }),
+    );
+    hub.press(13, false);
+    expect(heard).toEqual(['select']);
+  });
+});

@@ -1,0 +1,28 @@
+// How the renderer runs on the TV: WebGL from the worker, onto the page's canvas, in design units.
+import type { RendererMainSettings } from '@solidtv/renderer';
+import { CanvasTextRenderer } from '@solidtv/renderer/canvas';
+import { WebGlRenderer } from '@solidtv/renderer/webgl';
+import { CANVAS } from '../ui/design/tokens';
+import type { WebPlatform } from '@solidtv/renderer/platform';
+
+export function rendererSettings(canvas: OffscreenCanvas, screen: { width: number; height: number }, platform: typeof WebPlatform): Partial<RendererMainSettings> {
+  return {
+    // Everything is laid out on the 1920x1080 design canvas and scaled to the screen: the design tokens
+    // stay the only sizes, on any TV.
+    appWidth: CANVAS.width,
+    appHeight: CANVAS.height,
+    deviceLogicalPixelRatio: Math.min(screen.width / CANVAS.width, screen.height / CANVAS.height),
+    // A worker has no window to read it from.
+    devicePhysicalPixelRatio: 1,
+    canvas: canvas as unknown as HTMLCanvasElement,
+    platform,
+    renderEngine: WebGlRenderer,
+    fontEngines: [CanvasTextRenderer],
+    // Already off the main thread: no image workers of its own. Chromium 85 decodes with every option.
+    numImageWorkers: 0,
+    createImageBitmapSupport: 'full',
+    premultiplyAlphaHonored: true,
+    // Transparent: the TV's video plane shows through where nothing is drawn.
+    clearColor: 0x00000000,
+  };
+}

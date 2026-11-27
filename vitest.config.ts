@@ -20,6 +20,14 @@ export default defineConfig({
         resolve: { conditions: ['development', 'browser'] },
         test: { name: 'ui', include: ['src/ui/**/*.test.{ts,tsx}'], environment: 'jsdom' },
       },
+      {
+        // The screens drawn with WebGL in a worker (docs/tv-rendering.md): JSX for @solidtv/solid's renderer,
+        // which under test renders the same tree as HTML.
+        plugins: [solid({ solid: { moduleName: '@solidtv/solid', generate: 'universal' } })],
+        define: { SOLIDTV_DOM_RENDERING: 'true' },
+        resolve: { conditions: ['development', 'browser'], dedupe: ['solid-js', '@solidtv/solid'] },
+        test: { name: 'tv', include: ['src/tv/**/*.test.{ts,tsx}', 'src/host/**/*.test.{ts,tsx}'], environment: 'jsdom', setupFiles: ['src/tv/testing/setup.ts'] },
+      },
     ],
   },
 });

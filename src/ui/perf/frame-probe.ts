@@ -22,7 +22,13 @@ export function summarise(gaps: readonly number[]): { frames: number; p50: numbe
 }
 
 /** `watchLongTasks` hands each main-thread task over 50 ms to the callback (PerformanceObserver 'longtask'). */
-export function startFrameProbe(frames: Frames, target: EventTarget, report: (line: string) => void, watchLongTasks: (onTask: (ms: number, where?: string) => void) => void): void {
+/** The probe's core: told when a key arrived and how long its handlers took, it times the frames after. */
+export interface FrameProbe {
+  /** A key arrived, at `at` (the frames' clock), and its handlers took `handledMs`. */
+  key(at: number, handledMs: number): void;
+}
+
+export function createFrameProbe(frames: Frames, report: (line: string) => void, watchLongTasks: (onTask: (ms: number, where?: string) => void) => void): FrameProbe {
   let running = false;
   let keys = 0;
   let moving: number[] = [];
@@ -55,27 +61,34 @@ export function startFrameProbe(frames: Frames, target: EventTarget, report: (li
         Object.entries(where).map(([w, ms]) => ` ${w} ${ms} ms`).join(','),
     );
   };
+  return {
+    key(at, handledMs) {
+      if (!running) {
+        running = true;
+        keys = 0;
+        moving = [];
+        settling = [];
+        tasks = [];
+        handlers = [];
+        where = {};
+        last = at; // the first frame counts from the key, its handling included
+        frames.requestAnimationFrame(frame);
+      }
+      handlers.push(handledMs);
+      keys++;
+      lastKey = at;
+      restAt = lastKey + QUIET_MS;
+    },
+  };
+}
+
+export function startFrameProbe(frames: Frames, target: EventTarget, report: (line: string) => void, watchLongTasks: (onTask: (ms: number, where?: string) => void) => void): void {
+  const probe = createFrameProbe(frames, report, watchLongTasks);
   // `target` is the window: a key passes it on the way in (capture), before every handler, and on the way
   // out (bubble), after them all; the time between is exactly the screens' own work for that key.
   let pressedAt = 0;
   target.addEventListener('keydown', () => void (pressedAt = frames.now()), true);
-  target.addEventListener('keydown', () => {
-    if (!running) {
-      running = true;
-      keys = 0;
-      moving = [];
-      settling = [];
-      tasks = [];
-      handlers = [];
-      where = {};
-      last = pressedAt; // the first frame counts from the key, its handling included
-      frames.requestAnimationFrame(frame);
-    }
-    handlers.push(frames.now() - pressedAt);
-    keys++;
-    lastKey = pressedAt;
-    restAt = lastKey + QUIET_MS;
-  });
+  target.addEventListener('keydown', () => probe.key(pressedAt, frames.now() - pressedAt));
 }
 
 /** Main-thread tasks over 50 ms, where the web engine reports them; nothing where it cannot. */

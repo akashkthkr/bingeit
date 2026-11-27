@@ -10,21 +10,9 @@
 @font-face { font-family: 'Fraunces'; font-style: italic; font-weight: 900; font-display: block; src: url('./fonts/Fraunces-Italic.woff2') format('woff2'); }
 :root {
   color-scheme: dark;
-  --bg: #0a0a10;
-  --surface: #16161f;
-  --surface-2: #23232f;
-  --line: rgba(255, 255, 255, 0.12);
-  --text: #f2f1f7;
-  --muted: #a6a4b8;
-  --dim: #6f6d82;
-  --accent: #8b5cff;
-  --accent-soft: rgba(139, 92, 255, 0.24);
-  --good: #4fd18b;
-  --warn: #f2b84b;
-  --bad: #ff7a7a;
+  /* Colours: --bg, --surface, --text, --accent... come from the design tokens (tokens.ts, COLOR). */
   --display: 'Bricolage Grotesque', 'Manrope', system-ui, sans-serif;
   --body: 'Manrope', system-ui, sans-serif;
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 html { overflow: hidden; background: var(--bg); }
 /* The canvas: the design's 1920x1080 in screen-relative units (src/ui/design/tokens.ts), centred. */

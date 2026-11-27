@@ -5,6 +5,33 @@
 // code that positions things (scrolling rows, lists) computes from the same
 // numbers with `u()`. Nothing here is repeated anywhere else.
 
+import { EASE } from './motion';
+
+/**
+ * The colours, as 0xRRGGBBAA: what the WebGL screens draw with. The page gets them as CSS custom
+ * properties (--bg, --surface-2, --accent-soft...) from `designProperties`.
+ */
+export const COLOR = {
+  bg: 0x0a0a10ff,
+  surface: 0x16161fff,
+  surface2: 0x23232fff,
+  line: 0xffffff1f,
+  text: 0xf2f1f7ff,
+  muted: 0xa6a4b8ff,
+  dim: 0x6f6d82ff,
+  accent: 0x8b5cffff,
+  accentSoft: 0x8b5cff3d,
+  good: 0x4fd18bff,
+  warn: 0xf2b84bff,
+  bad: 0xff7a7aff,
+} as const;
+
+/** A colour as CSS. */
+export function cssColor(rgba: number): string {
+  const byte = (shift: number) => (rgba >>> shift) & 0xff;
+  return `rgba(${byte(24)}, ${byte(16)}, ${byte(8)}, ${Math.round((byte(0) / 255) * 1000) / 1000})`;
+}
+
 /** The canvas the design is drawn on. Tizen gives web apps this canvas (index.html's viewport meta says the same). */
 export const CANVAS = { width: 1920, height: 1080 } as const;
 
@@ -98,7 +125,10 @@ export const u = (n: number): string => `calc(${n} * var(${UNIT}))`;
 
 /** Every token as a CSS custom property, plus the unit itself: fit the canvas, keep its proportions. */
 export function designProperties(): Record<string, string> {
+  const colours = Object.fromEntries(Object.entries(COLOR).map(([name, rgba]) => [`--${name.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`)}`, cssColor(rgba)]));
   return {
+    ...colours,
+    '--ease': EASE,
     [UNIT]: `min(calc(100vw / ${CANVAS.width}), calc(100vh / ${CANVAS.height}))`,
     '--canvas-w': u(CANVAS.width),
     '--canvas-h': u(CANVAS.height),

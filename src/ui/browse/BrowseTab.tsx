@@ -48,15 +48,8 @@ export interface BrowseTabProps {
 }
 
 export const GRID_COLUMNS = 5;
-/** Focus must rest this long on a tile before its trailer starts: scrolling past loads nothing. */
-export const PREVIEW_REST_MS = 500;
-/**
- * The top section and the widened tile follow focus once it rests this long: skimming along a row
- * then moves only the focus ring and the row (composited, no repaint), as smooth TV interfaces do.
- */
-export const REST_MS = 300;
-/** And this long before the top section looks up quality badges. */
-const BADGES_REST_MS = 700;
+export { PREVIEW_REST_MS, REST_MS } from '../design/motion';
+import { BADGES_REST_MS, PREVIEW_REST_MS, REST_MS } from '../design/motion';
 
 /** Home, Movies, TV and Anime: a fixed top section for the focused title, rows of posters sliding beneath it. */
 export function BrowseTab(props: BrowseTabProps) {

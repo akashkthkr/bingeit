@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS, LAYOUT, SIZE, applyDesign, designProperties, u } from './tokens';
+import { CANVAS, COLOR, LAYOUT, SIZE, applyDesign, cssColor, designProperties, u } from './tokens';
 import { designUnits, toUnits } from './units';
 
 describe('design tokens', () => {
@@ -20,6 +20,15 @@ describe('design tokens', () => {
     expect(props['--u']).toBe(`min(calc(100vw / ${CANVAS.width}), calc(100vh / ${CANVAS.height}))`);
     expect(props['--tile-w']).toBe('calc(300 * var(--u))');
     expect(Object.values(props).every((v) => !/\dpx/.test(v))).toBe(true);
+  });
+
+  it('defines the colours once, as numbers for the WebGL screens and as CSS for the page', () => {
+    expect(cssColor(0x0a0a10ff)).toBe('rgba(10, 10, 16, 1)');
+    expect(cssColor(0xffffff1f)).toBe('rgba(255, 255, 255, 0.122)');
+    const props = designProperties();
+    expect(props['--bg']).toBe(cssColor(COLOR.bg));
+    expect(props['--accent-soft']).toBe(cssColor(COLOR.accentSoft));
+    expect(Object.keys(COLOR).every((name) => Object.keys(props).includes(`--${name.replace(/[A-Z0-9]/g, (c) => `-${c.toLowerCase()}`)}`))).toBe(true);
   });
 
   it('puts every token on the page', () => {
