@@ -1,16 +1,29 @@
 {
   "name": "bingeit",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "vitest run --coverage",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -p .",
+    "build": "node scripts/build.mjs",
+    "check:node12": "node scripts/build.mjs && node scripts/check-node12.mjs",
+    "deploy": "bash scripts/deploy.sh"
   },
   "devDependencies": {
+    "@solidjs/testing-library": "^0.8.10",
+    "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
+    "acorn": "^8.19.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^26.1.0",
     "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vite-plugin-solid": "^2.11.17",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "solid-js": "^1.9.20"
   }
 }
