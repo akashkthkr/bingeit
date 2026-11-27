@@ -285,7 +285,7 @@ describe('openSession', () => {
 
   it('asks a fast peer for blocks a slow peer is still holding, and cancels the slow copy', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(3 * PIECE, 15) }], PIECE);
-    const session = open({ source: { torrent: t.torrent } });
+    const session = open({ source: { torrent: t.torrent }, stuckAfterMs: 100 });
     const slow = new Seeder(t.info, t.data, { delayMs: 400 });
     seeders.push(slow);
     session.addPeer(await slow.start());
@@ -299,6 +299,25 @@ describe('openSession', () => {
     expectBytes(await reading, t.data);
     expect(Date.now() - started).toBeLessThan(400);
     expect(fast.served.length).toBeGreaterThan(0);
+  });
+
+  it('rescues a stuck block anywhere in the start-up buffer, not only in its first pieces', async () => {
+    // Measured on the TV: one piece in the first 8 MiB, held by a slow peer, kept playback waiting 20 s
+    // (the request timeout) while the rest downloaded at 2 MB/s.
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(6 * PIECE, 16) }], PIECE);
+    const session = open({ source: { torrent: t.torrent }, stuckAfterMs: 100 });
+    const slow = new Seeder(t.info, t.data, { delayMs: 3000 });
+    seeders.push(slow);
+    session.addPeer(await slow.start());
+    const info = await session.ready();
+    const reading = readAll(session.createReadStream(info.files[0]!));
+    await new Promise((r) => setTimeout(r, 50));
+    const fast = new Seeder(t.info, t.data);
+    seeders.push(fast);
+    session.addPeer(await fast.start());
+    const started = Date.now();
+    expectBytes(await reading, t.data);
+    expect(Date.now() - started).toBeLessThan(1500);
   });
 
   it('downloads nothing until something reads, and takes pieces a peer announces later', async () => {

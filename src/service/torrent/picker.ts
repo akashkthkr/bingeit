@@ -25,8 +25,13 @@ export interface PickOptions {
   have(piece: number): boolean;
   /** How many new requests this peer can take. */
   max: number;
-  /** The first `urgent` pieces of `order` may be asked of a second peer if a slow one holds them. */
+  /** The first `urgent` pieces of `order` may be asked of a second peer at once if another holds them. */
   urgent?: number;
+  /** The first `soon` pieces of `order` may be asked of a second peer once one has held a block `stuckAfterMs`. */
+  soon?: number;
+  /** The time now (ms). */
+  now?: number;
+  stuckAfterMs?: number;
   /** How many pieces not yet started this pick may start (to bound RAM). */
   maxNew?: number;
 }
@@ -41,7 +46,8 @@ export interface Received {
 interface Assembly {
   data: Buffer;
   received: boolean[];
-  holders: Array<Set<string>>;
+  /** Per block: the peers asked for it, and when. */
+  holders: Array<Map<string, number>>;
   missing: number;
 }
 
@@ -71,20 +77,35 @@ export class Picker {
     const started: Assembly = {
       data: Buffer.alloc(length),
       received: new Array<boolean>(blocks).fill(false),
-      holders: Array.from({ length: blocks }, () => new Set<string>()),
+      holders: Array.from({ length: blocks }, () => new Map<string, number>()),
       missing: blocks,
     };
     this.assemblies.set(piece, started);
     return started;
   }
 
-  pick(peer: string, { order, peerHas, have, max, urgent = 0, maxNew = Infinity }: PickOptions): BlockRequest[] {
+  pick(peer: string, { order, peerHas, have, max, urgent = 0, soon = 0, now = 0, stuckAfterMs = 0, maxNew = Infinity }: PickOptions): BlockRequest[] {
     const out: BlockRequest[] = [];
     let started = 0;
     const take = (piece: number, a: Assembly, block: number) => {
-      a.holders[block]!.add(peer);
+      a.holders[block]!.set(peer, now);
       out.push({ piece, offset: block * BLOCK_SIZE, length: this.blockLength(piece, block) });
     };
+    // First, pieces the player is about to need: a second copy of a block one other peer holds (the most
+    // urgent at once, the rest of what start-up needs once it has waited). It comes before fresh blocks: a
+    // peer that just delivered usually has room for one more request only, and a fresh block would always
+    // take it, leaving the stuck one to the request timeout.
+    const rescue = order.slice(0, Math.max(urgent, soon));
+    rescue.forEach((piece, i) => {
+      const a = this.assemblies.get(piece);
+      if (a === undefined || have(piece) || !peerHas(piece)) return;
+      const wait = i < urgent ? 0 : stuckAfterMs;
+      for (let b = 0; b < a.received.length && out.length < max; b++) {
+        const holders = a.holders[b]!;
+        const [asked] = [...holders.values()];
+        if (!a.received[b] && holders.size === 1 && !holders.has(peer) && now - (asked as number) >= wait) take(piece, a, b);
+      }
+    });
     for (const piece of order) {
       if (out.length >= max) return out;
       if (have(piece) || !peerHas(piece)) continue;
@@ -94,15 +115,6 @@ export class Picker {
       if (fresh) started++;
       for (let b = 0; b < a.received.length && out.length < max; b++) {
         if (!a.received[b] && a.holders[b]!.size === 0) take(piece, a, b);
-      }
-    }
-    // Pieces the player is about to need: a second copy of blocks held by one other peer.
-    for (const piece of order.slice(0, urgent)) {
-      const a = this.assemblies.get(piece);
-      if (a === undefined || have(piece) || !peerHas(piece)) continue;
-      for (let b = 0; b < a.received.length && out.length < max; b++) {
-        const holders = a.holders[b]!;
-        if (!a.received[b] && holders.size === 1 && !holders.has(peer)) take(piece, a, b);
       }
     }
     return out;
@@ -117,7 +129,7 @@ export class Picker {
     a.data.set(data, offset);
     a.received[block] = true;
     holders.delete(peer);
-    const alsoRequestedBy = [...holders];
+    const alsoRequestedBy = [...holders.keys()];
     holders.clear();
     a.missing--;
     if (a.missing > 0) return { complete: undefined, alsoRequestedBy };

@@ -68,6 +68,18 @@ describe('Picker', () => {
     expect(picker.receive('slow', 0, 0, block(1)).complete).toBeUndefined();
   });
 
+  it('asks a second peer for a stuck block start-up needs before any fresh block, once it has waited long enough', () => {
+    const picker = new Picker(layout);
+    picker.pick('slow', { order: [0], peerHas: all, have: () => false, max: 2, now: 0 });
+    const next = (now: number) => picker.pick('fast', { order: [0, 1], peerHas: all, have: () => false, max: 1, soon: 1, now, stuckAfterMs: 2000 });
+    // Not stuck yet: a fresh block, as usual.
+    expect(next(1000)).toEqual([{ piece: 1, offset: 0, length: BLOCK_SIZE }]);
+    // Stuck: the urgent block comes first, even with fresh blocks left and room for only one.
+    expect(next(2500)).toEqual([{ piece: 0, offset: 0, length: BLOCK_SIZE }]);
+    expect(next(2600)).toEqual([{ piece: 0, offset: BLOCK_SIZE, length: BLOCK_SIZE }]);
+    expect(next(2700)).toEqual([{ piece: 1, offset: BLOCK_SIZE, length: BLOCK_SIZE }]);
+  });
+
   it('stops at max even with pieces left, and skips urgent pieces that are not active, owned or offered', () => {
     const picker = new Picker(layout);
     expect(picker.pick('a', { order: [0, 1, 2], peerHas: all, have: () => false, max: 2 })).toHaveLength(2);

@@ -21,6 +21,7 @@ import { openPieceStore, removeDir, type PieceStore, type PieceStoreOptions } fr
 import { fromInfoDictionary, fromMagnet, fromTorrentFile, type TorrentFileEntry, type TorrentInfo } from './metadata';
 import { streamingOrder } from './order';
 import { Picker } from './picker';
+import { PREBUFFER_BYTES } from '../../shared/streaming';
 
 
 export interface DiscoveryLike {
@@ -49,6 +50,8 @@ export interface SessionOptions {
   maxPendingBytes?: number;
   /** A peer that leaves a request unanswered this long is dropped, freeing its blocks. */
   requestTimeoutMs?: number;
+  /** A block the player will soon need, held this long by one peer, is asked of a second (see STUCK_AFTER_MS). */
+  stuckAfterMs?: number;
   /** The disk is full: the session has shrunk its own cache; the engine should free other space. */
   onDiskFull?: () => void;
   now?: () => number;
@@ -109,6 +112,12 @@ interface Peer {
 // Pieces assembled in RAM at once, in bytes: bounded whatever the piece size.
 const ASSEMBLY_BYTES = 24 * 1048576;
 /**
+ * A block in the start-up buffer or just ahead of the player, held this long by one peer, is
+ * asked of a second one too. Measured on the TV (2026-11-27): one such block kept the first
+ * picture waiting 20 s, until the request timeout, while the rest arrived at 2 MB/s.
+ */
+export const STUCK_AFTER_MS = 2000;
+/**
  * Pieces in RAM, being assembled or waiting for their hash check and the disk, in bytes. The
  * TV's flash writes at ~9-25 MiB/s, slower than a good swarm downloads; past
  * this, no new blocks are requested, so RAM stays bounded (the TV kills a
@@ -127,7 +136,7 @@ function parseSource(source: SessionOptions['source']): { infoHash: string; anno
 }
 
 export function openSession(options: SessionOptions): Session {
-  const { cacheRoot, cacheBytes, hashPool, connect, port, pipeline = 32, handshakeTimeoutMs = 15_000, requestTimeoutMs = 20_000, openStore = openPieceStore, now = Date.now } = options;
+  const { cacheRoot, cacheBytes, hashPool, connect, port, pipeline = 32, handshakeTimeoutMs = 15_000, requestTimeoutMs = 20_000, stuckAfterMs = STUCK_AFTER_MS, openStore = openPieceStore, now = Date.now } = options;
   let pendingBytes = 0;
   // Changeable: a version on trial in the start-up race gets less until it wins.
   let maxPeers = options.maxPeers ?? 60;
@@ -147,6 +156,7 @@ export function openSession(options: SessionOptions): Session {
   let window = 1;
   let playhead = 0;
   let focusLast = -1;
+  let rescueTimer: ReturnType<typeof setInterval> | undefined;
   let closed = false;
   let verifiedPieces = 0;
   let badPieces = 0;
@@ -194,7 +204,12 @@ export function openSession(options: SessionOptions): Session {
       peerHas: (piece) => peer.wire.peerPieces.get(piece),
       have: has,
       max: pipeline - peer.inFlight,
+      // The next two pieces at once; the rest of what start-up needs (the file's index and the first
+      // PREBUFFER_BYTES from the playhead) once a block has waited stuckAfterMs.
       urgent: 2,
+      soon: first.length + Math.ceil(PREBUFFER_BYTES / pieceLength),
+      now: now(),
+      stuckAfterMs,
     });
     for (const pick of picks) {
       peer.inFlight++;
@@ -355,6 +370,10 @@ export function openSession(options: SessionOptions): Session {
       }
     }
     picker = new Picker({ ...t, maxActive: Math.max(2, Math.floor(ASSEMBLY_BYTES / t.pieceLength)) });
+    // A block only counts as stuck after a while: look again now and then, or a peer that found
+    // nothing to take would not be asked until some other event.
+    rescueTimer = setInterval(fillAll, Math.max(50, Math.floor(stuckAfterMs / 2)));
+    rescueTimer.unref?.();
     store = s;
     for (const peer of peers.values()) {
       if (peer.handshaken) {
@@ -499,6 +518,7 @@ export function openSession(options: SessionOptions): Session {
     async close() {
       if (closed) return;
       closed = true;
+      clearInterval(rescueTimer);
       events.emit('closed');
       metadata.reject(new Error('session closed'));
       discovery?.destroy();

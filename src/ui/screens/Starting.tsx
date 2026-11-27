@@ -2,14 +2,14 @@ import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import type { EngineStatus, RaceEntry } from '../../service/engine';
 import { Img } from '../browse/meta';
 import { formatSpeed, formatTime } from '../player/format';
+import { PREBUFFER_BYTES } from '../../shared/streaming';
 import { actionFor } from '../remote/keys';
 import type { EngineClient } from '../service-client';
 
 const POLL_MS = 500;
 /** Metadata comes from the first peer that connects: none by now means nobody is reachable. */
 const NOBODY_MS = 25_000;
-/** Opened before this much of the film is here, the TV's player gives up waiting (PLAYER_ERROR_CONNECTION_FAILED). */
-export const PREBUFFER_BYTES = 8 * 1048576;
+export { PREBUFFER_BYTES } from '../../shared/streaming';
 
 export interface StartingProps {
   engine: EngineClient;
