@@ -1,6 +1,8 @@
 // Entry point of the Tizen background service (bundled for the TV's Node 12).
 // The platform calls these lifecycle functions; see tizen/config.xml.
 import path from 'path';
+import { openBlackbox } from './blackbox';
+import { sampleState } from './diagnostics';
 import { SERVICE_PORT } from '../shared/protocol';
 import { CONFIG } from './config';
 import { createEngine } from './engine';
@@ -11,12 +13,14 @@ import { createDiscovery } from './torrent/discovery';
 
 let stopAll: (() => Promise<void>) | undefined;
 
+
 export async function onStart(): Promise<number> {
   // Not process.uptime(): on the TV one wrt-service process hosts every app's service.
   const startedAt = Date.now();
+  const dataDir = process.env.BINGEIT_DATA ?? CONFIG.dataDir;
   const hashPool = createHashPool({ workers: CONFIG.hashWorkers });
   const engine = createEngine({
-    cacheRoot: path.join(process.env.BINGEIT_DATA ?? CONFIG.dataDir, 'cache'),
+    cacheRoot: path.join(dataDir, 'cache'),
     titleCacheBytes: CONFIG.titleCacheBytes,
     cacheBudgetBytes: CONFIG.cacheBudgetBytes,
     maxAgeMs: CONFIG.maxAgeMs,
@@ -26,6 +30,11 @@ export async function onStart(): Promise<number> {
     connect: connectTo,
     discover: createDiscovery,
   });
+  const blackbox = openBlackbox(path.join(dataDir, 'blackbox.json'), sampleState.bind(null, engine, hashPool));
+  const onUncaught = (error: Error) => blackbox.event(`uncaught: ${String(error.stack).slice(0, 600)}`);
+  const onRejection = (reason: unknown) => blackbox.event(`unhandled rejection: ${String(reason).slice(0, 600)}`);
+  process.on('uncaughtException', onUncaught);
+  process.on('unhandledRejection', onRejection);
   const service = createService({
     port: SERVICE_PORT,
     // Loopback only, so the engine is not reachable from the network. A
@@ -37,9 +46,14 @@ export async function onStart(): Promise<number> {
     engine,
     // Development builds listen on the LAN and take key presses from a laptop.
     devRemote: process.env.BINGEIT_LISTEN === '0.0.0.0',
+    diagnostics: () => ({ previous: blackbox.previous() }),
   });
   stopAll = async () => {
     stopAll = undefined;
+    blackbox.event('stopping');
+    blackbox.stop();
+    process.off('uncaughtException', onUncaught);
+    process.off('unhandledRejection', onRejection);
     await service.stop();
     await engine.stop();
     await hashPool.close();

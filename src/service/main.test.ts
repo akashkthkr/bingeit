@@ -37,9 +37,19 @@ describe('service entry point', () => {
     expect(health).toMatchObject({ app: 'bingeit', version: '9.9.9', runtime: `node ${process.version}` });
     expect(health.uptimeSeconds).toBeLessThan(5); // since this service started, not the process
     expect(await get('/api/status')).toEqual({ phase: 'idle' });
+    expect(await get('/api/blackbox')).toEqual({}); // no previous run recorded yet
+    process.emit('uncaughtException', new Error('boom'));
+    process.emit('unhandledRejection' as 'uncaughtException', new Error('late') as never);
     expect(await fs.readdir(path.join(data, 'cache'))).toEqual([]);
     await main.onStop();
     await main.onExit(); // already stopped: harmless
+    const box = JSON.parse(await fs.readFile(path.join(data, 'blackbox.json'), 'utf8')) as { events: Array<{ message: string }> };
+    expect(box.events.map((e) => e.message.split('\n')[0])).toEqual(['uncaught: Error: boom', 'unhandled rejection: Error: late', 'stopping']);
+    vi.resetModules();
+    const again = await import('./main');
+    await again.onStart();
+    expect(await get('/api/blackbox')).toMatchObject({ previous: { events: [{}, {}, { message: 'stopping' }] } });
+    await again.onStop();
     await fs.rm(data, { recursive: true, force: true });
   });
 
