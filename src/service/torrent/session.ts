@@ -44,6 +44,9 @@ export interface SessionOptions {
   pipeline?: number;
   /** A connected peer that has not completed the handshake by then is dropped. */
   handshakeTimeoutMs?: number;
+  /** See PENDING_BYTES. */
+  maxPendingBytes?: number;
+  now?: () => number;
 }
 
 export interface SessionStats {
@@ -54,6 +57,8 @@ export interface SessionStats {
   badPieces: number;
   evictedPieces: number;
   downloadedBytes: number;
+  /** Bytes per second over the last few seconds. */
+  downloadBps: number;
   errors: number;
 }
 
@@ -79,7 +84,16 @@ interface Peer {
 }
 
 // Pieces assembled in RAM at once, in bytes: bounded whatever the piece size.
-const ASSEMBLY_BYTES = 64 * 1048576;
+const ASSEMBLY_BYTES = 24 * 1048576;
+/**
+ * Pieces in RAM, being assembled or waiting for their hash check and the disk, in bytes. The
+ * TV's flash writes at ~9-25 MiB/s, slower than a good swarm downloads; past
+ * this, no new blocks are requested, so RAM stays bounded (the TV kills a
+ * service that grows: it did at ~537 MB).
+ */
+const PENDING_BYTES = 16 * 1048576;
+/** Download speed is measured over this window. */
+const SPEED_WINDOW_MS = 5000;
 
 function parseSource(source: SessionOptions['source']): { infoHash: string; announce: string[]; known?: TorrentInfo } {
   if ('torrent' in source) {
@@ -90,7 +104,9 @@ function parseSource(source: SessionOptions['source']): { infoHash: string; anno
 }
 
 export function openSession(options: SessionOptions): Session {
-  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 60, pipeline = 32, handshakeTimeoutMs = 15_000, openStore = openPieceStore } = options;
+  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 60, pipeline = 32, handshakeTimeoutMs = 15_000, openStore = openPieceStore, now = Date.now } = options;
+  let pendingBytes = 0;
+  const arrivals: Array<{ at: number; bytes: number }> = [];
   const peerId = Buffer.concat([Buffer.from('-BI0100-'), randomBytes(12)]).toString('hex');
   const events = new EventEmitter();
   events.setMaxListeners(0);
@@ -131,7 +147,13 @@ export function openSession(options: SessionOptions): Session {
 
   function fill(peer: Peer): void {
     if (picker === undefined || peers.get(peer.id) !== peer || !peer.handshaken || peer.wire.peerChoking) return;
+    // Pieces in RAM (being assembled, checked or written) stay within budget: past it, only
+    // pieces already started get more blocks, and the disk catches up. One piece always may.
+    const { pieceLength } = info as TorrentInfo;
+    const inRam = pendingBytes + picker.active().length * pieceLength;
+    const room = Math.floor(((options.maxPendingBytes ?? PENDING_BYTES) - inRam) / pieceLength);
     const picks = picker.pick(peer.id, {
+      maxNew: inRam === 0 ? Math.max(1, room) : Math.max(0, room),
       order: order(),
       peerHas: (piece) => peer.wire.peerPieces.get(piece),
       have: has,
@@ -157,6 +179,7 @@ export function openSession(options: SessionOptions): Session {
       p.forget(peer.id, piece, offset);
     } else {
       downloadedBytes += block.length;
+      arrivals.push({ at: now(), bytes: block.length });
       const received = p.receive(peer.id, piece, offset, block);
       for (const other of received.alsoRequestedBy) peers.get(other)?.wire.cancel(piece, offset, block.length);
       if (received.complete) void complete(piece, received.complete);
@@ -167,6 +190,7 @@ export function openSession(options: SessionOptions): Session {
   async function complete(piece: number, data: Buffer): Promise<void> {
     const t = info as TorrentInfo;
     verifying.add(piece);
+    pendingBytes += data.length;
     try {
       const ok = await hashPool.verify(data, t.pieceHashes[piece] as Buffer);
       if (ok) {
@@ -181,6 +205,7 @@ export function openSession(options: SessionOptions): Session {
       errors++; // the piece is simply fetched again
     } finally {
       verifying.delete(piece);
+      pendingBytes -= data.length;
     }
     fillAll();
   }
@@ -374,7 +399,11 @@ export function openSession(options: SessionOptions): Session {
       let handshaken = 0;
       for (const peer of peers.values()) if (peer.handshaken) handshaken++;
       const evictedPieces = store === undefined ? 0 : store.stats().evicted;
-      return { peers: handshaken, discovered: known.size, verifiedPieces, badPieces, evictedPieces, downloadedBytes, errors };
+      const since = now() - SPEED_WINDOW_MS;
+      while (arrivals.length > 0 && (arrivals[0] as { at: number }).at < since) arrivals.shift();
+      const recent = arrivals.reduce((sum, a) => sum + a.bytes, 0);
+      const downloadBps = Math.round(recent / (SPEED_WINDOW_MS / 1000));
+      return { peers: handshaken, discovered: known.size, verifiedPieces, badPieces, evictedPieces, downloadedBytes, downloadBps, errors };
     },
     async close() {
       if (closed) return;

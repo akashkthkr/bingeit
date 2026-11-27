@@ -283,6 +283,41 @@ describe('openSession', () => {
     expect(session.buffered(film)).toBe(film.length);
   });
 
+  it('waits for slow disk writes instead of piling finished pieces up in RAM', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(12 * PIECE, 21) }], PIECE);
+    let writing = 0;
+    let most = 0;
+    const slow = async (o: PieceStoreOptions): Promise<PieceStore> => {
+      const real = await openPieceStore(o);
+      return {
+        ...real,
+        async write(piece, data) {
+          most = Math.max(most, ++writing);
+          await new Promise((r) => setTimeout(r, 20));
+          await real.write(piece, data);
+          writing--;
+        },
+      };
+    };
+    const session = open({ source: { torrent: t.torrent }, openStore: slow, maxPendingBytes: 2 * PIECE });
+    session.addPeer(await seed(t));
+    const info = await session.ready();
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+    expect(most).toBeLessThanOrEqual(2);
+  });
+
+  it('measures download speed over the last five seconds', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(5 * PIECE, 22) }], PIECE);
+    let clock = 1_000_000;
+    const session = open({ source: { torrent: t.torrent }, now: () => clock });
+    session.addPeer(await seed(t));
+    const info = await session.ready();
+    await readAll(session.createReadStream(info.files[0]!));
+    expect(session.stats().downloadBps).toBe(Math.round((5 * PIECE) / 5));
+    clock += 6000;
+    expect(session.stats().downloadBps).toBe(0);
+  });
+
   it('drops a peer that sends garbage', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(PIECE, 13) }], PIECE);
     const session = open({ source: { torrent: t.torrent } });

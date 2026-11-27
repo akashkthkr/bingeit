@@ -102,6 +102,13 @@ describe('Picker', () => {
     picker.reset(3); // not active: harmless
   });
 
+  it('starts at most maxNew new pieces in one pick, while still filling started ones', () => {
+    const picker = new Picker(layout);
+    expect(picker.pick('a', { order: [0, 1, 2], peerHas: all, have: () => false, max: 1, maxNew: 1 })).toHaveLength(1);
+    expect(picker.pick('a', { order: [0, 1, 2], peerHas: all, have: () => false, max: 10, maxNew: 0 })).toEqual([{ piece: 0, offset: BLOCK_SIZE, length: BLOCK_SIZE }]);
+    expect(picker.active()).toEqual([0]);
+  });
+
   it('caps how many pieces are being assembled at once', () => {
     const picker = new Picker({ ...layout, maxActive: 1 });
     expect(picker.pick('a', { order: [0, 1], peerHas: all, have: () => false, max: 10 })).toHaveLength(2);

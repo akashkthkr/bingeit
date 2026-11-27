@@ -27,6 +27,8 @@ export interface PickOptions {
   max: number;
   /** The first `urgent` pieces of `order` may be asked of a second peer if a slow one holds them. */
   urgent?: number;
+  /** How many pieces not yet started this pick may start (to bound RAM). */
+  maxNew?: number;
 }
 
 export interface Received {
@@ -61,9 +63,9 @@ export class Picker {
     return Math.min(BLOCK_SIZE, this.size(piece) - block * BLOCK_SIZE);
   }
 
-  private assembly(piece: number): Assembly | undefined {
+  private assembly(piece: number, mayStart: boolean): Assembly | undefined {
     const existing = this.assemblies.get(piece);
-    if (existing !== undefined || this.assemblies.size >= this.maxActive) return existing;
+    if (existing !== undefined || !mayStart || this.assemblies.size >= this.maxActive) return existing;
     const length = this.size(piece);
     const blocks = Math.ceil(length / BLOCK_SIZE);
     const started: Assembly = {
@@ -76,8 +78,9 @@ export class Picker {
     return started;
   }
 
-  pick(peer: string, { order, peerHas, have, max, urgent = 0 }: PickOptions): BlockRequest[] {
+  pick(peer: string, { order, peerHas, have, max, urgent = 0, maxNew = Infinity }: PickOptions): BlockRequest[] {
     const out: BlockRequest[] = [];
+    let started = 0;
     const take = (piece: number, a: Assembly, block: number) => {
       a.holders[block]!.add(peer);
       out.push({ piece, offset: block * BLOCK_SIZE, length: this.blockLength(piece, block) });
@@ -85,8 +88,10 @@ export class Picker {
     for (const piece of order) {
       if (out.length >= max) return out;
       if (have(piece) || !peerHas(piece)) continue;
-      const a = this.assembly(piece);
+      const fresh = !this.assemblies.has(piece);
+      const a = this.assembly(piece, started < maxNew);
       if (a === undefined) continue;
+      if (fresh) started++;
       for (let b = 0; b < a.received.length && out.length < max; b++) {
         if (!a.received[b] && a.holders[b]!.size === 0) take(piece, a, b);
       }
