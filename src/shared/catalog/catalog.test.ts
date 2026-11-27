@@ -96,13 +96,13 @@ describe('createCatalog', () => {
         [`${SUBS}/subtitles/movie/tt1.json`]: {
           subtitles: [
             { id: '1', lang: 'fre', url: 'u1' },
-            { id: '2', lang: 'eng', url: 'u2' },
+            { id: '2', lang: 'eng', url: 'u2', movieReleaseName: 'Film.2010.1080p.BluRay', releaseFormat: 'BluRay' },
           ],
         },
       }),
     );
     expect(await catalog.subtitles({ kind: 'movie', id: 'tt1' })).toEqual([
-      { id: '2', lang: 'eng', url: 'u2' },
+      { id: '2', lang: 'eng', url: 'u2', release: 'Film.2010.1080p.BluRay', format: 'BluRay' },
       { id: '1', lang: 'fre', url: 'u1' },
     ]);
   });

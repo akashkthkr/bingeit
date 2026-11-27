@@ -46,6 +46,18 @@ export interface Subtitle {
   id: string;
   lang: string;
   url: string;
+  /** The release it was timed against, e.g. "Inception.2010.1080p.BluRay.x264-SPARKS". */
+  release?: string;
+  /** "BluRay", "Web", "Cam"… */
+  format?: string;
+}
+
+interface RawSubtitle {
+  id: string;
+  lang: string;
+  url: string;
+  movieReleaseName?: string;
+  releaseFormat?: string;
 }
 
 /** What to fetch torrents or subtitles for: a film, or an episode id like tt123:1:2 / kitsu:11:1. */
@@ -171,8 +183,13 @@ export function createCatalog(fetchJson: FetchJson) {
 
     /** English first: the default the player turns on. */
     async subtitles(target: Playable): Promise<Subtitle[]> {
-      const { subtitles } = (await fetchJson(`${SUBTITLES}/subtitles/${target.kind}/${target.id}.json`)) as { subtitles: Subtitle[] };
-      const list = subtitles.map(({ id, lang, url }) => ({ id, lang, url }));
+      const { subtitles } = (await fetchJson(`${SUBTITLES}/subtitles/${target.kind}/${target.id}.json`)) as { subtitles: RawSubtitle[] };
+      const list = subtitles.map(({ id, lang, url, movieReleaseName, releaseFormat }) => {
+        const sub: Subtitle = { id, lang, url };
+        if (movieReleaseName) sub.release = movieReleaseName;
+        if (releaseFormat) sub.format = releaseFormat;
+        return sub;
+      });
       return [...list.filter((s) => s.lang === 'eng'), ...list.filter((s) => s.lang !== 'eng')];
     },
   };
