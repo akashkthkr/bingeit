@@ -7,6 +7,8 @@ export interface ServiceOptions extends RouteContext {
   port: number;
   host: string;
   engine?: Engine;
+  /** Development builds: key presses from a laptop. */
+  devRemote?: boolean;
 }
 
 export interface Service {
@@ -25,7 +27,7 @@ async function respond(req: http.IncomingMessage, res: http.ServerResponse, cont
   }
   // A server-side request always has a method and URL; Node types them as optional.
   const { pathname } = new URL(String(req.url), 'http://loopback');
-  if (context.engine && (await handleEngineRoute(req, res, pathname, context.engine))) return;
+  if (context.engine && (await handleEngineRoute(req, res, pathname, context.engine, { devRemote: context.devRemote === true }))) return;
   const reply = route(String(req.method), pathname, context);
   res.statusCode = reply.status;
   res.setHeader('Content-Type', 'application/json');

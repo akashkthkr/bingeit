@@ -8,6 +8,8 @@ const MAX_BODY = 65536;
 /** What the screens reported, newest last: lets a developer see the TV's player from a laptop. */
 const LOG_LIMIT = 200;
 const uiLog: Array<{ at: number; message: string }> = [];
+/** Development builds only: key presses sent from a laptop, collected by the screens. */
+const remoteKeys: number[] = [];
 
 // Every extension pickVideoFile can choose (metadata.ts).
 const TYPES: Record<string, string> = {
@@ -91,9 +93,26 @@ async function log(req: http.IncomingMessage, res: http.ServerResponse): Promise
   send(res, 204);
 }
 
+async function pressKeys(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  const text = await readBody(req);
+  const codes = text === undefined ? [] : text.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  remoteKeys.push(...codes);
+  send(res, 200, { queued: codes.length });
+}
+
+export interface RouteOptions {
+  /** Development builds: accept key presses from a laptop (see scripts/remote.sh). */
+  devRemote?: boolean;
+}
+
 /** Handles the request if it is an engine route; false if it is not. */
-export async function handleEngineRoute(req: http.IncomingMessage, res: http.ServerResponse, path: string, engine: Engine): Promise<boolean> {
+export async function handleEngineRoute(req: http.IncomingMessage, res: http.ServerResponse, path: string, engine: Engine, options: RouteOptions = {}): Promise<boolean> {
   const method = String(req.method);
+  if (options.devRemote && path === '/api/remote') {
+    if (method === 'POST') await pressKeys(req, res);
+    else send(res, 200, remoteKeys.splice(0));
+    return true;
+  }
   if (method === 'GET' && path === '/api/status') send(res, 200, engine.status());
   else if (method === 'POST' && path === '/api/play') await play(req, res, engine);
   else if (method === 'POST' && path === '/api/stop') send(res, 204, await engine.stop());

@@ -35,7 +35,7 @@ beforeAll(async () => {
     connect: (a) => net.connect(Number(a.split(':')[1]), '127.0.0.1'),
     discover: () => ({ on: (_e, cb) => cb(address), destroy: () => {} }),
   });
-  service = createService({ port: 0, host: '127.0.0.1', version: '1', runtime: 'test', uptimeSeconds: () => 0, engine });
+  service = createService({ port: 0, host: '127.0.0.1', version: '1', runtime: 'test', uptimeSeconds: () => 0, engine, devRemote: true });
   port = await service.start();
 });
 afterAll(async () => {
@@ -116,6 +116,13 @@ describe('engine API', () => {
     expect((await call('POST', '/api/play', JSON.stringify({}))).status).toBe(400);
     expect((await call('POST', '/api/play', 'x'.repeat(70000))).status).toBe(413);
     expect((await call('GET', '/api/nothing')).status).toBe(404);
+  });
+
+  it('passes key presses from a laptop to the screens in development builds', async () => {
+    expect(json(await call('POST', '/api/remote', '13,40,x,-1'))).toEqual({ queued: 2 });
+    expect(JSON.parse((await call('GET', '/api/remote')).body.toString())).toEqual([13, 40]);
+    expect(JSON.parse((await call('GET', '/api/remote')).body.toString())).toEqual([]);
+    expect(json(await call('POST', '/api/remote', 'x'.repeat(70000)))).toEqual({ queued: 0 });
   });
 
   it('keeps the last messages the screens report', async () => {

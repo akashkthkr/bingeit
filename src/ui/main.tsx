@@ -5,6 +5,7 @@ import { App } from './App';
 import { createHistory } from './history/history';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
 import { reportingCatalog } from './reporting';
+import { startDevRemote } from './remote/dev-remote';
 import { registerMediaKeys, type TizenInput } from './remote/keys';
 import { browserDeps, connect, engineClient, jsonFetcher, textFetcher, type TizenApi } from './service-client';
 import './styles.css';
@@ -22,5 +23,8 @@ const createPlayer = choosePlayer.bind(null, tv.webapis, document);
 const start = () => connect(deps);
 const fetchText = textFetcher(deps.fetch);
 const history = createHistory(window.localStorage);
+
+// Development builds: key presses from a laptop (scripts/remote.sh).
+if (import.meta.env.BINGEIT_DEV) startDevRemote(deps.fetch, document);
 
 render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} />, document.getElementById('root') as HTMLElement);

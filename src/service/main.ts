@@ -35,6 +35,8 @@ export async function onStart(): Promise<number> {
     runtime: `node ${process.version}`,
     uptimeSeconds: () => (Date.now() - startedAt) / 1000,
     engine,
+    // Development builds listen on the LAN and take key presses from a laptop.
+    devRemote: process.env.BINGEIT_LISTEN === '0.0.0.0',
   });
   stopAll = async () => {
     stopAll = undefined;

@@ -16,6 +16,7 @@ mkdirSync(`${out}/service`, { recursive: true });
 await vite({
   configFile: 'vite.config.ts',
   logLevel: 'warn',
+  define: { 'import.meta.env.BINGEIT_DEV': JSON.stringify(dev) },
   build: {
     // One classic script: the TV loads the page from file://, where module scripts are not a safe bet.
     rollupOptions: { output: { format: 'iife', entryFileNames: 'assets/[name]-[hash].js' } },
