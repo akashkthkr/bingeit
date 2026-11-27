@@ -1,0 +1,129 @@
+import { cleanup, render, screen } from '@solidjs/testing-library';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PlayerScreen } from './PlayerScreen';
+import type { PlayerEvent, VideoPlayer } from './video-player';
+
+function fakePlayer(durationMs = 600_000) {
+  let listener: (e: PlayerEvent) => void = () => {};
+  let position = 0;
+  const player: VideoPlayer & { emit(e: PlayerEvent): void } = {
+    open: vi.fn(() => Promise.resolve({ durationMs })),
+    play: vi.fn(),
+    pause: vi.fn(),
+    seek: vi.fn((ms: number) => {
+      position = ms;
+      return Promise.resolve();
+    }),
+    currentMs: () => position,
+    onEvent: (l) => void (listener = l),
+    close: vi.fn(),
+    emit: (e) => listener(e),
+  };
+  return player;
+}
+
+const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode }));
+const LEFT = 37, RIGHT = 39, ENTER = 13, BACK = 10009, PLAY = 415, PAUSE = 19, FF = 417, REW = 412, STOP = 413;
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function mount(player = fakePlayer(), onClose = vi.fn()) {
+  render(() => <PlayerScreen player={player} url="http://127.0.0.1:8642/stream/abc" title="Sintel" onClose={onClose} />);
+  return { player, onClose };
+}
+
+describe('PlayerScreen', () => {
+  it('opens the stream, starts playing, and shows title and times', async () => {
+    const { player } = mount();
+    await flush();
+    expect(player.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/abc');
+    expect(player.play).toHaveBeenCalled();
+    player.emit({ type: 'time', ms: 65_000 });
+    expect(screen.getByText('Sintel')).toBeTruthy();
+    expect(screen.getByTestId('time').textContent).toBe('1:05 / 10:00');
+    expect((screen.getByTestId('played') as HTMLElement).style.width).toBe('10.833333333333334%');
+  });
+
+  it('toggles pause with OK and play/pause keys, and keeps the bar up while paused', async () => {
+    const { player } = mount();
+    await flush();
+    press(PLAY); // already playing
+    expect(player.play).toHaveBeenCalledTimes(1);
+    press(ENTER);
+    expect(player.pause).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('paused')).toBeTruthy();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(false);
+    press(PLAY);
+    expect(player.play).toHaveBeenCalledTimes(2);
+    press(PAUSE);
+    press(PAUSE); // already paused
+    expect(player.pause).toHaveBeenCalledTimes(2);
+    press(ENTER);
+    expect(player.play).toHaveBeenCalledTimes(3);
+  });
+
+  it('hides the bar a few seconds after the last key while playing, and any key brings it back', async () => {
+    mount();
+    await flush();
+    await vi.advanceTimersByTimeAsync(4_500);
+    expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(true);
+    press(40); // down: no action of its own
+    expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(false);
+  });
+
+  it('adds up repeated skips and seeks once, clamped to the film', async () => {
+    const { player } = mount();
+    await flush();
+    player.emit({ type: 'time', ms: 30_000 });
+    press(RIGHT);
+    press(RIGHT);
+    press(FF);
+    player.emit({ type: 'time', ms: 31_000 }); // the old position, while the skip settles
+    expect(screen.getByTestId('time').textContent).toBe('1:00 / 10:00');
+    expect(player.seek).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(player.seek).toHaveBeenCalledWith(60_000);
+    press(LEFT);
+    press(REW);
+    for (let i = 0; i < 10; i++) press(LEFT);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(player.seek).toHaveBeenLastCalledWith(0);
+  });
+
+  it('shows buffering, and closes at the end of the film', async () => {
+    const { player, onClose } = mount();
+    await flush();
+    player.emit({ type: 'buffering', on: true });
+    expect(screen.getByRole('status').textContent).toBe('Buffering…');
+    player.emit({ type: 'buffering', on: false });
+    expect(screen.queryByRole('status')).toBeNull();
+    player.emit({ type: 'ended' });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('leaves with Back or Stop and releases the player', async () => {
+    const { player, onClose } = mount();
+    await flush();
+    press(BACK);
+    press(STOP);
+    expect(onClose).toHaveBeenCalledTimes(2);
+    cleanup();
+    expect(player.close).toHaveBeenCalled();
+  });
+
+  it('explains a stream that cannot be played', async () => {
+    const player = fakePlayer();
+    player.open = vi.fn(() => Promise.reject(new Error('PLAYER_ERROR_NOT_SUPPORTED_FILE')));
+    mount(player);
+    await flush();
+    expect(screen.getByRole('alert').textContent).toContain('PLAYER_ERROR_NOT_SUPPORTED_FILE');
+    player.emit({ type: 'error', message: 'PLAYER_ERROR_CONNECTION_FAILED' });
+    expect(screen.getByRole('alert').textContent).toContain('PLAYER_ERROR_CONNECTION_FAILED');
+  });
+});
