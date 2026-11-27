@@ -251,8 +251,16 @@ export function PlayerScreen(props: PlayerScreenProps) {
         <div class="player-bar">
           <div class="player-played" data-testid="played" style={{ width: `${played()}%` }} />
         </div>
-        <div class="player-time" data-testid="time">
-          {formatTime(shown())} / {formatTime(duration())}
+        <div class="player-footer">
+          <div class="player-time" data-testid="time">
+            {formatTime(shown())} / {formatTime(duration())}
+          </div>
+          <div class="player-hints" data-testid="hints">
+            <span>OK {playing() ? 'Pause' : 'Play'}</span>
+            <span>◀ ▶ 10 s</span>
+            <span>▲ Subtitles {cues() === undefined ? 'unavailable' : subtitlesOn() ? 'on' : 'off'}</span>
+            <span>Back Exit</span>
+          </div>
         </div>
       </div>
     </div>

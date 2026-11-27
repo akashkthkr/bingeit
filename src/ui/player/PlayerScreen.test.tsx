@@ -131,9 +131,11 @@ describe('PlayerScreen subtitles', () => {
     await player.seek(8500);
     await vi.advanceTimersByTimeAsync(300);
     expect(screen.getByTestId('subtitle').innerHTML).toBe('Line one<br>Line two');
+    expect(screen.getByTestId('hints').textContent).toBe('OK Pause◀ ▶ 10 s▲ Subtitles onBack Exit');
     press(38);
     expect(screen.queryByTestId('subtitle')).toBeNull();
     expect(screen.getByTestId('toast').textContent).toBe('Subtitles off');
+    expect(screen.getByTestId('hints').textContent).toContain('Subtitles off');
     press(38);
     expect(screen.getByTestId('subtitle')).toBeTruthy();
     expect(screen.getByTestId('toast').textContent).toBe('Subtitles on');
@@ -147,6 +149,9 @@ describe('PlayerScreen subtitles', () => {
     await flush();
     press(38);
     expect(screen.getByTestId('toast').textContent).toBe('No English subtitles found');
+    expect(screen.getByTestId('hints').textContent).toContain('Subtitles unavailable');
+    press(13);
+    expect(screen.getByTestId('hints').textContent).toContain('OK Play');
     cleanup();
     render(() => <PlayerScreen player={fakePlayer()} url="u" title="T" onClose={vi.fn()} subtitles={() => Promise.reject(new Error('offline'))} />);
     await flush();

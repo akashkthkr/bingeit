@@ -38,7 +38,9 @@ p { margin: 0; font-size: 32px; color: var(--muted); }
 .player-title { font-size: 48px; margin: 120px 0 28px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
 .player-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
 .player-played { height: 100%; background: var(--accent); }
-.player-time { margin-top: 18px; font-size: 30px; font-variant-numeric: tabular-nums; color: #dcdce6; }
+.player-footer { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; }
+.player-hints { display: flex; gap: 32px; font-size: 24px; color: #b8b8c6; }
+.player-time {  font-size: 30px; font-variant-numeric: tabular-nums; color: #dcdce6; }
 .player-paused {
   position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px;
   border-radius: 50%; background: rgba(0, 0, 0, 0.55);
