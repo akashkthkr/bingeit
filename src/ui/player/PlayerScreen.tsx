@@ -1,5 +1,7 @@
 import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import type { EngineStatus } from '../../service/engine';
 import { cueAt, type Cue } from '../../shared/subtitles/cues';
+import { LoadingPanel, type LoadingInfo } from '../screens/LoadingPanel';
 import { actionFor } from '../remote/keys';
 import { formatTime } from './format';
 import type { VideoPlayer } from './video-player';
@@ -28,7 +30,13 @@ export interface PlayerScreenProps {
   startAt?: number;
   /** Told the position every so often and on leaving, to remember where to resume. */
   onProgress?(positionMs: number, durationMs: number): void;
+  /** The engine's live state, shown while the picture is not moving. */
+  status?(): Promise<EngineStatus>;
+  backdrop?: string | undefined;
+  subtitle?: string | undefined;
 }
+
+const STATUS_MS = 1000;
 
 export function PlayerScreen(props: PlayerScreenProps) {
   const { player } = props;
@@ -45,6 +53,11 @@ export function PlayerScreen(props: PlayerScreenProps) {
   const [subtitlesOn, setSubtitlesOn] = createSignal(true);
   const [now, setNow] = createSignal(0);
   const [toast, setToast] = createSignal<string | undefined>(undefined);
+  // The picture is moving: the first position report after opening.
+  const [rolling, setRolling] = createSignal(false);
+  const [live, setLive] = createSignal<Omit<LoadingInfo, 'label'>>({});
+  let statusTimer: ReturnType<typeof setTimeout> | undefined;
+  let gone = false;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let tick: ReturnType<typeof setInterval> | undefined;
   let progress: ReturnType<typeof setInterval> | undefined;
@@ -128,9 +141,24 @@ export function PlayerScreen(props: PlayerScreenProps) {
     }
   }
 
+  async function watchEngine(): Promise<void> {
+    if (!rolling() || buffering()) {
+      try {
+        const status = await (props.status as () => Promise<EngineStatus>)();
+        if (status.phase !== 'idle' && status.stats) setLive({ peers: status.stats.peers, discovered: status.stats.discovered, downloadBps: status.stats.downloadBps });
+      } catch {
+        // the engine is busy: ask again
+      }
+    }
+    // An answer that arrives after the player has gone must not start another round.
+    if (!gone) statusTimer = setTimeout(() => void watchEngine(), STATUS_MS);
+  }
+
   onMount(() => {
+    if (props.status) void watchEngine();
     player.onEvent((event) => {
       if (event.type === 'time') {
+        if (started()) setRolling(true);
         if (target() === undefined) setPosition(event.ms);
       } else if (event.type === 'buffering') {
         report(event.on ? 'buffering' : 'buffered');
@@ -166,6 +194,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
   });
 
   onCleanup(() => {
+    gone = true;
+    clearTimeout(statusTimer);
     document.removeEventListener('keydown', onKey);
     clearTimeout(hideTimer);
     clearTimeout(seekTimer);
@@ -180,10 +210,16 @@ export function PlayerScreen(props: PlayerScreenProps) {
 
   return (
     <div class="player">
-      <Show when={buffering()}>
-        <div class="player-buffering" role="status">
-          Buffering…
-        </div>
+      <Show when={!rolling() && !error()}>
+        <LoadingPanel
+          title={props.title}
+          subtitle={props.subtitle}
+          backdrop={props.backdrop}
+          info={{ label: 'Starting playback…', ...live() }}
+        />
+      </Show>
+      <Show when={rolling() && buffering()}>
+        <LoadingPanel title="" overlay info={{ label: 'Buffering', ...live() }} />
       </Show>
       <Show when={error()}>
         {(message) => (
@@ -207,7 +243,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
           </div>
         )}
       </Show>
-      <div class={`player-overlay${visible() ? '' : ' hidden'}`} data-testid="overlay">
+      <div class={`player-overlay${visible() && rolling() ? '' : ' hidden'}`} data-testid="overlay">
         <h1 class="player-title">{props.title}</h1>
         <div class="player-bar">
           <div class="player-played" data-testid="played" style={{ width: `${played()}%` }} />

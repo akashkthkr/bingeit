@@ -4,7 +4,9 @@ import type { EngineStatus } from '../../service/engine';
 import type { EngineClient } from '../service-client';
 import { Starting } from './Starting';
 
-const stats = { peers: 3, discovered: 9, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, errors: 0 };
+const stats = { peers: 3, discovered: 9, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, downloadBps: 2 * 1048576, errors: 0 };
+const label = () => screen.getByTestId('loading-label').textContent;
+const live = () => screen.getByTestId('loading-stats').textContent;
 function client(statuses: EngineStatus[]): EngineClient {
   return {
     play: vi.fn(),
@@ -30,11 +32,13 @@ describe('Starting', () => {
       { phase: 'ready', id: 'x', stats, name: 'Sintel', fileIndex: 5, files: [], fileLength: 100 * 1048576, bufferedBytes: 8 * 1048576 },
     ]);
     const onReady = vi.fn();
-    render(() => <Starting engine={engine} title="Sintel" onReady={onReady} onCancel={vi.fn()} />);
+    render(() => <Starting engine={engine} title="Sintel" subtitle="S1 E1" backdrop="b" onReady={onReady} onCancel={vi.fn()} />);
     await vi.advanceTimersByTimeAsync(0);
-    expect(screen.getByRole('status').textContent).toBe('Finding peers… · 3 connected');
+    expect(label()).toBe('Connecting to peers…');
+    expect(live()).toBe('3 peers connected · 2.0 MB/s · 9 found');
+    expect(screen.getByText('S1 E1')).toBeTruthy();
     await vi.advanceTimersByTimeAsync(500);
-    expect(screen.getByRole('status').textContent).toBe('Buffering 25% · 3 connected');
+    expect(label()).toBe('Buffering 25%');
     expect(onReady).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(500);
     expect(onReady).toHaveBeenCalledWith('x');
@@ -58,9 +62,10 @@ describe('Starting', () => {
     (engine.status as ReturnType<typeof vi.fn>).mockImplementationOnce(() => Promise.reject(new Error('down')));
     render(() => <Starting engine={engine} title="T" onReady={vi.fn()} onCancel={vi.fn()} />);
     await vi.advanceTimersByTimeAsync(0);
-    expect(screen.getByRole('status').textContent).toBe('Finding peers…');
+    expect(label()).toBe('Connecting to peers…');
+    expect(live()).toBe('');
     await vi.advanceTimersByTimeAsync(1500);
-    expect(screen.getByRole('status').textContent).toBe('Finding peers… · 3 connected');
+    expect(live()).toBe('3 peers connected · 2.0 MB/s · 9 found');
     press(40); // not Back
   });
 });

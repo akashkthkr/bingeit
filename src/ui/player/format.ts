@@ -8,3 +8,8 @@ export function formatTime(ms: number): string {
   const s = total % 60;
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
+
+/** 4.2 MB/s, 820 KB/s or 0 KB/s. */
+export function formatSpeed(bytesPerSecond: number): string {
+  return bytesPerSecond >= 1048576 ? `${(bytesPerSecond / 1048576).toFixed(1)} MB/s` : `${Math.round(bytesPerSecond / 1024)} KB/s`;
+}

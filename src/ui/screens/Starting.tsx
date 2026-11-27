@@ -2,41 +2,51 @@ import { Show, createSignal, onCleanup, onMount } from 'solid-js';
 import type { EngineStatus } from '../../service/engine';
 import { actionFor } from '../remote/keys';
 import type { EngineClient } from '../service-client';
+import { LoadingPanel, type LoadingInfo } from './LoadingPanel';
 
 const POLL_MS = 500;
 /** Opened before this much of the film is here, the TV's player gives up waiting (PLAYER_ERROR_CONNECTION_FAILED). */
 export const PREBUFFER_BYTES = 8 * 1048576;
 
-/** Between choosing a title and playing it: peers and metadata are being found. */
-export function Starting(props: { engine: EngineClient; title: string; onReady(id: string): void; onCancel(): void }) {
-  const [peers, setPeers] = createSignal<number | undefined>(undefined);
+export interface StartingProps {
+  engine: EngineClient;
+  title: string;
+  subtitle?: string | undefined;
+  backdrop?: string | undefined;
+  onReady(id: string): void;
+  onCancel(): void;
+}
+
+/** Between choosing a title and playing it: peers, metadata and the first minutes are being fetched. */
+export function Starting(props: StartingProps) {
+  const [info, setInfo] = createSignal<LoadingInfo>({ label: 'Connecting to peers…' });
   const [problem, setProblem] = createSignal<string | undefined>(undefined);
-  const [buffering, setBuffering] = createSignal<number | undefined>(undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
 
   function judge(status: EngineStatus): boolean {
     if (status.phase === 'idle') return false;
-    setPeers(status.stats?.peers);
+    const live = status.stats ? { peers: status.stats.peers, discovered: status.stats.discovered, downloadBps: status.stats.downloadBps } : {};
     if (status.phase === 'failed') {
       setProblem(status.error);
       return true;
     }
-    if (status.phase === 'ready') {
-      if (status.fileIndex === undefined) {
-        setProblem('This title has no video file BingeIt can play.');
-        return true;
-      }
-      const target = Math.min(PREBUFFER_BYTES, status.fileLength as number);
-      const have = status.bufferedBytes as number;
-      if (have < target) {
-        setBuffering(Math.floor((100 * have) / target));
-        return false;
-      }
-      props.onReady(status.id);
+    if (status.phase === 'finding') {
+      setInfo({ label: 'Connecting to peers…', ...live });
+      return false;
+    }
+    if (status.fileIndex === undefined) {
+      setProblem('This title has no video file BingeIt can play.');
       return true;
     }
-    return false;
+    const target = Math.min(PREBUFFER_BYTES, status.fileLength as number);
+    const have = status.bufferedBytes as number;
+    if (have < target) {
+      setInfo({ label: 'Buffering', percent: Math.floor((100 * have) / target), ...live });
+      return false;
+    }
+    props.onReady(status.id);
+    return true;
   }
 
   async function poll(): Promise<void> {
@@ -65,19 +75,18 @@ export function Starting(props: { engine: EngineClient; title: string; onReady(i
 
   return (
     <main class="starting">
-      <h1>{props.title}</h1>
       <Show
         when={problem()}
-        fallback={
-          <p role="status">
-            {buffering() === undefined ? 'Finding peers…' : `Buffering ${buffering()}%`}
-            {peers() === undefined ? '' : ` · ${peers()} connected`}
-          </p>
-        }
+        fallback={<LoadingPanel title={props.title} subtitle={props.subtitle} backdrop={props.backdrop} info={info()} />}
       >
-        {(message) => <p role="alert">{message()}</p>}
+        {(message) => (
+          <div class="starting-problem">
+            <h1>{props.title}</h1>
+            <p role="alert">{message()}</p>
+            <p class="hint">Press Back to choose another version.</p>
+          </div>
+        )}
       </Show>
-      <p class="hint">Back to cancel</p>
     </main>
   );
 }

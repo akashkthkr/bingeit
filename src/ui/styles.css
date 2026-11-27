@@ -46,7 +46,6 @@ p { margin: 0; font-size: 32px; color: var(--muted); }
 .player-paused::before, .player-paused::after { content: ''; position: absolute; top: 34px; width: 14px; height: 52px; border-radius: 3px; background: #fff; }
 .player-paused::before { left: 40px; }
 .player-paused::after { right: 40px; }
-.player-buffering { position: absolute; top: 80px; right: 120px; padding: 16px 28px; border-radius: 12px; background: rgba(0, 0, 0, 0.6); font-size: 28px; }
 .player-error { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 160px; background: rgba(0, 0, 0, 0.8); }
 .player-error h2 { font-size: 56px; margin: 0 0 20px; }
 .player-error p { margin-top: 12px; }
@@ -122,3 +121,26 @@ p { margin: 0; font-size: 32px; color: var(--muted); }
   color: #fff; text-shadow: 0 0 6px #000, 0 2px 4px #000, 0 0 2px #000; transition: bottom 300ms ease-out; }
 .subtitle.raised { bottom: 260px; }
 .player-toast { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); padding: 16px 32px; border-radius: 12px; background: rgba(0, 0, 0, 0.7); font-size: 28px; }
+
+/* Loading: from Play until the picture moves, and over video while it buffers. */
+.starting { padding: 0; }
+.starting-problem { padding: 160px 120px; }
+.loading-panel { position: fixed; inset: 0; background-color: var(--bg); background-size: cover; background-position: center; z-index: 5; }
+.loading-shade { position: absolute; inset: 0; background: linear-gradient(to right, rgba(11, 11, 15, 0.95) 0%, rgba(11, 11, 15, 0.75) 50%, rgba(11, 11, 15, 0.45) 100%); }
+.loading-body { position: absolute; left: 120px; bottom: 160px; width: 900px; }
+.loading-body h1 { font-size: 72px; margin-bottom: 12px; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.6); }
+.loading-subtitle { font-size: 34px; color: #d6d6e0; margin-bottom: 40px; }
+.loading-status { display: flex; align-items: center; gap: 20px; font-size: 36px; font-weight: 600; color: var(--text); margin-bottom: 20px; }
+.spinner { width: 36px; height: 36px; border-radius: 50%; border: 5px solid rgba(255, 255, 255, 0.2); border-top-color: var(--accent); animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-bar { position: relative; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.loading-fill { height: 100%; border-radius: 5px; background: var(--accent); transition: width 400ms ease-out; }
+.loading-fill.indeterminate { position: absolute; animation: sweep 1.4s ease-in-out infinite; }
+@keyframes sweep { from { left: -30%; } to { left: 100%; } }
+.loading-stats { margin-top: 20px; font-size: 28px; color: #c8c8d4; font-variant-numeric: tabular-nums; }
+/* Over video: compact, the picture stays visible. */
+.loading-panel.overlay { inset: auto; top: 72px; right: 120px; width: 560px; height: auto; border-radius: 16px; background: rgba(0, 0, 0, 0.72); }
+.loading-panel.overlay .loading-shade { display: none; }
+.loading-panel.overlay .loading-body { position: static; width: auto; padding: 28px 32px; }
+.loading-panel.overlay .loading-status { font-size: 30px; }
+.loading-panel.overlay .loading-stats { font-size: 24px; }

@@ -34,6 +34,54 @@ afterEach(() => {
 
 const reports: string[] = [];
 
+describe('PlayerScreen while the picture is not moving', () => {
+  const stats = { peers: 4, discovered: 300, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, downloadBps: 3 * 1048576, errors: 0 };
+
+  it('shows the title art and live swarm until playback starts, never a blank screen or 0:00 / 0:00', async () => {
+    const player = fakePlayer();
+    const status = vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'x', stats }));
+    render(() => <PlayerScreen player={player} url="u" title="Sintel" subtitle="2010" backdrop="b" onClose={vi.fn()} status={status} />);
+    await flush();
+    expect(screen.getByTestId('loading-label').textContent).toBe('Starting playback…');
+    expect(screen.getByTestId('loading-stats').textContent).toBe('4 peers connected · 3.0 MB/s · 300 found');
+    expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(true);
+    player.emit({ type: 'time', ms: 40 });
+    expect(screen.queryByTestId('loading-label')).toBeNull();
+    expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(false);
+    const before = status.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(status.mock.calls.length).toBe(before); // not polled while playing smoothly
+    player.emit({ type: 'buffering', on: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(screen.getByTestId('loading-label').textContent).toBe('Buffering');
+    expect(status.mock.calls.length).toBe(before + 1);
+  });
+
+  it('ignores position reports from before the stream opened, and an engine answer after leaving', async () => {
+    const player = fakePlayer();
+    let opened!: (v: { durationMs: number }) => void;
+    player.open = vi.fn(() => new Promise<{ durationMs: number }>((r) => (opened = r)));
+    let answer!: (s: { phase: 'idle' }) => void;
+    const status = vi.fn(() => new Promise<{ phase: 'idle' }>((r) => (answer = r)));
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} status={status} />);
+    player.emit({ type: 'time', ms: 0 }); // before open: not yet rolling
+    opened({ durationMs: 1000 });
+    await flush();
+    expect(screen.getByTestId('loading-label').textContent).toBe('Starting playback…');
+    cleanup();
+    answer({ phase: 'idle' });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(status).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps going when the engine is briefly unreachable or idle', async () => {
+    const status = vi.fn().mockRejectedValueOnce(new Error('busy')).mockResolvedValue({ phase: 'idle' });
+    render(() => <PlayerScreen player={fakePlayer()} url="u" title="T" onClose={vi.fn()} status={status} />);
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(screen.getByTestId('loading-stats').textContent).toBe('');
+  });
+});
+
 describe('PlayerScreen resume', () => {
   it('starts where it was stopped and reports progress while playing and on leaving', async () => {
     const player = fakePlayer();
@@ -73,6 +121,7 @@ describe('PlayerScreen subtitles', () => {
     await player.seek(1500);
     await vi.advanceTimersByTimeAsync(300);
     expect(screen.getByTestId('subtitle').textContent).toBe('Hello');
+    player.emit({ type: 'time', ms: 1500 });
     expect(screen.getByTestId('subtitle').classList.contains('raised')).toBe(true); // above the bar while it shows
     await vi.advanceTimersByTimeAsync(4_500);
     expect(screen.getByTestId('subtitle').classList.contains('raised')).toBe(false);
@@ -127,6 +176,7 @@ describe('PlayerScreen', () => {
   it('toggles pause with OK and play/pause keys, and keeps the bar up while paused', async () => {
     const { player } = mount();
     await flush();
+    player.emit({ type: 'time', ms: 0 });
     press(PLAY); // already playing
     expect(player.play).toHaveBeenCalledTimes(1);
     press(ENTER);
@@ -144,8 +194,9 @@ describe('PlayerScreen', () => {
   });
 
   it('hides the bar a few seconds after the last key while playing, and any key brings it back', async () => {
-    mount();
+    const { player } = mount();
     await flush();
+    player.emit({ type: 'time', ms: 0 });
     await vi.advanceTimersByTimeAsync(4_500);
     expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(true);
     press(40); // down: no action of its own
@@ -174,10 +225,11 @@ describe('PlayerScreen', () => {
   it('shows buffering, and closes at the end of the film', async () => {
     const { player, onClose } = mount();
     await flush();
+    player.emit({ type: 'time', ms: 0 });
     player.emit({ type: 'buffering', on: true });
-    expect(screen.getByRole('status').textContent).toBe('Buffering…');
+    expect(screen.getByTestId('loading-label').textContent).toBe('Buffering');
     player.emit({ type: 'buffering', on: false });
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByTestId('loading-label')).toBeNull();
     player.emit({ type: 'ended' });
     expect(onClose).toHaveBeenCalled();
     expect(reports.slice(-4)).toEqual(['player: opened, 600000 ms', 'player: buffering', 'player: buffered', 'player: ended']);

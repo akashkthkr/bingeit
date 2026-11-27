@@ -70,7 +70,16 @@ export function App(props: AppProps) {
       case 'detail':
         return <Detail catalog={props.catalog} card={entry.card} bandwidthBps={props.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS} onPlay={play} onBack={pop} />;
       case 'starting':
-        return <Starting engine={props.engine} title={entry.request.title} onReady={(id) => replaceTop({ kind: 'playing', request: entry.request, id })} onCancel={stopPlaying} />;
+        return (
+          <Starting
+            engine={props.engine}
+            title={entry.request.card.name}
+            subtitle={entry.request.episodeTitle}
+            backdrop={entry.request.card.background}
+            onReady={(id) => replaceTop({ kind: 'playing', request: entry.request, id })}
+            onCancel={stopPlaying}
+          />
+        );
       case 'playing':
         // The video plane sits behind the page: let it show through.
         document.body.classList.add('playing');
@@ -84,6 +93,9 @@ export function App(props: AppProps) {
             subtitles={() => loadSubtitles(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText)}
             startAt={props.history.resumeAt(entry.request.playKey)}
             onProgress={(position, duration) => remember(entry.request, position, duration)}
+            status={props.engine.status}
+            subtitle={entry.request.episodeTitle}
+            backdrop={entry.request.card.background}
           />
         );
       case 'problem':
