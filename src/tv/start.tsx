@@ -57,6 +57,8 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const probe = init.dev ? createFrameProbe({ requestAnimationFrame: (f) => scope.requestAnimationFrame(() => f(now())), now }, engine.log, watchWorkerTasks(scope as TaskScope, now)) : undefined;
   const keys = createKeyHub(now, probe ? (at, ms) => probe.key(at, ms) : undefined);
   if (init.dev) {
+    // For looking inside from a debugger attached to the worker.
+    (scope as { bingeit?: unknown }).bingeit = { stage };
     probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
     probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
   }

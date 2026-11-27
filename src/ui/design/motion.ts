@@ -12,6 +12,11 @@ export const REST_MS = 300;
  * is spent loading. Short enough to gain time, long enough that a fast skim loads nothing.
  */
 export const AIM_MS = 150;
+/**
+ * This long after a rest, its own motion (the widening, the top section rising) has ended: work for the
+ * next moves starts then, so it never shares a frame with that motion.
+ */
+export const CALM_MS = 400;
 /** And this long before the top section looks up quality badges. */
 export const BADGES_REST_MS = 700;
 /** The curve every motion follows. */

@@ -3,7 +3,7 @@
 import { createEffect, createMemo, createSelector, createSignal, on, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { TitleCard } from '../../shared/catalog/catalog';
-import { AIM_MS, BADGES_REST_MS, PREVIEW_REST_MS, REST_MS } from '../design/motion';
+import { AIM_MS, BADGES_REST_MS, CALM_MS, PREVIEW_REST_MS, REST_MS } from '../design/motion';
 import { LAYOUT, SIZE } from '../design/tokens';
 import type { BrowseTabProps, RowSpec } from './BrowseTab';
 
@@ -95,6 +95,18 @@ export function createBrowseState(props: BrowseStateProps) {
     }),
   );
 
+  /** Where focus rested, once that rest's own motion has ended (CALM_MS): the next moves are readied then. */
+  const [calm, setCalm] = createSignal<string | undefined>(undefined);
+  createEffect(
+    on(
+      () => settled().at,
+      (at) => {
+        const timer = setTimeout(() => setCalm(at), CALM_MS);
+        onCleanup(() => clearTimeout(timer));
+      },
+    ),
+  );
+
   // Each key touches only what changes: with selectors, a move notifies the tile losing focus and the one
   // gaining it, not every tile (on the TV, re-running every tile's bindings cost ~50-70 ms a key).
   const isFocused = createSelector(where);
@@ -183,5 +195,5 @@ export function createBrowseState(props: BrowseStateProps) {
   const offset = () => (r() < 0 ? 0 : (tops()[r()] as number));
   const stepOf = (line: Line) => (line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep);
 
-  return { rows, tops, r, col, where, settled, aimed, settledBadges, neighbours, around, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
+  return { rows, tops, r, col, where, settled, aimed, calm, settledBadges, neighbours, around, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
 }

@@ -1,7 +1,8 @@
 # Loading: what loads when, without ever costing a frame
 
 Design note, 2026-11-27. Product owner: "Butter smooth is not a north star, it's a P0 from day 0",
-and "reduce the perceived lag". Status: proposed, for the go.
+and "reduce the perceived lag". Status: the widening's part is built (the focused title's images on a pause, the small stand-in,
+the titles one key away after each rest); the scheduler, reading order and the persistent player are not.
 
 ## The two goals, and how we measure them
 

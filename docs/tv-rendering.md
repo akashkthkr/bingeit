@@ -171,6 +171,18 @@ or two of that, which no viewer would see. The late frames come from work that l
 whatever draws it: a key between rows making nodes (10-83 ms), the tree update after many nodes change (up to
 10 ms), and uploads at the rest. Lightning stays; that work moves out of the moving frames.
 
+### What followed (on a laptop; to be measured on the TV)
+
+- **One widened view per row** (`src/tv/home/Wide.tsx`). A tile is its ground, its poster and what sits on
+  the poster. The backdrop, shade and logo of the widened tile are one view per row, made with the row and
+  moved to the tile that rests. Tiles far off the screen are placed, not animated, when one widens.
+- **Fading an image in when it is ready.** A node hears its image has loaded whether or not it is showing
+  it, as soon as the image is set. So the view records which image it has ready and shows it only when it
+  is both wanted and ready (`createReady`), rather than animating on the event.
+- **A worker profile on a laptop.** A debugger attached to the drawing worker (Chrome's protocol,
+  `Target.setAutoAttach`) gives a CPU profile per burst of keys: the same proportions as the TV at a
+  fiftieth of the cost, without the TV. Development builds expose the stage as `self.bingeit` for it.
+
 ## Risks and how we check them
 
 - **GPU memory:** a texture budget in the renderer, with decoded backdrops limited as in

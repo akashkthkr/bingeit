@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { StreamOption } from '../../shared/catalog/streams';
 import { LAYOUT, SIZE, u } from '../design/tokens';
-import { AIM_MS } from '../design/motion';
+import { AIM_MS, CALM_MS } from '../design/motion';
 import { BrowseTab, PREVIEW_REST_MS, REST_MS, type RowSpec } from './BrowseTab';
 import { badgesFrom, runtimeText } from './meta';
 
@@ -313,13 +313,17 @@ describe('BrowseTab loading ahead', () => {
     expect(document.querySelector('.tile.expanded')).toBeNull(); // still before the rest
   });
 
-  it('fetches, at each rest, the titles one key away in full and the small backdrops along the row', () => {
+  it('fetches, after each rest, the titles one key away in full and the small backdrops along the row', () => {
     const preload = { now: vi.fn(), ahead: vi.fn() };
     const row = (id: string, n: number) => ({ id, title: id, items: Array.from({ length: n }, (_, k) => film(`${id}${k}`)) });
     mount([row('a', 2), row('b', 8), { id: 'c', title: 'c', items: [card('plain')] }], { preload });
     press(DOWN);
     for (let k = 0; k < 5; k++) press(RIGHT);
     vi.advanceTimersByTime(REST_MS);
+    preload.ahead.mockClear();
+    vi.advanceTimersByTime(CALM_MS - 1);
+    expect(preload.ahead).not.toHaveBeenCalled(); // not while the tile is still widening
+    vi.advanceTimersByTime(1);
     const atRest = preload.ahead.mock.lastCall?.[0] as Array<string | undefined>;
     // Each side, then where Up and Down land: small, full, logo (none here).
     expect(atRest.slice(0, 12)).toEqual([small('b4'), bg('b4'), undefined, small('b6'), bg('b6'), undefined, small('a0'), bg('a0'), undefined, undefined, 'b/plain', undefined]);

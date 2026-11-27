@@ -3,7 +3,7 @@
 // browse-state): the focused title fixed at the top, rows of posters sliding beneath it under one still
 // focus ring.
 import { For, Show, Text, View } from '@solidtv/solid';
-import { createEffect, on } from 'solid-js';
+import { createEffect, createMemo, on } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { BrowseTabProps } from '../../ui/browse/BrowseTab';
 import { SMALL_REACH, createBrowseState, type Line } from '../../ui/browse/browse-state';
@@ -13,13 +13,16 @@ import { useKeys } from '../keys';
 import type { Hint } from '../images/hint';
 import { textStyle } from '../text';
 import { Hero, heroImages } from './Hero';
-import { Tile, wideImages } from './Tile';
+import { Tile } from './Tile';
+import { Wide, wideImages } from './Wide';
 
 const slide = { duration: SLIDE_MS, easing: EASE };
 const widen = { duration: WIDEN_MS, easing: EASE };
 /** Rows above the focused one fade out under the hero (the CSS: 220 ms). */
 const fade = { duration: 220 };
 const SKELETONS = [0, 1, 2, 3, 4, 5];
+/** Tiles this close to the focused one are in or near the screen. */
+const NEAR_TILES = 7;
 /** Between a row's title and its note. */
 const NOTE_GAP = 16;
 
@@ -33,8 +36,8 @@ export function Rows(props: RowsProps) {
   const state = createBrowseState(props);
   useKeys(state.key, () => props.enabled?.() ?? true);
   // What the next moments show is readied before they come (docs/loading.md): decoded, and on the GPU
-  // while nothing moves. The focused title's images as soon as focus pauses on it; at each rest those of
-  // the titles one key away, and the small backdrops further along the row.
+  // while nothing moves. The focused title's images as soon as focus pauses on it; after each rest, once
+  // its motion has ended, those of the titles one key away and the small backdrops further along the row.
   const shown = (card: TitleCard) => {
     const hero = heroImages(card, props.image);
     const wide = wideImages(card, props.image);
@@ -42,7 +45,7 @@ export function Rows(props: RowsProps) {
   };
   const prepare = (srcs: Array<string | undefined>) => props.prepare?.(srcs.filter((src): src is string => src !== undefined));
   createEffect(on(state.aimed, (card) => card && prepare(shown(card))));
-  createEffect(on(() => state.settled().at, () => prepare([...state.neighbours().flatMap(shown), ...state.around(SMALL_REACH).map((card) => wideImages(card, props.image).small)])));
+  createEffect(on(state.calm, () => prepare([...state.neighbours().flatMap(shown), ...state.around(SMALL_REACH).map((card) => wideImages(card, props.image).small)])));
   return (
     <View w={CANVAS.width} h={CANVAS.height} color={COLOR.bg}>
       {/* A container made once, so the hero is drawn under the rows. */}
@@ -63,6 +66,9 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
   const step = state.stepOf(line);
   const wide = state.wideIn(line, i);
   const top10 = line.spec.type === 'top10';
+  /** The tile last widened in this row (the first until then): the row's Wide stays on it while it closes. */
+  const last = createMemo<number>((before) => (wide() >= 0 ? wide() : before), 0);
+  const lastCard = () => (line.grid ? undefined : line.items?.[last()]);
   return (
     <View y={state.tops()[i()] as number} w={CANVAS.width} h={SIZE.rowHeight} alpha={i() < state.r() ? 0 : 1} transition={{ alpha: fade }}>
       <Show when={line.title}>
@@ -89,6 +95,7 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
                     card={card}
                     x={c() * step + (wide() >= 0 && c() > wide() ? LAYOUT.wideExtra : 0)}
                     wide={wide() === c()}
+                    near={Math.abs(c() - state.col(line)) <= NEAR_TILES}
                     rank={top10 ? c() + 1 : undefined}
                     progress={props.progressOf?.(card)}
                     kindChip={!!props.kindChips}
@@ -98,6 +105,8 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
               </For>
             )}
           </Show>
+          {/* Over the tiles: the row's one widened view, on the tile that rests. */}
+          <Show when={lastCard()}>{(card) => <Wide card={card()} x={last() * step + (top10 ? SIZE.rankWidth : 0)} open={wide() >= 0} progress={props.progressOf?.(card())} image={props.image} />}</Show>
         </View>
         {/* The focus ring, drawn once and still: the focused tile always sits here (the strip slides under it). */}
         <Show when={state.isFocusedRow(i())}>
