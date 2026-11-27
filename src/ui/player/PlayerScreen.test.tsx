@@ -256,6 +256,17 @@ describe('PlayerScreen', () => {
     expect(reports.slice(-2)).toEqual(['player: open failed: PLAYER_ERROR_NOT_SUPPORTED_FILE', 'player: error PLAYER_ERROR_CONNECTION_FAILED']);
   });
 
+  it('hands a stream that breaks mid-film to onLost instead of showing an error', async () => {
+    const player = fakePlayer();
+    const onLost = vi.fn();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} onLost={onLost} />);
+    await flush();
+    player.emit({ type: 'time', ms: 5000 });
+    player.emit({ type: 'error', message: 'PLAYER_ERROR_CONNECTION_FAILED' });
+    expect(onLost).toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('plays without anywhere to report to', async () => {
     const player = fakePlayer();
     render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} />);

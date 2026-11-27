@@ -110,6 +110,52 @@ describe('App', () => {
     expect(history.resumeAt('tt1')).toBe(700_000);
   });
 
+  it('restarts the engine and resumes when the stream breaks mid-film', async () => {
+    const history = memory();
+    const e = engine();
+    const players: VideoPlayer[] = [];
+    const make = () => {
+      const p = player();
+      (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 6_000_000 });
+      p.currentMs = () => 900_000;
+      let listener: (ev: unknown) => void = () => {};
+      p.onEvent = (l) => void (listener = l as never);
+      Object.assign(p, { emit: (ev: unknown) => listener(ev) });
+      players.push(p);
+      return p;
+    };
+    const connect = vi.fn(() => Promise.resolve(health));
+    render(() => <App connect={connect} engine={e} catalog={catalog()} createPlayer={make} fetchText={fetchText} history={history} />);
+    await tick();
+    press(OK);
+    await tick();
+    press(OK);
+    await tick();
+    const first = players[0] as VideoPlayer & { emit(ev: unknown): void };
+    first.emit({ type: 'time', ms: 900_000 });
+    first.emit({ type: 'error', message: 'PLAYER_ERROR_CONNECTION_FAILED' });
+    await tick();
+    await tick();
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(e.play).toHaveBeenCalledTimes(2);
+    expect(players).toHaveLength(2);
+    expect(players[1]!.seek).toHaveBeenCalledWith(900_000);
+    cleanup();
+    const failing = vi.fn().mockResolvedValueOnce(health).mockRejectedValue(new Error('The BingeIt engine did not start'));
+    players.length = 0;
+    render(() => <App connect={failing} engine={engine()} catalog={catalog()} createPlayer={make} fetchText={fetchText} history={memory()} />);
+    await tick();
+    press(OK);
+    await tick();
+    press(OK);
+    await tick();
+    const again = players[0] as VideoPlayer & { emit(ev: unknown): void };
+    again.emit({ type: 'time', ms: 1000 });
+    again.emit({ type: 'error', message: 'x' });
+    await tick();
+    expect(screen.getByRole('alert').textContent).toBe('The BingeIt engine did not start');
+  });
+
   it('opens search from home, and only the screen on top hears the remote', async () => {
     const c = catalog();
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} />);

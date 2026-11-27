@@ -54,6 +54,16 @@ export function App(props: AppProps) {
     props.engine.play(request.magnet, request.fileIndex).catch((error: Error) => replaceTop({ kind: 'problem', message: error.message }));
   }
 
+  /** The TV stopped the engine mid-film: start it again and resume where it broke. */
+  function recover(request: PlayRequest): void {
+    document.body.classList.remove('playing');
+    replaceTop({ kind: 'starting', request });
+    props
+      .connect()
+      .then(() => props.engine.play(request.magnet, request.fileIndex))
+      .catch((error: Error) => replaceTop({ kind: 'problem', message: error.message }));
+  }
+
   function stopPlaying(): void {
     document.body.classList.remove('playing');
     pop();
@@ -94,6 +104,7 @@ export function App(props: AppProps) {
             startAt={props.history.resumeAt(entry.request.playKey)}
             onProgress={(position, duration) => remember(entry.request, position, duration)}
             status={props.engine.status}
+            onLost={() => recover(entry.request)}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
           />

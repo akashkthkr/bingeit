@@ -34,6 +34,8 @@ export interface PlayerScreenProps {
   status?(): Promise<EngineStatus>;
   backdrop?: string | undefined;
   subtitle?: string | undefined;
+  /** The stream broke after playing (the engine was stopped by the TV): reconnect instead of showing an error. */
+  onLost?(): void;
 }
 
 const STATUS_MS = 1000;
@@ -168,7 +170,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
         props.onClose();
       } else {
         report(`error ${event.message}`);
-        setError(event.message);
+        if (rolling() && props.onLost) props.onLost();
+        else setError(event.message);
       }
     });
     document.addEventListener('keydown', onKey);
