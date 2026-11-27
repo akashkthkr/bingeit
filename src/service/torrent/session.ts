@@ -62,6 +62,12 @@ export interface SessionStats {
   /** Bytes per second over the last few seconds. */
   downloadBps: number;
   errors: number;
+  /** Internals, for diagnosing a stalled download. */
+  pendingBytes?: number;
+  assembling?: number;
+  requests?: number;
+  playhead?: number;
+  wanted?: number;
 }
 
 export interface Session {
@@ -151,13 +157,17 @@ export function openSession(options: SessionOptions): Session {
     if (picker === undefined || peers.get(peer.id) !== peer || !peer.handshaken || peer.wire.peerChoking) return;
     // Pieces in RAM (being assembled, checked or written) stay within budget: past it, only
     // pieces already started get more blocks, and the disk catches up. One piece always may.
+    // Peers that stall are dropped after requestTimeoutMs, freeing what they held.
     const { pieceLength } = info as TorrentInfo;
+    const wanted = order();
+    // Half-built pieces the player has moved past are dropped, so they stop holding RAM.
+    const keep = new Set(wanted);
+    for (const piece of picker.active()) if (!keep.has(piece)) picker.reset(piece);
     const inRam = pendingBytes + picker.active().length * pieceLength;
     const room = Math.floor(((options.maxPendingBytes ?? PENDING_BYTES) - inRam) / pieceLength);
     const picks = picker.pick(peer.id, {
       maxNew: inRam === 0 ? Math.max(1, room) : Math.max(0, room),
-      mustStart: playhead,
-      order: order(),
+      order: wanted,
       peerHas: (piece) => peer.wire.peerPieces.get(piece),
       have: has,
       max: pipeline - peer.inFlight,
@@ -408,7 +418,13 @@ export function openSession(options: SessionOptions): Session {
       while (arrivals.length > 0 && (arrivals[0] as { at: number }).at < since) arrivals.shift();
       const recent = arrivals.reduce((sum, a) => sum + a.bytes, 0);
       const downloadBps = Math.round(recent / (SPEED_WINDOW_MS / 1000));
-      return { peers: handshaken, discovered: known.size, verifiedPieces, badPieces, evictedPieces, downloadedBytes, downloadBps, errors };
+      let requests = 0;
+      for (const peer of peers.values()) requests += peer.inFlight;
+      return {
+        peers: handshaken, discovered: known.size, verifiedPieces, badPieces, evictedPieces, downloadedBytes, downloadBps, errors,
+        pendingBytes, assembling: picker === undefined ? 0 : picker.active().length, requests, playhead,
+        wanted: store === undefined ? 0 : order().length,
+      };
     },
     async close() {
       if (closed) return;

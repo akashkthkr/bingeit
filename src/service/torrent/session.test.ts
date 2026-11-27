@@ -341,6 +341,30 @@ describe('openSession', () => {
     expectBytes(tail, t.data.subarray(5 * PIECE));
   });
 
+  it('keeps downloading ahead while the player reads cached pieces, dropping pieces it moved past', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(10 * PIECE, 25) }], PIECE);
+    // A first run caches pieces 3 and 4.
+    const first = open({ source: { torrent: t.torrent } });
+    first.addPeer(await seed(t, { missing: [0, 1, 2, 5, 6, 7, 8, 9] }));
+    const film = (await first.ready()).files[0]!;
+    await readAll(first.createReadStream(film, { start: 3 * PIECE, end: 5 * PIECE - 1 }));
+    await first.close();
+    await Promise.all(seeders.splice(0).map((s) => s.stop()));
+    // Now a stalled peer holds pieces 0 and 1, filling the RAM budget, and the player reads from piece 3.
+    const session = open({ source: { torrent: t.torrent }, maxPendingBytes: 2 * PIECE });
+    await session.ready();
+    session.addPeer(await seed(t, { stallAfterBlocks: 0 }));
+    session.prefetch(film);
+    await new Promise((r) => setTimeout(r, 50));
+    session.addPeer(await seed(t));
+    const stream = session.createReadStream(film, { start: 3 * PIECE });
+    await new Promise<void>((resolve) => stream.once('data', () => resolve())); // piece 3, from the cache
+    stream.pause();
+    for (let i = 0; i < 100 && session.stats().downloadedBytes < 2 * PIECE; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(session.stats().downloadedBytes).toBeGreaterThanOrEqual(2 * PIECE); // pieces 5 and on keep coming
+    stream.destroy();
+  });
+
   it('drops a peer that sends garbage', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(PIECE, 13) }], PIECE);
     const session = open({ source: { torrent: t.torrent } });

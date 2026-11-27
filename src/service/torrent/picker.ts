@@ -29,8 +29,6 @@ export interface PickOptions {
   urgent?: number;
   /** How many pieces not yet started this pick may start (to bound RAM). */
   maxNew?: number;
-  /** A piece that may start whatever maxNew says: the one the player is waiting for. */
-  mustStart?: number;
 }
 
 export interface Received {
@@ -80,7 +78,7 @@ export class Picker {
     return started;
   }
 
-  pick(peer: string, { order, peerHas, have, max, urgent = 0, maxNew = Infinity, mustStart }: PickOptions): BlockRequest[] {
+  pick(peer: string, { order, peerHas, have, max, urgent = 0, maxNew = Infinity }: PickOptions): BlockRequest[] {
     const out: BlockRequest[] = [];
     let started = 0;
     const take = (piece: number, a: Assembly, block: number) => {
@@ -91,8 +89,7 @@ export class Picker {
       if (out.length >= max) return out;
       if (have(piece) || !peerHas(piece)) continue;
       const fresh = !this.assemblies.has(piece);
-      // The piece the player waits for may always start: otherwise stalled pieces elsewhere could fill the budget for good.
-      const a = this.assembly(piece, piece === mustStart || started < maxNew);
+      const a = this.assembly(piece, started < maxNew);
       if (a === undefined) continue;
       if (fresh) started++;
       for (let b = 0; b < a.received.length && out.length < max; b++) {
