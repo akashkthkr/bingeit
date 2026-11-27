@@ -6,6 +6,11 @@ import { moveFocus, type Focus } from '../remote/focus';
 import { useKeys } from '../remote/use-keys';
 
 export interface PlayRequest {
+  /** The title it belongs to, for "Continue watching". */
+  card: TitleCard;
+  /** What exactly plays: the film's id, or the episode's. */
+  playKey: string;
+  episodeTitle?: string;
   title: string;
   magnet: string;
   /** The torrent's release name, to find subtitles timed for it. */
@@ -60,15 +65,25 @@ export function Detail(props: DetailProps) {
     );
   }
 
-  function play(s: StreamOption, name: string, subtitles: Playable): void {
-    props.onPlay({ title: name, magnet: magnetOf(s), release: s.release, ...(s.fileIndex === undefined ? {} : { fileIndex: s.fileIndex }), subtitles });
+  function play(s: StreamOption, name: string, subtitles: Playable, episodeTitle?: string): void {
+    props.onPlay({
+      card: props.card,
+      playKey: subtitles.id,
+      ...(episodeTitle === undefined ? {} : { episodeTitle }),
+      title: name,
+      magnet: magnetOf(s),
+      release: s.release,
+      ...(s.fileIndex === undefined ? {} : { fileIndex: s.fileIndex }),
+      subtitles,
+    });
   }
 
   async function playEpisode(e: Episode): Promise<void> {
     const s = choose(await find({ kind: 'series', id: e.id }));
     if (s) {
       setState('idle');
-      play(s, `${title().name} · S${e.season} E${e.episode} · ${e.name}`, { kind: 'series', id: e.id });
+      const episode = `S${e.season} E${e.episode} · ${e.name}`;
+      play(s, `${title().name} · ${episode}`, { kind: 'series', id: e.id }, episode);
     }
   }
 

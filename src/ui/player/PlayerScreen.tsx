@@ -11,6 +11,7 @@ const HIDE_AFTER_MS = 4_000;
 /** How often the subtitle checks the player's position. */
 const SUBTITLE_TICK_MS = 250;
 const TOAST_MS = 2_000;
+const PROGRESS_MS = 10_000;
 
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -23,6 +24,10 @@ export interface PlayerScreenProps {
   report?(message: string): void;
   /** Loads the subtitle cues to show; undefined when there are none. */
   subtitles?(): Promise<Cue[] | undefined>;
+  /** Where to start, to resume a title stopped earlier. */
+  startAt?: number;
+  /** Told the position every so often and on leaving, to remember where to resume. */
+  onProgress?(positionMs: number, durationMs: number): void;
 }
 
 export function PlayerScreen(props: PlayerScreenProps) {
@@ -42,6 +47,10 @@ export function PlayerScreen(props: PlayerScreenProps) {
   const [toast, setToast] = createSignal<string | undefined>(undefined);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let tick: ReturnType<typeof setInterval> | undefined;
+  let progress: ReturnType<typeof setInterval> | undefined;
+  const tell = () => {
+    if (started()) props.onProgress?.(player.currentMs(), duration());
+  };
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let seekTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -138,11 +147,16 @@ export function PlayerScreen(props: PlayerScreenProps) {
     props.subtitles?.().then(setCues, () => setCues(undefined));
     tick = setInterval(() => setNow(player.currentMs()), SUBTITLE_TICK_MS);
     player.open(props.url).then(
-      ({ durationMs }) => {
+      async ({ durationMs }) => {
         report(`opened, ${durationMs} ms`);
         setDuration(durationMs);
+        if (props.startAt) {
+          await player.seek(props.startAt);
+          setPosition(props.startAt);
+        }
         setStarted(true);
         play();
+        progress = setInterval(tell, PROGRESS_MS);
       },
       (e: Error) => {
         report(`open failed: ${e.message}`);
@@ -157,6 +171,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
     clearTimeout(seekTimer);
     clearTimeout(toastTimer);
     clearInterval(tick);
+    clearInterval(progress);
+    tell();
     player.close();
   });
 

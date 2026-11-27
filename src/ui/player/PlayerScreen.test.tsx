@@ -34,6 +34,32 @@ afterEach(() => {
 
 const reports: string[] = [];
 
+describe('PlayerScreen resume', () => {
+  it('starts where it was stopped and reports progress while playing and on leaving', async () => {
+    const player = fakePlayer();
+    const onProgress = vi.fn();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} startAt={90_000} onProgress={onProgress} />);
+    await flush();
+    expect(player.seek).toHaveBeenCalledWith(90_000);
+    expect(player.play).toHaveBeenCalled();
+    expect(screen.getByTestId('time').textContent).toBe('1:30 / 10:00');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(onProgress).toHaveBeenLastCalledWith(90_000, 600_000);
+    cleanup();
+    expect(onProgress).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports nothing for a stream that never opened', async () => {
+    const player = fakePlayer();
+    player.open = vi.fn(() => Promise.reject(new Error('bad')));
+    const onProgress = vi.fn();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} onProgress={onProgress} />);
+    await flush();
+    cleanup();
+    expect(onProgress).not.toHaveBeenCalled();
+  });
+});
+
 describe('PlayerScreen subtitles', () => {
   const cues = [
     { start: 1000, end: 7000, text: 'Hello' },

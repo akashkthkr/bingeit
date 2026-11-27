@@ -10,13 +10,16 @@ const ROW_STEP = 430;
 
 export interface BrowseProps {
   catalog: Pick<Catalog, 'rows'>;
+  /** Rows shown above the catalogue's, kept up to date (Continue watching). */
+  extraRows?(): Row[];
   onOpen(card: TitleCard): void;
   onSearch(): void;
 }
 
 /** Home: a preview of the focused title above rows of posters; a Search tile above the rows. */
 export function Browse(props: BrowseProps) {
-  const [rows, setRows] = createSignal<Row[]>([]);
+  const [loaded, setLoaded] = createSignal<Row[]>([]);
+  const rows = () => [...(props.extraRows?.() ?? []), ...loaded()];
   const [state, setState] = createSignal<'loading' | 'ready' | 'failed'>('loading');
   const [focus, setFocus] = createSignal<Focus>({ row: 1, cols: [] });
 
@@ -32,9 +35,8 @@ export function Browse(props: BrowseProps) {
   async function load(): Promise<void> {
     setState('loading');
     try {
-      const loaded = await props.catalog.rows();
-      setRows(loaded);
-      setFocus({ row: 1, cols: [0, ...loaded.map(() => 0)] });
+      setLoaded(await props.catalog.rows());
+      setFocus({ row: 1, cols: [0, ...rows().map(() => 0)] });
       setState('ready');
     } catch {
       setState('failed');

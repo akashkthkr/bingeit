@@ -4,6 +4,7 @@ import type { Catalog } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
 import { App } from './App';
 import type { VideoPlayer } from './player/video-player';
+import { createHistory } from './history/history';
 import type { EngineClient } from './service-client';
 
 const health: Health = { app: 'bingeit', version: '1.0.0', runtime: 'node v12.16.3', uptimeSeconds: 1 };
@@ -33,6 +34,10 @@ function engine(overrides: Partial<EngineClient> = {}): EngineClient {
     ...overrides,
   };
 }
+const memory = () => {
+  const data = new Map<string, string>();
+  return createHistory({ getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) });
+};
 const fetchText = vi.fn(() => Promise.resolve('1\n00:00:01,000 --> 00:00:02,000\nHi\n'));
 function player(): VideoPlayer {
   return { open: vi.fn(() => Promise.resolve({ durationMs: 1000 })), play: vi.fn(), pause: vi.fn(), seek: vi.fn(() => Promise.resolve()), currentMs: () => 0, onEvent: vi.fn(), close: vi.fn() };
@@ -47,7 +52,7 @@ afterEach(() => {
 describe('App', () => {
   it('shows that the engine is starting, then the home screen', async () => {
     let resolve!: (h: Health) => void;
-    render(() => <App connect={() => new Promise((r) => (resolve = r))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} />);
+    render(() => <App connect={() => new Promise((r) => (resolve = r))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} />);
     expect(screen.getByRole('status').textContent).toBe('Starting the engine…');
     resolve(health);
     await tick();
@@ -55,7 +60,7 @@ describe('App', () => {
   });
 
   it('shows the failure when the engine does not start', async () => {
-    render(() => <App connect={() => Promise.reject(new Error('The BingeIt engine did not start'))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} />);
+    render(() => <App connect={() => Promise.reject(new Error('The BingeIt engine did not start'))} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} />);
     await tick();
     expect(screen.getByRole('alert').textContent).toBe('The BingeIt engine did not start');
   });
@@ -63,7 +68,7 @@ describe('App', () => {
   it('goes home → title → playing, and Back steps back through it, stopping the download', async () => {
     const e = engine();
     const p = player();
-    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={catalog()} createPlayer={() => p} fetchText={fetchText} />);
+    render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={catalog()} createPlayer={() => p} fetchText={fetchText} history={memory()} />);
     await tick();
     press(OK); // open Inception
     await tick();
@@ -74,6 +79,8 @@ describe('App', () => {
     expect(p.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/abc');
     expect(fetchText).toHaveBeenCalledWith('https://subs/1'); // English subtitles for what plays
     expect(document.body.classList.contains('playing')).toBe(true);
+    p.currentMs = () => 120_000; // watched two minutes of a 100-minute film
+    (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 6_000_000 });
     press(BACK);
     await tick();
     expect(e.stop).toHaveBeenCalled();
@@ -84,9 +91,28 @@ describe('App', () => {
     expect(visible()?.querySelector('.browse')).toBeTruthy();
   });
 
+  it('resumes where a title was stopped and lists it under Continue watching', async () => {
+    const history = memory();
+    history.save({ card, playKey: 'tt1', positionMs: 600_000, durationMs: 6_000_000 });
+    const p = player();
+    (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 6_000_000 });
+    p.currentMs = () => 700_000;
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={() => p} fetchText={fetchText} history={history} />);
+    await tick();
+    expect(screen.getAllByRole('heading', { level: 2 })[0]!.textContent).toBe('Continue watching');
+    press(OK);
+    await tick();
+    press(OK);
+    await tick();
+    expect(p.seek).toHaveBeenCalledWith(600_000);
+    press(BACK);
+    await tick();
+    expect(history.resumeAt('tt1')).toBe(700_000);
+  });
+
   it('opens search from home, and only the screen on top hears the remote', async () => {
     const c = catalog();
-    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} />);
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} />);
     await tick();
     press(UP);
     press(OK);
@@ -107,7 +133,7 @@ describe('App', () => {
 
   it('cancels while finding peers, and reports a title the engine refuses', async () => {
     const slow = engine({ status: vi.fn(() => Promise.resolve({ phase: 'finding' as const, id: 'abc', stats })) });
-    render(() => <App connect={() => Promise.resolve(health)} engine={slow} catalog={catalog()} createPlayer={player} fetchText={fetchText} />);
+    render(() => <App connect={() => Promise.resolve(health)} engine={slow} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} />);
     await tick();
     press(OK);
     await tick();
@@ -119,7 +145,7 @@ describe('App', () => {
     expect(visible()?.querySelector('.detail')).toBeTruthy();
     cleanup();
     const refusing = engine({ play: vi.fn(() => Promise.reject(new Error('not a magnet link'))) });
-    render(() => <App connect={() => Promise.resolve(health)} engine={refusing} catalog={catalog()} createPlayer={player} fetchText={fetchText} />);
+    render(() => <App connect={() => Promise.resolve(health)} engine={refusing} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} />);
     await tick();
     press(OK);
     await tick();

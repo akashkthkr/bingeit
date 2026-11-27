@@ -36,6 +36,16 @@ describe('Browse', () => {
     expect(screen.getAllByTestId('card').filter((c) => c.classList.contains('focused'))).toHaveLength(1);
   });
 
+  it('puts extra rows such as Continue watching above the catalogue, and keeps them current', async () => {
+    const [extra, setExtra] = (await import('solid-js')).createSignal<Row[]>([]);
+    render(() => <Browse catalog={{ rows: () => Promise.resolve(rows) }} extraRows={extra} onOpen={vi.fn()} onSearch={vi.fn()} />);
+    await tick();
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(2);
+    setExtra([{ title: 'Continue watching', items: [card('c1', 'Dune')] }]);
+    expect(screen.getAllByRole('heading', { level: 2 })[0]!.textContent).toBe('Continue watching');
+    expect(screen.getByTestId('hero-name').textContent).toBe('Dune');
+  });
+
   it('goes to Search from the tile above the rows', async () => {
     const onSearch = vi.fn();
     render(() => <Browse catalog={{ rows: () => Promise.resolve(rows) }} onOpen={vi.fn()} onSearch={onSearch} />);

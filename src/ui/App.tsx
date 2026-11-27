@@ -9,6 +9,7 @@ import { Browse } from './screens/Browse';
 import { Detail, type PlayRequest } from './screens/Detail';
 import { Search } from './screens/Search';
 import { Starting } from './screens/Starting';
+import type { History } from './history/history';
 import type { EngineClient } from './service-client';
 
 /** Until the engine measures the real connection: the TV downloaded at up to ~200 Mbps. */
@@ -29,6 +30,7 @@ export interface AppProps {
   createPlayer(): VideoPlayer;
   /** Downloads a subtitle file. */
   fetchText(url: string): Promise<string>;
+  history: History;
   bandwidthBps?: number;
 }
 
@@ -39,6 +41,13 @@ export function App(props: AppProps) {
   const push = (entry: Entry) => setStack((s) => [...s, entry]);
   const pop = () => setStack((s) => s.slice(0, -1));
   const replaceTop = (entry: Entry) => setStack((s) => [...s.slice(0, -1), entry]);
+  const [watching, setWatching] = createSignal(props.history.continueWatching());
+  const continueRow = () => (watching().length > 0 ? [{ title: 'Continue watching', items: watching().map((e) => e.card) }] : []);
+
+  function remember(request: PlayRequest, positionMs: number, durationMs: number): void {
+    props.history.save({ card: request.card, playKey: request.playKey, positionMs, durationMs, episodeTitle: request.episodeTitle });
+    setWatching(props.history.continueWatching());
+  }
 
   function play(request: PlayRequest): void {
     push({ kind: 'starting', request });
@@ -55,7 +64,7 @@ export function App(props: AppProps) {
   function screen(entry: Entry): JSX.Element {
     switch (entry.kind) {
       case 'browse':
-        return <Browse catalog={props.catalog} onOpen={(card) => push({ kind: 'detail', card })} onSearch={() => push({ kind: 'search' })} />;
+        return <Browse catalog={props.catalog} extraRows={continueRow} onOpen={(card) => push({ kind: 'detail', card })} onSearch={() => push({ kind: 'search' })} />;
       case 'search':
         return <Search catalog={props.catalog} onOpen={(card) => push({ kind: 'detail', card })} onBack={pop} />;
       case 'detail':
@@ -73,6 +82,8 @@ export function App(props: AppProps) {
             onClose={stopPlaying}
             report={props.engine.log}
             subtitles={() => loadSubtitles(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText)}
+            startAt={props.history.resumeAt(entry.request.playKey)}
+            onProgress={(position, duration) => remember(entry.request, position, duration)}
           />
         );
       case 'problem':

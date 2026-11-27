@@ -2,6 +2,7 @@
 import { render } from 'solid-js/web';
 import { createCatalog } from '../shared/catalog/catalog';
 import { App } from './App';
+import { createHistory } from './history/history';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
 import { reportingCatalog } from './reporting';
 import { registerMediaKeys, type TizenInput } from './remote/keys';
@@ -20,5 +21,6 @@ const catalog = reportingCatalog(createCatalog(jsonFetcher(deps.fetch)), engine.
 const createPlayer = choosePlayer.bind(null, tv.webapis, document);
 const start = () => connect(deps);
 const fetchText = textFetcher(deps.fetch);
+const history = createHistory(window.localStorage);
 
-render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} />, document.getElementById('root') as HTMLElement);
+render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} />, document.getElementById('root') as HTMLElement);
