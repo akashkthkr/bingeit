@@ -26,6 +26,21 @@ describe('judgeRace', () => {
     expect(judgeRace(unhealthy, 10_000)).toEqual({ decision: 'commit', winner: 0, order: [0, 1, 2] });
   });
 
+  it('at the deadline with nothing healthy, never takes a version on having answered first: least demanding wins a tie', () => {
+    // Measured on the TV: a 15 GB 4K version with 1 peer and no speed yet won over a 1.9 GB 1080p one
+    // (665 seeds) because it listed first; at 0.1-1.8 MB/s it took a minute to start.
+    const quiet = [
+      s({ height: 2160, bitrateBps: 18e6, rateBps: 0, peers: 1 }),
+      s({ height: 2160, bitrateBps: 6e6, rateBps: 0, peers: 1 }),
+      s({ height: 1080, bitrateBps: 2.3e6, rateBps: 0, peers: 2 }),
+      s({ height: 2160, bitrateBps: 18e6, metadata: false, rateBps: 0, peers: 0 }),
+    ];
+    expect(judgeRace(quiet, 10_000)).toEqual({ decision: 'commit', winner: 2, order: [2, 1, 0, 3] });
+    // Measured speed still decides first, relative to what each needs.
+    const measured = [s({ height: 2160, bitrateBps: 18e6, rateBps: 20e6, peers: 2 }), s({ height: 1080, bitrateBps: 2.3e6, rateBps: 1e6, peers: 2 })];
+    expect(judgeRace(measured, 10_000)).toMatchObject({ winner: 0 });
+  });
+
   it('gives up when nobody answered with metadata by 25 s, and keeps waiting for one before that', () => {
     const dead = [s({ metadata: false, peers: 0, rateBps: 0 }), s({ metadata: false, peers: 0, rateBps: 0 })];
     expect(judgeRace(dead, 12_000)).toEqual({ decision: 'wait' });

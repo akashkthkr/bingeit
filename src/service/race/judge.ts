@@ -43,10 +43,11 @@ function ranked(samples: readonly Sample[]): number[] {
     .sort((a, b) => {
       const x = samples[a] as Sample;
       const y = samples[b] as Sample;
-      // Healthy first, highest quality among them; otherwise by headroom.
+      // Healthy first, highest quality among them; otherwise by headroom. With no speed to tell
+      // them apart, the least demanding first: answering first says nothing about playing smoothly.
       if (score(x) !== score(y)) return score(y) - score(x);
       if (score(x) === 2 && x.height !== y.height) return y.height - x.height;
-      return headroom(y) - headroom(x);
+      return headroom(y) - headroom(x) || x.bitrateBps - y.bitrateBps;
     });
 }
 
