@@ -118,6 +118,49 @@ describe('createCatalog', () => {
   });
 });
 
+describe('createCatalog lists', () => {
+  it('carries what the screens show: logo, trailer, description, running time, genres, cast, director', async () => {
+    const catalog = createCatalog(
+      fake({
+        [`${CM}/catalog/movie/top.json`]: {
+          metas: [meta('tt1', 'Dune', { logo: 'l/tt1', description: 'Spice', runtime: '155 min', genres: ['Sci-Fi'], cast: ['Zendaya'], director: ['Denis Villeneuve'], trailers: [{ source: '', type: 'Trailer' }, { source: 'yt1', type: 'Trailer' }] })],
+        },
+      }),
+    );
+    expect((await catalog.list('movie', 'top'))[0]).toEqual({
+      id: 'tt1', kind: 'movie', name: 'Dune', year: '2010', poster: 'p/tt1', background: 'b/tt1', rating: 8.8,
+      logo: 'l/tt1', description: 'Spice', runtime: '155 min', genres: ['Sci-Fi'], cast: ['Zendaya'], director: ['Denis Villeneuve'], trailer: 'yt1',
+    });
+  });
+
+  it('lists one catalogue by genre and from an offset; anime comes from Kitsu', async () => {
+    const fetchJson = fake({
+      [`${CM}/catalog/series/imdbRating/genre=Sci-Fi&skip=50.json`]: { metas: [meta('tt2', 'Show')] },
+      [`${KITSU}/catalog/anime/kitsu-anime-popular/genre=Slice%20of%20Life.json`]: { metas: [meta('kitsu:1', 'Calm')] },
+      [`${CM}/catalog/movie/top/skip=10.json`]: { metas: [meta('tt3', 'Later')] },
+    });
+    const catalog = createCatalog(fetchJson);
+    expect((await catalog.list('series', 'imdbRating', { genre: 'Sci-Fi', skip: 50 })).map((c) => c.name)).toEqual(['Show']);
+    expect((await catalog.list('anime', 'kitsu-anime-popular', { genre: 'Slice of Life' }))[0]).toMatchObject({ kind: 'anime', name: 'Calm' });
+    expect((await catalog.list('movie', 'top', { skip: 10 })).map((c) => c.name)).toEqual(['Later']);
+  });
+
+  it('finds a person\'s films and series by their name, keeping the ones they are in', async () => {
+    const catalog = createCatalog(
+      fake({
+        [`${CM}/catalog/movie/top/search=Zendaya.json`]: { metas: [meta('tt1', 'Dune', { cast: ['Zendaya'] }), meta('tt9', 'Becoming Zendaya')] },
+        [`${CM}/catalog/series/top/search=Zendaya.json`]: { metas: [meta('tt2', 'Euphoria', { cast: ['Zendaya'] })] },
+        [`${CM}/catalog/movie/top/search=Nobody.json`]: { metas: [meta('tt5', 'About Nobody')] },
+        [`${CM}/catalog/series/top/search=Nobody.json`]: { metas: [] },
+        [`${CM}/catalog/movie/top/search=Denis%20Villeneuve.json`]: { metas: [meta('tt1', 'Dune', { director: ['Denis Villeneuve'] })] },
+      }),
+    );
+    expect((await catalog.person('Zendaya')).map((c) => c.name)).toEqual(['Dune', 'Euphoria']);
+    expect((await catalog.person('Nobody')).map((c) => c.name)).toEqual(['About Nobody']); // none credit them: what matched the name
+    expect((await catalog.person('Denis Villeneuve')).map((c) => c.name)).toEqual(['Dune']); // a failed source counts as nothing
+  });
+});
+
 describe('createCatalog free', () => {
   it('looks for a free HD copy outside torrents', async () => {
     const fetchJson = vi.fn((url: string) => Promise.resolve(url.includes('advancedsearch') ? { response: { docs: [] } } : {}));

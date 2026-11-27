@@ -18,6 +18,8 @@ export function reportingCatalog(catalog: Catalog, log: (message: string) => voi
   return {
     rows: wrap('rows', catalog.rows, (rows) => rows.map((r) => `${r.title} ${r.items.length}`).join(', ')),
     search: wrap('search', catalog.search, count),
+    list: wrap('list', catalog.list, count),
+    person: wrap('person', catalog.person, count),
     detail: wrap('detail', catalog.detail, (d) => `${d.name}, ${d.episodes.length} episodes`),
     streams: wrap('streams', catalog.streams, count),
     subtitles: wrap('subtitles', catalog.subtitles, count),

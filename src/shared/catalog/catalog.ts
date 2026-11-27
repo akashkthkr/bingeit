@@ -17,6 +17,16 @@ export interface TitleCard {
   rating?: number;
   /** Anime entries carry their IMDb id, so the same show from Cinemeta can be dropped. */
   imdbId?: string;
+  /** The title's logo (transparent), shown instead of its name when there is one. */
+  logo?: string;
+  description?: string;
+  /** "148 min" */
+  runtime?: string;
+  genres?: string[];
+  cast?: string[];
+  director?: string[];
+  /** The trailer's YouTube id. */
+  trailer?: string;
 }
 
 export interface Episode {
@@ -30,9 +40,6 @@ export interface Episode {
 }
 
 export interface TitleDetail extends TitleCard {
-  description?: string;
-  runtime?: string;
-  logo?: string;
   genres: string[];
   cast: string[];
   episodes: Episode[];
@@ -87,6 +94,8 @@ interface Meta {
   runtime?: string;
   genres?: string[];
   cast?: string[];
+  director?: string[];
+  trailers?: Array<{ source?: string }>;
   videos?: Array<{ id: string; season: number; episode?: number; number?: number; name?: string; title?: string; thumbnail?: string; overview?: string; released?: string }>;
 }
 
@@ -105,7 +114,22 @@ function card(meta: Meta, kind: Kind): TitleCard {
   const rating = Number.parseFloat(meta.imdbRating ?? '');
   if (rating > 0) out.rating = rating;
   if (meta.imdb_id) out.imdbId = meta.imdb_id;
+  if (meta.logo) out.logo = meta.logo;
+  if (meta.description) out.description = meta.description;
+  if (meta.runtime) out.runtime = meta.runtime;
+  if (meta.genres?.length) out.genres = meta.genres;
+  if (meta.cast?.length) out.cast = meta.cast;
+  if (meta.director?.length) out.director = meta.director;
+  const trailer = meta.trailers?.find((t) => t.source)?.source;
+  if (trailer) out.trailer = trailer;
   return out;
+}
+
+/** Which catalogue: Cinemeta's 'top', 'imdbRating' or 'year' for films and series; Kitsu's for anime. */
+export interface ListOptions {
+  genre?: string;
+  /** Titles to skip: catalogues come 50 (Cinemeta) or 20 (Kitsu) at a time. */
+  skip?: number;
 }
 
 function episodes(meta: Meta): Episode[] {
@@ -170,14 +194,28 @@ export function createCatalog(fetchJson: FetchJson, onSourceError: (source: stri
       return mergeSearch(q, lists);
     },
 
+    /** One catalogue, by genre and from an offset. */
+    async list(kind: Kind, id: string, options: ListOptions = {}): Promise<TitleCard[]> {
+      const extra = [options.genre ? `genre=${encodeURIComponent(options.genre)}` : '', options.skip ? `skip=${options.skip}` : ''].filter(Boolean).join('&');
+      const base = kind === 'anime' ? `${KITSU}/catalog/anime` : `${CINEMETA}/catalog/${kind}`;
+      return metas(`${base}/${id}${extra ? `/${extra}` : ''}.json`, kind);
+    },
+
+    /** A person's films and series: Cinemeta's search matches cast and crew; keep the ones crediting them. */
+    async person(name: string): Promise<TitleCard[]> {
+      const term = encodeURIComponent(name);
+      const found = (await Promise.all([
+        settled(metas(`${CINEMETA}/catalog/movie/top/search=${term}.json`, 'movie'), []),
+        settled(metas(`${CINEMETA}/catalog/series/top/search=${term}.json`, 'series'), []),
+      ])).flat();
+      const credited = found.filter((c) => c.cast?.includes(name) || c.director?.includes(name));
+      return credited.length > 0 ? credited : found;
+    },
+
     async detail(title: TitleCard): Promise<TitleDetail> {
       const url = title.kind === 'anime' ? `${KITSU}/meta/anime/${title.id}.json` : `${CINEMETA}/meta/${title.kind}/${title.id}.json`;
       const { meta } = (await fetchJson(url)) as { meta: Meta };
-      const out: TitleDetail = { ...card(meta, title.kind), genres: meta.genres ?? [], cast: meta.cast ?? [], episodes: episodes(meta) };
-      if (meta.description) out.description = meta.description;
-      if (meta.runtime) out.runtime = meta.runtime;
-      if (meta.logo) out.logo = meta.logo;
-      return out;
+      return { ...card(meta, title.kind), genres: meta.genres ?? [], cast: meta.cast ?? [], episodes: episodes(meta) };
     },
 
     async streams(target: Playable): Promise<StreamOption[]> {

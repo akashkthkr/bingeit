@@ -19,6 +19,8 @@ function catalog(): Catalog {
   return {
     rows: vi.fn(() => Promise.resolve([{ title: 'Popular movies', items: [card] }])),
     search: vi.fn(() => Promise.resolve([])),
+    list: vi.fn(() => Promise.resolve([])),
+    person: vi.fn(() => Promise.resolve([])),
     detail: vi.fn(() => Promise.resolve({ ...card, genres: [], cast: [], episodes: [] })),
     streams: vi.fn(() => Promise.resolve([{ infoHash: 'h', quality: '1080p' as const, height: 1080, seeds: 9, release: 'R' }])),
     subtitles: vi.fn(() => Promise.resolve([{ id: '1', lang: 'eng', url: 'https://subs/1' }])),

@@ -9,7 +9,8 @@
     "typecheck": "tsc -p .",
     "build": "node scripts/build.mjs",
     "check:node12": "node scripts/build.mjs && node scripts/check-node12.mjs",
-    "deploy": "bash scripts/deploy.sh"
+    "deploy": "bash scripts/deploy.sh",
+    "local": "node scripts/build.mjs && node scripts/local.mjs"
   },
   "devDependencies": {
     "@solidjs/testing-library": "^0.8.10",
