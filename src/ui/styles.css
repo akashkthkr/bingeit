@@ -107,7 +107,8 @@ img.broken { visibility: hidden; }
 .wide-tag { position: absolute; right: 14px; top: 14px; padding: 4px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.6); font-size: 16px; font-weight: 700; letter-spacing: 1px; }
 .yt { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 600ms ease-out; }
 .yt.on { opacity: 1; }
-.yt iframe { position: absolute; left: 50%; top: 50%; width: 150%; height: 150%; transform: translate(-50%, -50%); border: 0; pointer-events: none; }
+/* A little larger than the box: letterboxed trailers (2.39:1) fill the 16:9 tile. */
+.yt iframe { position: absolute; left: 50%; top: 50%; width: 135%; height: 135%; transform: translate(-50%, -50%); border: 0; pointer-events: none; }
 .ranked { width: calc(var(--rank-w) + var(--tile-w)); }
 .ranked.expanded { width: calc(var(--rank-w) + var(--tile-wide-w)); }
 .ranked .art { left: var(--rank-w); }

@@ -327,6 +327,15 @@ describe('App', () => {
     expect(badgeTarget({ id: 'kitsu:1', kind: 'anime', name: 'A' })).toEqual({ kind: 'series', id: 'kitsu:1:1' });
   });
 
+  it('plays the focused tile\'s trailer from the engine\'s page after a rest', async () => {
+    const c = catalog();
+    c.list = vi.fn(() => Promise.resolve([{ ...card, trailer: 'yt1' }]));
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await start();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(document.querySelector('.tile.expanded iframe')?.getAttribute('src')).toBe('http://127.0.0.1:8642/trailer.html?v=yt1&mode=preview');
+  });
+
   it('follows My List and likes changing, for the personal rows', async () => {
     const c = catalog();
     const library = lib();

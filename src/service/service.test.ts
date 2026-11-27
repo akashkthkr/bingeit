@@ -33,6 +33,15 @@ describe('createService', () => {
     expect(JSON.parse(res.body)).toMatchObject({ app: 'bingeit', version: '1.0.0' });
   });
 
+  it('serves the trailer page as HTML, for the screens to embed', async () => {
+    service = createService(options);
+    const port = await service.start();
+    const res = await request(port, 'GET', '/trailer.html?v=abc&mode=preview');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
+    expect(res.body).toContain('iframe_api');
+  });
+
   it('answers a CORS preflight with 204', async () => {
     service = createService(options);
     const port = await service.start();

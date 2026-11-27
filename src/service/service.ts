@@ -1,6 +1,7 @@
 import http from 'http';
 import type { Engine } from './engine';
 import { handleEngineRoute } from './http/api';
+import { TRAILER_PAGE } from './http/trailer-page';
 import { route, type RouteContext } from './routes';
 
 export interface ServiceOptions extends RouteContext {
@@ -29,6 +30,11 @@ async function respond(req: http.IncomingMessage, res: http.ServerResponse, cont
   }
   // A server-side request always has a method and URL; Node types them as optional.
   const { pathname } = new URL(String(req.url), 'http://loopback');
+  if (pathname === '/trailer.html') {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.end(TRAILER_PAGE);
+    return;
+  }
   if (pathname === '/api/blackbox' && context.diagnostics) {
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(context.diagnostics()));

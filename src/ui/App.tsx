@@ -15,7 +15,8 @@ import { Search } from './screens/Search';
 import { Starting } from './screens/Starting';
 import type { History, WatchEntry } from './history/history';
 import type { Library } from './library/library';
-import type { EngineClient } from './service-client';
+import { ENGINE, type EngineClient } from './service-client';
+import { TrailerFrame } from './trailer/TrailerFrame';
 import type { TabId } from './shell/Nav';
 import { Shell } from './shell/Shell';
 import { Splash } from './shell/Splash';
@@ -125,6 +126,9 @@ export function App(props: AppProps) {
     });
   }
 
+  /** A focused tile's trailer, muted, from the engine's page (`ROADMAP.md`, trailers). */
+  const preview = (card: TitleCard) => <TrailerFrame id={card.trailer as string} mode="preview" engine={ENGINE} />;
+
   function tab(id: TabId, onUp: () => void): JSX.Element {
     const open = (card: TitleCard) => push({ kind: 'detail', card });
     if (id === 'search') return <Search catalog={props.catalog} onOpen={open} onBack={onUp} onUp={onUp} />;
@@ -140,12 +144,13 @@ export function App(props: AppProps) {
       return <BrowseTab rows={() => [{ id: 'mylist', title: `My List · ${listed().length} ${listed().length === 1 ? 'title' : 'titles'}`, type: 'grid', items: listed() }]} kindChips empty={empty} onOpen={open} onUp={onUp} />;
     }
     const kind = TAB_KIND[id];
-    if (kind) return <FilterTab catalog={props.catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} onOpen={open} onUp={onUp} />;
+    if (kind) return <FilterTab catalog={props.catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} preview={preview} onOpen={open} onUp={onUp} />;
     return (
       <BrowseTab
         rows={() => homeRows(props.catalog, { watching: watching().map((e) => e.card), kept: kept() })}
         progressOf={progress}
         badgesOf={badgesOf}
+        preview={preview}
         kindChips
         onOpen={open}
         onResume={resume}
