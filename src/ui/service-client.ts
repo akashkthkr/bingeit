@@ -1,13 +1,15 @@
 import { SERVICE_APP_ID, SERVICE_PORT, type Health } from '../shared/protocol';
+import type { EngineStatus } from '../service/engine';
 
 export interface ClientDeps {
-  fetch(url: string): Promise<Response>;
+  fetch(url: string, init?: RequestInit): Promise<Response>;
   /** Asks the TV to start the background service (a no-op if it is running). */
   launch(): void;
   sleep(ms: number): Promise<void>;
 }
 
-const HEALTH_URL = `http://127.0.0.1:${SERVICE_PORT}/api/health`;
+export const ENGINE = `http://127.0.0.1:${SERVICE_PORT}`;
+const HEALTH_URL = `${ENGINE}/api/health`;
 
 async function probe(deps: ClientDeps): Promise<Health | undefined> {
   try {
@@ -31,6 +33,35 @@ export async function connect(deps: ClientDeps, { attempts = 40, delayMs = 250 }
   }
 }
 
+/** The engine API, for screens that start and watch a title. */
+export interface EngineClient {
+  play(magnet: string): Promise<string>;
+  status(): Promise<EngineStatus>;
+  stop(): Promise<void>;
+  streamUrl(id: string): string;
+  /** Reports what the screens see to the engine's log (best effort). */
+  log(message: string): void;
+}
+
+export function engineClient(deps: Pick<ClientDeps, 'fetch'>): EngineClient {
+  return {
+    async play(magnet) {
+      const res = await deps.fetch(`${ENGINE}/api/play`, { method: 'POST', body: JSON.stringify({ magnet }) });
+      const body = (await res.json()) as { id?: string; error?: string };
+      if (!res.ok) throw new Error(body.error);
+      return body.id as string;
+    },
+    status: async () => (await (await deps.fetch(`${ENGINE}/api/status`)).json()) as EngineStatus,
+    async stop() {
+      await deps.fetch(`${ENGINE}/api/stop`, { method: 'POST' });
+    },
+    streamUrl: (id) => `${ENGINE}/stream/${id}`,
+    log(message) {
+      deps.fetch(`${ENGINE}/api/log`, { method: 'POST', body: message }).catch(() => {});
+    },
+  };
+}
+
 /** The slice of the Tizen web API this module needs. */
 export interface TizenApi {
   application: { launch(id: string, ok: () => void, fail: (error: Error) => void): void };
@@ -44,7 +75,7 @@ export function launchService(tizen: TizenApi | undefined): void {
 /** The real dependencies, in the TV's web engine (or a desktop browser). */
 export function browserDeps(tizen: TizenApi | undefined): ClientDeps {
   return {
-    fetch: (url) => fetch(url),
+    fetch: (url, init) => fetch(url, init),
     launch: () => launchService(tizen),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };

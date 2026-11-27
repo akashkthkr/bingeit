@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SERVICE_APP_ID, SERVICE_PORT, type Health } from '../shared/protocol';
-import { browserDeps, connect, launchService } from './service-client';
+import { browserDeps, connect, engineClient, launchService } from './service-client';
 
 const health: Health = { app: 'bingeit', version: '1.0.0', runtime: 'node v12.16.3', uptimeSeconds: 3 };
 const ok = (body: unknown) => Promise.resolve({ ok: true, json: () => Promise.resolve(body) } as Response);
@@ -65,7 +65,7 @@ describe('browserDeps', () => {
     vi.stubGlobal('fetch', fetchStub);
     const d = browserDeps({ application: { launch } });
     await d.fetch('http://x/');
-    expect(fetchStub).toHaveBeenCalledWith('http://x/');
+    expect(fetchStub).toHaveBeenCalledWith('http://x/', undefined);
     d.launch();
     expect(launch).toHaveBeenCalledTimes(1);
     vi.useFakeTimers();
@@ -74,5 +74,36 @@ describe('browserDeps', () => {
     await expect(slept).resolves.toBeUndefined();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('engineClient', () => {
+  const reply = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+
+  it('starts a title and returns its id', async () => {
+    const fetch = vi.fn(() => reply(200, { id: 'abc' }));
+    expect(await engineClient({ fetch }).play('magnet:?xt=urn:btih:abc')).toBe('abc');
+    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${SERVICE_PORT}/api/play`, { method: 'POST', body: '{"magnet":"magnet:?xt=urn:btih:abc"}' });
+  });
+
+  it('passes on the engine\'s refusal', async () => {
+    const fetch = vi.fn(() => reply(400, { error: 'not a magnet link' }));
+    await expect(engineClient({ fetch }).play('x')).rejects.toThrow('not a magnet link');
+  });
+
+  it('reads status, stops, and builds stream addresses', async () => {
+    const fetch = vi.fn((url: string) => (url.endsWith('stop') ? Promise.resolve(new Response(null, { status: 204 })) : reply(200, { phase: 'idle' })));
+    const client = engineClient({ fetch });
+    expect(await client.status()).toEqual({ phase: 'idle' });
+    await client.stop();
+    expect(fetch).toHaveBeenLastCalledWith(`http://127.0.0.1:${SERVICE_PORT}/api/stop`, { method: 'POST' });
+    expect(client.streamUrl('abc')).toBe(`http://127.0.0.1:${SERVICE_PORT}/stream/abc`);
+  });
+
+  it('reports to the engine log and ignores a failure to do so', async () => {
+    const fetch = vi.fn(() => Promise.reject(new Error('down')));
+    engineClient({ fetch }).log('player: opened');
+    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${SERVICE_PORT}/api/log`, { method: 'POST', body: 'player: opened' });
+    await Promise.resolve();
   });
 });
