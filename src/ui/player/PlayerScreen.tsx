@@ -164,7 +164,9 @@ export function PlayerScreen(props: PlayerScreenProps) {
       case 'up':
         return toggleSubtitles();
       case 'down':
-        return rolling() ? void setPanel(true) : undefined;
+        if (!rolling()) return undefined;
+        report(`panel: audio ${player.audioTracks().map((t) => t.label).join(', ') || 'none listed'}; subtitles ${choices().length}`);
+        return void setPanel(true);
       case 'back':
       case 'stop':
         return props.onClose();

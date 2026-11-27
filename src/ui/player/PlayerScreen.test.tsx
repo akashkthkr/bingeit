@@ -378,6 +378,16 @@ describe('PlayerScreen', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('reports the tracks when the panel opens', async () => {
+    const player = fakePlayer();
+    const log: string[] = [];
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} report={(m) => log.push(m)} />);
+    await flush();
+    player.emit({ type: 'time', ms: 1 });
+    press(40);
+    expect(log.at(-1)).toBe('player: panel: audio none listed; subtitles 0');
+  });
+
   it('plays without anywhere to report to', async () => {
     const player = fakePlayer();
     render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} />);
