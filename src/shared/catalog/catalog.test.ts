@@ -129,6 +129,11 @@ describe('createCatalog free', () => {
 describe('mergeSearch', () => {
   const card = (name: string, kind: TitleCard['kind'], imdbId?: string, id = name): TitleCard => ({ id, kind, name, ...(imdbId ? { imdbId } : {}) });
 
+  it('keeps films and series that carry their own IMDb id (Cinemeta does)', () => {
+    const merged = mergeSearch('dune', [[card('Dune', 'movie', 'tt1160419', 'tt1160419')], [card('Dune: Prophecy', 'series', 'tt10466872', 'tt10466872')], [card('Tenrankai no E', 'anime')]]);
+    expect(merged.map((c) => c.name)).toEqual(['Dune', 'Dune: Prophecy', 'Tenrankai no E']);
+  });
+
   it('puts exact and prefix matches first, then alternates between kinds by rank', () => {
     const merged = mergeSearch('naruto', [
       [card('Boruto Naruto Next', 'movie'), card('Naruto the Movie', 'movie')],

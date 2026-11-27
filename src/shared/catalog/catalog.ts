@@ -137,7 +137,8 @@ const settled = async <T>(promise: Promise<T>, fallback: T, onError?: (error: Er
  */
 export function mergeSearch(query: string, lists: TitleCard[][]): TitleCard[] {
   const q = query.toLowerCase();
-  const anime = new Set(lists.flat().map((c) => c.imdbId).filter(Boolean));
+  // Only anime entries replace others: Cinemeta's own entries carry an IMDb id too.
+  const anime = new Set(lists.flat().filter((c) => c.kind === 'anime').map((c) => c.imdbId).filter(Boolean));
   const kept = lists.map((list) => list.filter((c) => c.kind === 'anime' || !anime.has(c.id)));
   const turns: TitleCard[] = [];
   for (let rank = 0; kept.some((list) => rank < list.length); rank++) for (const list of kept) if (list[rank]) turns.push(list[rank] as TitleCard);
