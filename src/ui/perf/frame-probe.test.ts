@@ -26,39 +26,41 @@ describe('startFrameProbe', () => {
     };
     const target = new EventTarget();
     const lines: string[] = [];
-    let longTasks: (ms: number) => void = () => {};
+    let longTasks: (ms: number, where?: string) => void = () => {};
     startFrameProbe(frames, target, (m) => lines.push(m), (onTask) => (longTasks = onTask));
     target.dispatchEvent(new Event('keydown'));
     target.dispatchEvent(new Event('keydown'));
     step(16); step(16); step(80); step(16); // 128 ms, one frame missed
-    longTasks(75);
+    longTasks(75, 'self');
     longTasks(10); // not long: ignored
     while (lines.length === 0) step(16); // the screen rests: frames at 60 Hz until QUIET_MS has passed
     expect(now).toBe(QUIET_MS);
     // Frames within 300 ms of the last key are moving (14 here: 16, 32, 112, 128, then every 16 ms to 288; one slow); the rest settling.
-    expect(lines).toEqual(['perf: 2 keys; moving 14 frames, p50 16 ms, p95 80 ms, 1 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 1 (75 ms)']);
+    expect(lines).toEqual(['perf: 2 keys; moving 14 frames, p50 16 ms, p95 80 ms, 1 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 1 (75 ms) self 75 ms']);
     step(16);
     expect(queued).toHaveLength(0); // stopped until the next key
     longTasks(90); // while stopped: not counted
     target.dispatchEvent(new Event('keydown'));
+    longTasks(60); // a frame does not say where
+    longTasks(120, 'cross-origin-descendant');
     while (lines.length === 1) step(16);
-    expect(lines.at(-1)).toBe('perf: 1 key; moving 18 frames, p50 16 ms, p95 16 ms, 0 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 0 (0 ms)');
+    expect(lines.at(-1)).toBe('perf: 1 key; moving 18 frames, p50 16 ms, p95 16 ms, 0 over 33 ms; settling 57 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms; long tasks 2 (180 ms) unknown 60 ms, cross-origin-descendant 120 ms');
   });
 });
 
 describe('longTasksOf', () => {
   it('passes on the long tasks the engine reports, and does nothing where it cannot', () => {
-    let deliver: (list: { getEntries(): Array<{ duration: number }> }) => void = () => {};
+    let deliver: (list: { getEntries(): Array<{ duration: number; name: string }> }) => void = () => {};
     const observe = vi.fn();
     const Observer = vi.fn(function (this: unknown, callback: typeof deliver) {
       deliver = callback;
       return { observe };
     });
-    const seen: number[] = [];
-    longTasksOf(Observer as unknown as typeof PerformanceObserver)((ms) => seen.push(ms));
+    const seen: Array<[number, string | undefined]> = [];
+    longTasksOf(Observer as unknown as typeof PerformanceObserver)((ms, where) => seen.push([ms, where]));
     expect(observe).toHaveBeenCalledWith({ entryTypes: ['longtask'] });
-    deliver({ getEntries: () => [{ duration: 64 }, { duration: 120 }] });
-    expect(seen).toEqual([64, 120]);
+    deliver({ getEntries: () => [{ duration: 64, name: 'self' }, { duration: 120, name: 'cross-origin-descendant' }] });
+    expect(seen).toEqual([[64, 'self'], [120, 'cross-origin-descendant']]);
     expect(() => longTasksOf(undefined)(() => {})).not.toThrow();
   });
 });

@@ -22,17 +22,21 @@ export function summarise(gaps: readonly number[]): { frames: number; p50: numbe
 }
 
 /** `watchLongTasks` hands each main-thread task over 50 ms to the callback (PerformanceObserver 'longtask'). */
-export function startFrameProbe(frames: Frames, target: EventTarget, report: (line: string) => void, watchLongTasks: (onTask: (ms: number) => void) => void): void {
+export function startFrameProbe(frames: Frames, target: EventTarget, report: (line: string) => void, watchLongTasks: (onTask: (ms: number, where?: string) => void) => void): void {
   let running = false;
   let keys = 0;
   let moving: number[] = [];
   let settling: number[] = [];
   let tasks: number[] = [];
+  /** Long tasks by where they ran: "self" is this page; "cross-origin-descendant" a frame such as YouTube's. */
+  let where: Record<string, number> = {};
   let last = 0;
   let lastKey = 0;
   let restAt = 0;
-  watchLongTasks((ms) => {
-    if (running && ms >= 50) tasks.push(ms);
+  watchLongTasks((ms, origin = 'unknown') => {
+    if (!running || ms < 50) return;
+    tasks.push(ms);
+    where[origin] = (where[origin] ?? 0) + Math.round(ms);
   });
   const frame = (time: number) => {
     (time - lastKey <= MOVING_MS ? moving : settling).push(time - last);
@@ -44,7 +48,8 @@ export function startFrameProbe(frames: Frames, target: EventTarget, report: (li
     const total = Math.round(tasks.reduce((a, b) => a + b, 0));
     report(
       `perf: ${keys} ${keys === 1 ? 'key' : 'keys'}; moving ${m.frames} frames, p50 ${m.p50} ms, p95 ${m.p95} ms, ${m.slow} over ${SLOW_MS} ms; ` +
-        `settling ${s.frames} frames, p50 ${s.p50} ms, p95 ${s.p95} ms, max ${s.max} ms, ${s.slow} over ${SLOW_MS} ms; long tasks ${tasks.length} (${total} ms)`,
+        `settling ${s.frames} frames, p50 ${s.p50} ms, p95 ${s.p95} ms, max ${s.max} ms, ${s.slow} over ${SLOW_MS} ms; long tasks ${tasks.length} (${total} ms)` +
+        Object.entries(where).map(([w, ms]) => ` ${w} ${ms} ms`).join(','),
     );
   };
   target.addEventListener('keydown', () => {
@@ -56,16 +61,17 @@ export function startFrameProbe(frames: Frames, target: EventTarget, report: (li
     moving = [];
     settling = [];
     tasks = [];
+    where = {};
     last = frames.now();
     frames.requestAnimationFrame(frame);
   });
 }
 
 /** Main-thread tasks over 50 ms, where the web engine reports them; nothing where it cannot. */
-export function longTasksOf(observer: typeof PerformanceObserver | undefined): (onTask: (ms: number) => void) => void {
+export function longTasksOf(observer: typeof PerformanceObserver | undefined): (onTask: (ms: number, where?: string) => void) => void {
   return (onTask) => {
     try {
-      new (observer as typeof PerformanceObserver)((list) => list.getEntries().forEach((e) => onTask(e.duration))).observe({ entryTypes: ['longtask'] });
+      new (observer as typeof PerformanceObserver)((list) => list.getEntries().forEach((e) => onTask(e.duration, e.name))).observe({ entryTypes: ['longtask'] });
     } catch {
       // this engine does not report long tasks
     }
