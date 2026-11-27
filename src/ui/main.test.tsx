@@ -19,6 +19,11 @@ describe('screens entry point', () => {
     await import('./main');
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/api/remote'))).toBe(true);
     await vi.waitFor(() => expect(setMute).toHaveBeenCalledWith(true));
+    // A key starts the frame probe, which times frames from the browser's own clock.
+    const frame = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', frame);
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39 }));
+    expect(frame).toHaveBeenCalled();
   });
 
   it('renders the app, registers media keys and starts connecting', async () => {

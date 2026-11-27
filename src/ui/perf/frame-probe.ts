@@ -1,0 +1,63 @@
+// Development builds only: how smooth the screens are on the TV. From a key press until the screen
+// has rested for QUIET_MS, every frame's time is recorded (and main-thread tasks over 50 ms, where
+// the engine reports them); then one line goes to the engine's log for scripts/remote.sh runs to read.
+
+export const QUIET_MS = 1200;
+/** A frame over this missed at least one refresh of a 60 Hz screen. */
+const SLOW_MS = 33;
+
+export interface Frames {
+  requestAnimationFrame(callback: (time: number) => void): unknown;
+  now(): number;
+}
+
+export function summarise(gaps: readonly number[]): { frames: number; p50: number; p95: number; max: number; slow: number } {
+  if (gaps.length === 0) return { frames: 0, p50: 0, p95: 0, max: 0, slow: 0 };
+  const sorted = [...gaps].sort((a, b) => a - b);
+  // Nearest rank: the smallest value with at least q of all frames at or below it.
+  const at = (q: number) => Math.round(sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)] as number);
+  return { frames: gaps.length, p50: at(0.5), p95: at(0.95), max: Math.round(sorted.at(-1) as number), slow: gaps.filter((g) => g > SLOW_MS).length };
+}
+
+/** `watchLongTasks` hands each main-thread task over 50 ms to the callback (PerformanceObserver 'longtask'). */
+export function startFrameProbe(frames: Frames, target: EventTarget, report: (line: string) => void, watchLongTasks: (onTask: (ms: number) => void) => void): void {
+  let running = false;
+  let keys = 0;
+  let gaps: number[] = [];
+  let tasks: number[] = [];
+  let last = 0;
+  let restAt = 0;
+  watchLongTasks((ms) => {
+    if (running && ms >= 50) tasks.push(ms);
+  });
+  const frame = (time: number) => {
+    gaps.push(time - last);
+    last = time;
+    if (frames.now() < restAt) return void frames.requestAnimationFrame(frame);
+    running = false;
+    const s = summarise(gaps);
+    const total = Math.round(tasks.reduce((a, b) => a + b, 0));
+    report(`perf: ${keys} ${keys === 1 ? 'key' : 'keys'}, ${s.frames} frames, p50 ${s.p50} ms, p95 ${s.p95} ms, max ${s.max} ms, ${s.slow} over ${SLOW_MS} ms, long tasks ${tasks.length} (${total} ms)`);
+  };
+  target.addEventListener('keydown', () => {
+    keys = running ? keys + 1 : 1;
+    restAt = frames.now() + QUIET_MS;
+    if (running) return;
+    running = true;
+    gaps = [];
+    tasks = [];
+    last = frames.now();
+    frames.requestAnimationFrame(frame);
+  });
+}
+
+/** Main-thread tasks over 50 ms, where the web engine reports them; nothing where it cannot. */
+export function longTasksOf(observer: typeof PerformanceObserver | undefined): (onTask: (ms: number) => void) => void {
+  return (onTask) => {
+    try {
+      new (observer as typeof PerformanceObserver)((list) => list.getEntries().forEach((e) => onTask(e.duration))).observe({ entryTypes: ['longtask'] });
+    } catch {
+      // this engine does not report long tasks
+    }
+  };
+}

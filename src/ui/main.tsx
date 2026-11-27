@@ -8,6 +8,7 @@ import { createTrailerAvailability } from './trailer/availability';
 import { applyDesign } from './design/tokens';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
 import { reportingCatalog, sourceErrorLogger } from './reporting';
+import { longTasksOf, startFrameProbe } from './perf/frame-probe';
 import { muteTv, startDevRemote, type TvAudio } from './remote/dev-remote';
 import { registerMediaKeys, type TizenInput } from './remote/keys';
 import { browserDeps, connect, engineClient, jsonFetcher, textFetcher, type TizenApi } from './service-client';
@@ -37,6 +38,11 @@ const library = createLibrary(window.localStorage);
 const trailers = createTrailerAvailability(window.localStorage);
 
 // Development builds: key presses from a laptop (scripts/remote.sh), and muting the TV while it is tested.
-if (import.meta.env.BINGEIT_DEV) startDevRemote(deps.fetch, document, { mute: () => muteTv(tv.tizen?.tvaudiocontrol, engine.log) });
+if (import.meta.env.BINGEIT_DEV) {
+  startDevRemote(deps.fetch, document, { mute: () => muteTv(tv.tizen?.tvaudiocontrol, engine.log) });
+  // How smooth each burst of keys is on the TV: one "perf:" line per burst in the engine's log.
+  const frames = { requestAnimationFrame: (f: (t: number) => void) => window.requestAnimationFrame(f), now: () => performance.now() };
+  startFrameProbe(frames, document, engine.log, longTasksOf(globalThis.PerformanceObserver));
+}
 
 render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} />, document.getElementById('root') as HTMLElement);

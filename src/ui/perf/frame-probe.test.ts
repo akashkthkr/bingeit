@@ -1,0 +1,63 @@
+import { describe, expect, it, vi } from 'vitest';
+import { QUIET_MS, longTasksOf, startFrameProbe, summarise } from './frame-probe';
+
+
+describe('summarise', () => {
+  it('gives the frame times that matter: median, 95th percentile, worst, and frames over 33 ms', () => {
+    const gaps = [...Array.from({ length: 18 }, () => 16.7), 50, 120];
+    expect(summarise(gaps)).toEqual({ frames: 20, p50: 17, p95: 50, max: 120, slow: 2 });
+    expect(summarise([])).toEqual({ frames: 0, p50: 0, p95: 0, max: 0, slow: 0 });
+  });
+});
+
+describe('startFrameProbe', () => {
+  it('times the frames from a key until the screen rests, and reports one line per burst', () => {
+    let now = 0;
+    let queued: Array<(t: number) => void> = [];
+    const frames = {
+      requestAnimationFrame: (f: (t: number) => void) => queued.push(f),
+      now: () => now,
+    };
+    const step = (ms: number) => {
+      now += ms;
+      const run = queued;
+      queued = [];
+      run.forEach((f) => f(now));
+    };
+    const target = new EventTarget();
+    const lines: string[] = [];
+    let longTasks: (ms: number) => void = () => {};
+    startFrameProbe(frames, target, (m) => lines.push(m), (onTask) => (longTasks = onTask));
+    target.dispatchEvent(new Event('keydown'));
+    target.dispatchEvent(new Event('keydown'));
+    step(16); step(16); step(80); step(16); // 128 ms, one frame missed
+    longTasks(75);
+    longTasks(10); // not long: ignored
+    while (lines.length === 0) step(16); // the screen rests: frames at 60 Hz until QUIET_MS has passed
+    expect(now).toBe(QUIET_MS);
+    expect(lines).toEqual(['perf: 2 keys, 71 frames, p50 16 ms, p95 16 ms, max 80 ms, 1 over 33 ms, long tasks 1 (75 ms)']);
+    step(16);
+    expect(queued).toHaveLength(0); // stopped until the next key
+    longTasks(90); // while stopped: not counted
+    target.dispatchEvent(new Event('keydown'));
+    while (lines.length === 1) step(16);
+    expect(lines.at(-1)).toBe('perf: 1 key, 75 frames, p50 16 ms, p95 16 ms, max 16 ms, 0 over 33 ms, long tasks 0 (0 ms)');
+  });
+});
+
+describe('longTasksOf', () => {
+  it('passes on the long tasks the engine reports, and does nothing where it cannot', () => {
+    let deliver: (list: { getEntries(): Array<{ duration: number }> }) => void = () => {};
+    const observe = vi.fn();
+    const Observer = vi.fn(function (this: unknown, callback: typeof deliver) {
+      deliver = callback;
+      return { observe };
+    });
+    const seen: number[] = [];
+    longTasksOf(Observer as unknown as typeof PerformanceObserver)((ms) => seen.push(ms));
+    expect(observe).toHaveBeenCalledWith({ entryTypes: ['longtask'] });
+    deliver({ getEntries: () => [{ duration: 64 }, { duration: 120 }] });
+    expect(seen).toEqual([64, 120]);
+    expect(() => longTasksOf(undefined)(() => {})).not.toThrow();
+  });
+});
