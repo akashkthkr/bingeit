@@ -50,4 +50,9 @@ describe('subtitleChoices', () => {
     expect(subtitleChoices([sub('fr', undefined, undefined, 'fre')], 'X').map((c) => c.label)).toEqual(['French']);
     expect(subtitleChoices([sub('plain')], 'X').map((c) => c.label)).toEqual(['English']);
   });
+
+  it('numbers choices that would read the same, so each line can be told apart', () => {
+    const subs = [sub('a', 'X.BluRay', 'BluRay'), sub('b', 'Y.BluRay', 'BluRay'), sub('c', 'Z.BluRay', 'BluRay'), sub('w', 'X.WEB', 'Web')];
+    expect(subtitleChoices(subs, 'X BluRay').map((c) => c.label)).toEqual(['English · BluRay', 'English · BluRay 2', 'English · BluRay 3', 'English · Web']);
+  });
 });

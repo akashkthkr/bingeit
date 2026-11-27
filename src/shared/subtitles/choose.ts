@@ -39,8 +39,12 @@ export function subtitleChoices(subtitles: readonly Subtitle[], torrentRelease: 
   const english = subtitles.filter((s) => s.lang === 'eng' && s !== best).slice(0, 4);
   const others: Subtitle[] = [];
   for (const s of subtitles) if (s.lang !== 'eng' && !others.some((o) => o.lang === s.lang)) others.push(s);
-  return [...(best ? [best] : []), ...english, ...others].slice(0, limit).map((subtitle) => ({
-    subtitle,
-    label: [languageName(subtitle.lang), subtitle.lang === 'eng' ? subtitle.format : undefined].filter(Boolean).join(' · '),
-  }));
+  const seen = new Map<string, number>();
+  return [...(best ? [best] : []), ...english, ...others].slice(0, limit).map((subtitle) => {
+    const label = [languageName(subtitle.lang), subtitle.lang === 'eng' ? subtitle.format : undefined].filter(Boolean).join(' · ');
+    // Two lines reading the same could not be told apart: number the later ones.
+    const n = (seen.get(label) ?? 0) + 1;
+    seen.set(label, n);
+    return { subtitle, label: n > 1 ? `${label} ${n}` : label };
+  });
 }
