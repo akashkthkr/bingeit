@@ -3,11 +3,13 @@
 import { createEffect, createMemo, createSelector, createSignal, on, onCleanup } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { TitleCard } from '../../shared/catalog/catalog';
-import { BADGES_REST_MS, PREVIEW_REST_MS, REST_MS } from '../design/motion';
+import { AIM_MS, BADGES_REST_MS, PREVIEW_REST_MS, REST_MS } from '../design/motion';
 import { LAYOUT, SIZE } from '../design/tokens';
 import type { BrowseTabProps, RowSpec } from './BrowseTab';
 
 export const GRID_COLUMNS = 5;
+/** At rest, the small backdrops this many tiles each side are fetched: a short skim lands on one. */
+export const SMALL_REACH = 4;
 
 /** Rows still loading show skeletons; rows that came back empty are left out; a grid becomes lines of five. */
 export interface Line {
@@ -74,13 +76,22 @@ export function createBrowseState(props: BrowseStateProps) {
     return line?.items?.length ? `${r()}:${col(line)}` : undefined;
   };
   const [settled, setSettled] = createSignal<{ at: string | undefined; card: TitleCard | undefined }>({ at: undefined, card: undefined });
+  /** The title focus has paused on (AIM_MS), before it rests: its images start loading then. */
+  const [aimed, setAimed] = createSignal<TitleCard | undefined>(undefined);
   createEffect(
     on([where, () => focusedCard()?.id], ([at]) => {
       const card = focusedCard();
       const settle = () => setSettled({ at, card });
-      if (settled().card === undefined) return settle(); // the first title shows at once
+      if (settled().card === undefined) {
+        setAimed(card);
+        return settle(); // the first title shows at once
+      }
+      const aim = setTimeout(() => setAimed(card), AIM_MS);
       const timer = setTimeout(settle, REST_MS);
-      onCleanup(() => clearTimeout(timer));
+      onCleanup(() => {
+        clearTimeout(aim);
+        clearTimeout(timer);
+      });
     }),
   );
 
@@ -153,9 +164,18 @@ export function createBrowseState(props: BrowseStateProps) {
     const [i, c] = at.split(':').map(Number) as [number, number];
     const all = rows();
     const line = all[i] as Line;
-    const around = [line.items?.[c - 1], line.items?.[c + 1]];
-    for (const other of [all[i - 1], all[i + 1]]) if (other) around.push(other.items?.[col(other)]);
-    return around.filter((card): card is TitleCard => card !== undefined);
+    const beside = [line.items?.[c - 1], line.items?.[c + 1]];
+    for (const other of [all[i - 1], all[i + 1]]) if (other) beside.push(other.items?.[col(other)]);
+    return beside.filter((card): card is TitleCard => card !== undefined);
+  };
+
+  /** The titles within `reach` tiles of where focus rested, in its row: where a short skim lands. */
+  const around = (reach: number): TitleCard[] => {
+    const at = settled().at;
+    if (at === undefined) return [];
+    const [i, c] = at.split(':').map(Number) as [number, number];
+    // Focus rests only on a row that has titles.
+    return ((rows()[i] as Line).items as TitleCard[]).slice(Math.max(0, c - reach), c + reach + 1);
   };
 
   /** The badges of the settled title, once looked up. */
@@ -163,5 +183,5 @@ export function createBrowseState(props: BrowseStateProps) {
   const offset = () => (r() < 0 ? 0 : (tops()[r()] as number));
   const stepOf = (line: Line) => (line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep);
 
-  return { rows, tops, r, col, where, settled, settledBadges, neighbours, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
+  return { rows, tops, r, col, where, settled, aimed, settledBadges, neighbours, around, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
 }

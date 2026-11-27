@@ -2,12 +2,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { WatchEntry } from '../../ui/history/history';
-import { BADGES_REST_MS, REST_MS } from '../../ui/design/motion';
+import { AIM_MS, BADGES_REST_MS, REST_MS } from '../../ui/design/motion';
 import { withHint } from '../images/hint';
 import { Keys, createKeyHub } from '../keys';
 import { renderTv, screenText } from '../testing/render';
 import { Home, type HomeProps } from './Home';
 import { Rows } from './Rows';
+import { fadeIn } from './Tile';
 
 const card = (id: string, extra: Partial<TitleCard> = {}): TitleCard => ({ id, kind: 'movie', name: `Title ${id}`, poster: `p/${id}`, background: `b/${id}`, ...extra });
 const RIGHT = 39;
@@ -76,23 +77,50 @@ describe('Home on the WebGL screens', () => {
     expect(catalog.streams).toHaveBeenCalledTimes(2); // the first title's: looked up once per title
   });
 
-  it('readies, at each rest, the images one key away: their heroes\' and widened tiles\'', async () => {
+  it('readies, at each rest, the images one key away: their widened tiles\' and heroes\'', async () => {
     const prepare = vi.fn();
     const { keys } = mount({ prepare }, { 'movie/top': [card('1'), card('2', { logo: 'l/2' }), card('3')] });
     await vi.advanceTimersByTimeAsync(0);
     expect(prepare).toHaveBeenLastCalledWith([
+      'img:b/2#size=800x450',
+      'img:l/2#fit=380x110',
       'img:b/2#crop=0,0,0.5,0.5&size=750x422',
       'img:b/2#crop=0.5,0,0.5,0.5&size=750x422',
       'img:b/2#crop=0,0.5,0.5,0.5&size=750x422',
       'img:b/2#crop=0.5,0.5,0.5,0.5&size=750x422',
       'img:l/2#fit=480x100',
-      'img:b/2#size=800x450',
-      'img:l/2#fit=380x110',
     ]);
     keys.press(RIGHT, false);
     await vi.advanceTimersByTimeAsync(REST_MS);
     const srcs = prepare.mock.lastCall?.[0] as string[];
     expect(srcs.filter((s) => s.includes('size=800x450'))).toEqual(['img:b/1#size=800x450', 'img:b/3#size=800x450']);
+  });
+
+  it('readies a title\'s own images once focus pauses on it, and the small backdrops along the row at rest', async () => {
+    const prepare = vi.fn();
+    const bg = (id: string) => `https://images.metahub.space/background/medium/${id}/img`;
+    const small = (id: string) => `img:https://images.metahub.space/background/small/${id}/img`;
+    const { keys } = mount({ prepare }, { 'movie/top': ['1', '2', '3'].map((id) => card(id, { background: bg(id) })) });
+    await vi.advanceTimersByTimeAsync(0);
+    const lists = prepare.mock.calls.map(([list]) => list as string[]);
+    expect(lists.some((list) => list[0] === small('1') && list[1] === `img:${bg('1')}#size=800x450`)).toBe(true); // the first title, at once
+    expect((prepare.mock.lastCall?.[0] as string[]).slice(-3)).toEqual([small('1'), small('2'), small('3')]);
+    prepare.mockClear();
+    keys.press(RIGHT, false);
+    await vi.advanceTimersByTimeAsync(AIM_MS - 1);
+    expect(prepare).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect((prepare.mock.lastCall?.[0] as string[])[0]).toBe(small('2'));
+    expect(prepare).toHaveBeenCalledTimes(1); // before the rest
+  });
+
+  it('fades a backdrop in when its image is ready to draw', () => {
+    const start = vi.fn();
+    const node = { lng: { alpha: 1 }, animate: vi.fn(() => ({ start })) };
+    fadeIn(node as never);
+    expect(node.lng.alpha).toBe(0);
+    expect(node.animate).toHaveBeenCalledWith({ alpha: 1 }, { duration: 300 });
+    expect(start).toHaveBeenCalled();
   });
 
   it('puts Continue watching first, with time left, and opens titles with OK', async () => {

@@ -1,10 +1,12 @@
-import { For, Show, createMemo, useContext, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, on, useContext, type JSX } from 'solid-js';
+import { smallBackdrop } from '../../shared/catalog/backdrop';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import { LAYOUT, SIZE, u } from '../design/tokens';
 import { useKeys } from '../remote/use-keys';
 import { Trailers } from '../trailer/availability';
-import { createBrowseState } from './browse-state';
+import { SMALL_REACH, createBrowseState } from './browse-state';
 import { Img, KIND_NAME, MetaLine } from './meta';
+import { createPreloader, type Preloader } from './preload';
 import { Tile, type Progress } from './Tile';
 
 /** A row of titles: given outright (Continue watching) or loaded when first shown. */
@@ -41,6 +43,8 @@ export interface BrowseTabProps {
   empty?: JSX.Element;
   /** False while something on top (a sheet) has the remote. */
   enabled?(): boolean;
+  /** Fetches images ahead of showing them (preload.ts); the page's own by default. */
+  preload?: Preloader | undefined;
   onOpen(card: TitleCard): void;
   /** OK on Continue watching: play on from where it stopped. */
   onResume?: ((card: TitleCard) => void) | undefined;
@@ -48,13 +52,24 @@ export interface BrowseTabProps {
 }
 
 export { GRID_COLUMNS } from './browse-state';
+
+/** One for the whole page: every tab's images are held together. */
+const pagePreload = createPreloader();
+/** What a title shows widened and at the top: its backdrop, small first, and its logo. */
+const shown = (card: TitleCard) => [smallBackdrop(card.background), card.background, card.logo];
 export { PREVIEW_REST_MS, REST_MS } from '../design/motion';
 
 /** Home, Movies, TV and Anime: a fixed top section for the focused title, rows of posters sliding beneath it. */
 export function BrowseTab(props: BrowseTabProps) {
   const trailers = useContext(Trailers);
-  const { rows, tops, r, col, settled, settledBadges, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key } = createBrowseState(props);
+  const { rows, tops, r, col, settled, aimed, settledBadges, neighbours, around, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key } = createBrowseState(props);
   useKeys(key, () => props.enabled?.() ?? true);
+  // What the next moments show is fetched before they come (docs/loading.md): the focused title's images
+  // as soon as focus pauses on it; at each rest those of the titles one key away, and the small backdrops
+  // further along the row.
+  const preload = () => props.preload ?? pagePreload;
+  createEffect(on(aimed, (card) => card && preload().now(shown(card))));
+  createEffect(on(() => settled().at, () => preload().ahead([...neighbours().flatMap(shown), ...around(SMALL_REACH).map((card) => smallBackdrop(card.background))])));
 
   return (
     <div class="browse-tab">

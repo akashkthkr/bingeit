@@ -7,6 +7,11 @@ export const PREVIEW_REST_MS = 500;
  * then moves only the focus ring and the row, as smooth TV interfaces do.
  */
 export const REST_MS = 300;
+/**
+ * Focus pausing this long on a tile starts loading what it shows widened, before the rest: half the wait
+ * is spent loading. Short enough to gain time, long enough that a fast skim loads nothing.
+ */
+export const AIM_MS = 150;
 /** And this long before the top section looks up quality badges. */
 export const BADGES_REST_MS = 700;
 /** The curve every motion follows. */

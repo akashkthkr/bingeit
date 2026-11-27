@@ -1,4 +1,5 @@
 import { Show, type JSX } from 'solid-js';
+import { smallBackdrop } from '../../shared/catalog/backdrop';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import { u } from '../design/tokens';
 import { Img, KIND_NAME } from './meta';
@@ -40,6 +41,8 @@ export function Tile(props: TileProps) {
         <Img class="poster" src={props.card.poster} alt={props.card.name} />
         <Show when={props.expanded}>
           <div class="wide">
+            {/* The small backdrop, there at once, under the full one: a widened tile is never part empty. */}
+            <Img class="bgimg" src={smallBackdrop(props.card.background)} />
             <Img class="bgimg" src={props.card.background} />
           </div>
         </Show>

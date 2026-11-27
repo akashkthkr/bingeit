@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { StreamOption } from '../../shared/catalog/streams';
 import { LAYOUT, SIZE, u } from '../design/tokens';
+import { AIM_MS } from '../design/motion';
 import { BrowseTab, PREVIEW_REST_MS, REST_MS, type RowSpec } from './BrowseTab';
 import { badgesFrom, runtimeText } from './meta';
 
@@ -289,6 +290,54 @@ describe('BrowseTab grids', () => {
     cleanup();
     mount([{ id: 'g', title: 'My List', type: 'grid', items: [] }], { empty: <p>Nothing yet</p> });
     expect(screen.getByTestId('empty').textContent).toBe('Nothing yet');
+  });
+});
+
+describe('BrowseTab loading ahead', () => {
+  const bg = (id: string) => `https://images.metahub.space/background/medium/${id}/img`;
+  const small = (id: string) => `https://images.metahub.space/background/small/${id}/img`;
+  const film = (id: string, extra: Partial<TitleCard> = {}) => card(id, { background: bg(id), ...extra });
+
+  it('fetches a title\'s images once focus pauses on it, before it widens; a skim past fetches nothing', () => {
+    const preload = { now: vi.fn(), ahead: vi.fn() };
+    mount([{ id: 'a', title: 'A', items: [film('1', { logo: 'l/1' }), film('2'), film('3', { logo: 'l/3' })] }], { preload });
+    expect(preload.now).toHaveBeenCalledWith([small('1'), bg('1'), 'l/1']); // the first title, at once
+    preload.now.mockClear();
+    press(RIGHT);
+    vi.advanceTimersByTime(AIM_MS - 1);
+    press(RIGHT); // moved on before the pause: the second title is not fetched
+    vi.advanceTimersByTime(AIM_MS - 1);
+    expect(preload.now).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(preload.now.mock.calls).toEqual([[[small('3'), bg('3'), 'l/3']]]);
+    expect(document.querySelector('.tile.expanded')).toBeNull(); // still before the rest
+  });
+
+  it('fetches, at each rest, the titles one key away in full and the small backdrops along the row', () => {
+    const preload = { now: vi.fn(), ahead: vi.fn() };
+    const row = (id: string, n: number) => ({ id, title: id, items: Array.from({ length: n }, (_, k) => film(`${id}${k}`)) });
+    mount([row('a', 2), row('b', 8), { id: 'c', title: 'c', items: [card('plain')] }], { preload });
+    press(DOWN);
+    for (let k = 0; k < 5; k++) press(RIGHT);
+    vi.advanceTimersByTime(REST_MS);
+    const atRest = preload.ahead.mock.lastCall?.[0] as Array<string | undefined>;
+    // Each side, then where Up and Down land: small, full, logo (none here).
+    expect(atRest.slice(0, 12)).toEqual([small('b4'), bg('b4'), undefined, small('b6'), bg('b6'), undefined, small('a0'), bg('a0'), undefined, undefined, 'b/plain', undefined]);
+    // Four tiles each side, as far as the row goes.
+    expect(atRest.slice(12)).toEqual(['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'].map(small));
+  });
+
+  it('shows the small backdrop under the full one in a widened tile, where there is one', () => {
+    mount([{ id: 'a', title: 'A', items: [film('1'), card('2')] }]);
+    vi.advanceTimersByTime(REST_MS);
+    expect([...document.querySelectorAll('.wide img')].map((i) => i.getAttribute('src'))).toEqual([small('1'), bg('1')]);
+    press(RIGHT);
+    vi.advanceTimersByTime(REST_MS);
+    expect([...document.querySelectorAll('.wide img')].map((i) => i.getAttribute('src'))).toEqual(['b/2']);
+  });
+
+  it('uses the page\'s own preloader by default', () => {
+    expect(() => mount([{ id: 'a', title: 'A', items: [film('1')] }])).not.toThrow();
   });
 });
 

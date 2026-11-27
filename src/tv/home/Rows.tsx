@@ -4,8 +4,9 @@
 // focus ring.
 import { For, Show, Text, View } from '@solidtv/solid';
 import { createEffect, on } from 'solid-js';
+import type { TitleCard } from '../../shared/catalog/catalog';
 import type { BrowseTabProps } from '../../ui/browse/BrowseTab';
-import { createBrowseState, type Line } from '../../ui/browse/browse-state';
+import { SMALL_REACH, createBrowseState, type Line } from '../../ui/browse/browse-state';
 import { EASE, SLIDE_MS, WIDEN_MS } from '../../ui/design/motion';
 import { CANVAS, COLOR, LAYOUT, SIZE, TYPE } from '../../ui/design/tokens';
 import { useKeys } from '../keys';
@@ -22,7 +23,7 @@ const SKELETONS = [0, 1, 2, 3, 4, 5];
 /** Between a row's title and its note. */
 const NOTE_GAP = 16;
 
-export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty'> & {
+export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty' | 'preload'> & {
   image(url: string, hint?: Hint): string;
   /** Readies images ahead (images/prepare.ts). */
   prepare?: ((srcs: string[]) => void) | undefined;
@@ -31,20 +32,17 @@ export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty'> & {
 export function Rows(props: RowsProps) {
   const state = createBrowseState(props);
   useKeys(state.key, () => props.enabled?.() ?? true);
-  // At rest, the next moves' images are readied (decoded, and on the GPU) while nothing moves.
-  createEffect(
-    on(
-      () => state.settled().at,
-      () => {
-        const images = state.neighbours().flatMap((card) => {
-          const hero = heroImages(card, props.image);
-          const wide = wideImages(card, props.image);
-          return [...hero.art, hero.logo, wide.backdrop, wide.logo];
-        });
-        props.prepare?.(images.filter((src): src is string => src !== undefined));
-      },
-    ),
-  );
+  // What the next moments show is readied before they come (docs/loading.md): decoded, and on the GPU
+  // while nothing moves. The focused title's images as soon as focus pauses on it; at each rest those of
+  // the titles one key away, and the small backdrops further along the row.
+  const shown = (card: TitleCard) => {
+    const hero = heroImages(card, props.image);
+    const wide = wideImages(card, props.image);
+    return [wide.small, wide.backdrop, wide.logo, ...hero.art, hero.logo];
+  };
+  const prepare = (srcs: Array<string | undefined>) => props.prepare?.(srcs.filter((src): src is string => src !== undefined));
+  createEffect(on(state.aimed, (card) => card && prepare(shown(card))));
+  createEffect(on(() => state.settled().at, () => prepare([...state.neighbours().flatMap(shown), ...state.around(SMALL_REACH).map((card) => wideImages(card, props.image).small)])));
   return (
     <View w={CANVAS.width} h={CANVAS.height} color={COLOR.bg}>
       {/* A container made once, so the hero is drawn under the rows. */}

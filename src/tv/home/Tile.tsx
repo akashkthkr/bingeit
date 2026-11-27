@@ -2,7 +2,8 @@
 // A poster that widens in place to 16:9 at rest (the DOM's Tile). The widening is a reveal on the GPU:
 // the backdrop is drawn at its own scale and more of it is shown as the tile grows (cover, anchored left),
 // never stretched, while it fades in over the poster; its rounded corner travels with the edge.
-import { Show, Text, View, renderer } from '@solidtv/solid';
+import { Show, Text, View, renderer, type ElementNode } from '@solidtv/solid';
+import { smallBackdrop } from '../../shared/catalog/backdrop';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { Progress } from '../../ui/browse/Tile';
 import { KIND_NAME } from '../../ui/browse/describe';
@@ -20,9 +21,20 @@ const PROGRESS_HEIGHT = SIZE.progressShade + TYPE.progress.size * 1.2 + SIZE.pro
 /** A widened tile's foot shade covers this much of it. */
 const WIDE_SHADE = 0.55;
 
+/** The full backdrop fades in over the small one when it arrives after the tile has widened. */
+const SHARPEN_MS = 300;
+/** Runs when a backdrop's texture is ready to draw: with the widening if it was ready, or whenever it comes. */
+export const fadeIn = (node: ElementNode): void => {
+  node.lng.alpha = 0;
+  node.animate({ alpha: 1 }, { duration: SHARPEN_MS }).start();
+};
+
 /** The images a widened tile shows, exactly as it asks for them (and as they are prepared ahead). */
-export function wideImages(card: TitleCard, image: (url: string, hint?: Hint) => string): { backdrop: string | undefined; logo: string | undefined } {
+export function wideImages(card: TitleCard, image: (url: string, hint?: Hint) => string): { small: string | undefined; backdrop: string | undefined; logo: string | undefined } {
+  const small = smallBackdrop(card.background);
   return {
+    // As it comes (480x270): small enough to go to the GPU while the tile is still widening.
+    small: small ? image(small) : undefined,
     backdrop: card.background ? image(card.background, { size: [SIZE.tileWideWidth, SIZE.tileHeight] }) : undefined,
     logo: card.logo ? image(card.logo, { fit: [SIZE.wideLogoMaxWidth, SIZE.wideLogoMaxHeight] }) : undefined,
   };
@@ -61,6 +73,12 @@ export function Tile(props: TileProps) {
       >
         {(poster) => <View x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} src={props.image(poster())} borderRadius={R} />}
       </Show>
+      {/* The small backdrop, there at once, under the full one: a widened tile is never part empty. */}
+      <Show when={wide().small}>
+        {(small) => (
+          <View x={left} w={w()} h={SIZE.tileHeight} src={small()} textureOptions={{ resizeMode: { type: 'cover', clipX: 0 } }} borderRadius={R} alpha={props.wide ? 1 : 0} transition={{ w: widen, alpha: widen }} />
+        )}
+      </Show>
       <Show when={props.card.background}>
         {(_background) => (
           <View
@@ -71,7 +89,8 @@ export function Tile(props: TileProps) {
             textureOptions={{ resizeMode: { type: 'cover', clipX: 0 } }}
             borderRadius={R}
             alpha={props.wide ? 1 : 0}
-            transition={{ w: widen, alpha: widen }}
+            transition={{ w: widen }}
+            onEvent={{ loaded: fadeIn }}
           />
         )}
       </Show>
