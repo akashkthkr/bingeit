@@ -17,6 +17,8 @@ function fakePlayer(durationMs = 600_000) {
     currentMs: () => position,
     onEvent: (l) => void (listener = l),
     close: vi.fn(),
+    audioTracks: vi.fn(() => []),
+    selectAudio: vi.fn(),
     emit: (e) => listener(e),
   };
   return player;

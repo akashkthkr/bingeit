@@ -44,6 +44,29 @@ describe('createAvPlayer (Samsung AVPlay)', () => {
     expect(api.setSelectTrack).toHaveBeenCalledWith('AUDIO', 2);
   });
 
+  it('lists the audio tracks by language, codec and channels, and switches between them', async () => {
+    const track = (index: number, language: string, fourCC: string, channels: number) => ({ index, type: 'AUDIO', extra_info: JSON.stringify({ language, fourCC, channels }) });
+    const api = fakeAvPlay({ getTotalTrackInfo: vi.fn(() => [track(1, 'pol', 'AC3', 6), track(2, 'eng', 'EAC3', 6), track(3, 'xx', '', 0)]), setSelectTrack: vi.fn() });
+    const player = createAvPlayer(api);
+    await player.open('u');
+    expect(player.audioTracks()).toEqual([
+      { index: 1, label: 'Polish · AC3 · 6 ch', language: 'pol', selected: false },
+      { index: 2, label: 'English · EAC3 · 6 ch', language: 'eng', selected: true },
+      { index: 3, label: 'xx', language: 'xx', selected: false },
+    ]);
+    player.selectAudio(1);
+    expect(api.setSelectTrack).toHaveBeenLastCalledWith('AUDIO', 1);
+    expect(player.audioTracks().find((t) => t.selected)?.index).toBe(1);
+  });
+
+  it('lists no audio tracks without track info, or when it throws', async () => {
+    expect(createAvPlayer(fakeAvPlay()).audioTracks()).toEqual([]);
+    const throwing = createAvPlayer(fakeAvPlay({ getTotalTrackInfo: vi.fn(() => { throw new Error('x'); }) }));
+    expect(throwing.audioTracks()).toEqual([]);
+    const unnamed = createAvPlayer(fakeAvPlay({ getTotalTrackInfo: vi.fn(() => [{ index: 0, type: 'AUDIO', extra_info: '{}' }]) }));
+    expect(unnamed.audioTracks()[0]!.label).toBe('Unknown');
+  });
+
   it('leaves the audio alone when English is already first, absent, or the firmware has no track info', async () => {
     const track = (index: number, language: string) => ({ index, type: 'AUDIO', extra_info: language === 'bad' ? '{' : JSON.stringify({ language }) });
     for (const tracks of [[track(1, 'en'), track(2, 'pol')], [track(1, 'pol'), track(2, 'bad')], []]) {
@@ -148,6 +171,8 @@ describe('createHtmlVideoPlayer (<video> fallback)', () => {
       { type: 'ended' },
       { type: 'error', message: 'the video could not be played' },
     ]);
+    expect(player.audioTracks()).toEqual([]);
+    player.selectAudio(1); // nothing to switch
     player.close();
     expect(el.getAttribute('src')).toBeNull();
   });

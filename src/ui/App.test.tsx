@@ -41,7 +41,7 @@ const memory = () => {
 };
 const fetchText = vi.fn(() => Promise.resolve('1\n00:00:01,000 --> 00:00:02,000\nHi\n'));
 function player(): VideoPlayer {
-  return { open: vi.fn(() => Promise.resolve({ durationMs: 1000 })), play: vi.fn(), pause: vi.fn(), seek: vi.fn(() => Promise.resolve()), currentMs: () => 0, onEvent: vi.fn(), close: vi.fn() };
+  return { open: vi.fn(() => Promise.resolve({ durationMs: 1000 })), play: vi.fn(), pause: vi.fn(), seek: vi.fn(() => Promise.resolve()), currentMs: () => 0, onEvent: vi.fn(), close: vi.fn(), audioTracks: vi.fn(() => []), selectAudio: vi.fn() };
 }
 
 beforeEach(() => vi.useFakeTimers());

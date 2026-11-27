@@ -1,3 +1,5 @@
+import { languageName } from '../../shared/languages';
+
 // One interface over the TV's two ways to play video: Samsung's AVPlay
 // (hardware decoding, MKV, 4K/HDR) and a plain <video> element as fallback.
 
@@ -7,8 +9,19 @@ export type PlayerEvent =
   | { type: 'ended' }
   | { type: 'error'; message: string };
 
+export interface AudioTrack {
+  index: number;
+  /** "English · AC3 · 5.1" */
+  label: string;
+  language: string;
+  selected: boolean;
+}
+
 export interface VideoPlayer {
   open(url: string): Promise<{ durationMs: number }>;
+  /** The file's audio tracks, once open; empty where the player cannot list them. */
+  audioTracks(): AudioTrack[];
+  selectAudio(index: number): void;
   play(): void;
   pause(): void;
   seek(ms: number): Promise<void>;
@@ -42,27 +55,51 @@ export interface AvPlayApi {
   close(): void;
 }
 
-const isEnglish = (extraInfo: string) => {
+interface TrackInfo {
+  language?: string;
+  fourCC?: string;
+  channels?: number | string;
+}
+
+const info = (extraInfo: string): TrackInfo => {
   try {
-    return /^(eng?|english)$/i.test(String((JSON.parse(extraInfo) as { language?: unknown }).language));
+    return JSON.parse(extraInfo) as TrackInfo;
   } catch {
-    return false;
+    return {};
   }
 };
 
-/** Multi-language releases often start on a dubbed track: switch to English if there is one and it is not first. */
-function preferEnglishAudio(avplay: AvPlayApi): void {
+const isEnglish = (extraInfo: string) => /^(eng?|english)$/i.test(String(info(extraInfo).language));
+
+/** Multi-language releases often start on a dubbed track: switch to English if there is one and it is not first. Returns the track playing. */
+function preferEnglishAudio(avplay: AvPlayApi): number | undefined {
   try {
     const audio = (avplay.getTotalTrackInfo?.() ?? []).filter((t) => t.type === 'AUDIO');
     const english = audio.find((t) => isEnglish(t.extra_info));
     if (english && english !== audio[0]) avplay.setSelectTrack?.('AUDIO', english.index);
+    return english && english !== audio[0] ? english.index : audio[0]?.index;
   } catch {
-    // older firmware without track info: keep the default track
+    return undefined; // older firmware without track info: keep the default track
+  }
+}
+
+function audioTracksOf(avplay: AvPlayApi, selected: number | undefined): AudioTrack[] {
+  try {
+    return (avplay.getTotalTrackInfo?.() ?? [])
+      .filter((t) => t.type === 'AUDIO')
+      .map((t) => {
+        const i = info(t.extra_info);
+        const parts = [languageName(String(i.language ?? '')), i.fourCC, i.channels ? `${i.channels} ch` : undefined].filter(Boolean);
+        return { index: t.index, label: parts.join(' · '), language: String(i.language ?? ''), selected: t.index === selected };
+      });
+  } catch {
+    return [];
   }
 }
 
 export function createAvPlayer(avplay: AvPlayApi): VideoPlayer {
   const listeners: Array<(event: PlayerEvent) => void> = [];
+  let selectedAudio: number | undefined;
   const emit = (event: PlayerEvent) => listeners.forEach((l) => l(event));
   return {
     open(url) {
@@ -82,10 +119,15 @@ export function createAvPlayer(avplay: AvPlayApi): VideoPlayer {
       });
       return new Promise((resolve, reject) =>
         avplay.prepareAsync(() => {
-          preferEnglishAudio(avplay);
+          selectedAudio = preferEnglishAudio(avplay);
           resolve({ durationMs: avplay.getDuration() });
         }, reject),
       );
+    },
+    audioTracks: () => audioTracksOf(avplay, selectedAudio),
+    selectAudio(index) {
+      avplay.setSelectTrack?.('AUDIO', index);
+      selectedAudio = index;
     },
     play: () => avplay.play(),
     pause: () => avplay.pause(),
@@ -128,6 +170,9 @@ export function createHtmlVideoPlayer(video: HTMLVideoElement): VideoPlayer {
         video.load();
       });
     },
+    // Chromium 85 does not expose a video's audio tracks to pages.
+    audioTracks: () => [],
+    selectAudio: () => {},
     play: () => void video.play(),
     pause: () => video.pause(),
     seek: (ms) =>
