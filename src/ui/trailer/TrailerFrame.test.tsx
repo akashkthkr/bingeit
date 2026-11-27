@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Trailers } from './availability';
 import { TrailerFrame, type TrailerCommand } from './TrailerFrame';
@@ -69,5 +70,17 @@ describe('TrailerFrame when YouTube refuses', () => {
     say({ source: 'bingeit-trailer', state: 'error', code: 150 });
     expect(markUnplayable).toHaveBeenCalledWith('yt9');
     expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ failed: true }));
+  });
+});
+
+describe('TrailerFrame activity', () => {
+  it('pauses when it stops being active and plays when it is again', () => {
+    const [active, setActive] = createSignal(true);
+    render(() => <TrailerFrame id="yt1" mode="preview" engine="e" active={active} />);
+    const sent: unknown[] = [];
+    vi.spyOn(frame().contentWindow as Window, 'postMessage').mockImplementation((m: unknown) => void sent.push(m));
+    setActive(false);
+    setActive(true);
+    expect(sent).toEqual([{ target: 'bingeit-trailer', cmd: 'pause' }, { target: 'bingeit-trailer', cmd: 'play' }]);
   });
 });

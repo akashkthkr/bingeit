@@ -185,6 +185,26 @@ describe('BrowseTab', () => {
     expect(screen.queryByTestId('preview')).toBeNull();
   });
 
+  it('pauses a preview when focus moves on and removes it at the next rest, not on the key (on the TV that costs ~150 ms)', async () => {
+    const actives: Array<() => boolean> = [];
+    const preview = vi.fn((c: TitleCard, active: () => boolean) => {
+      actives.push(active);
+      return <i data-testid="preview">{c.id}</i>;
+    });
+    mount([{ id: 'a', title: 'A', items: [card('1', { trailers: ['yt1'] }), card('2', { trailers: ['yt2'] }), card('3')] }], { preview });
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
+    expect(screen.getByTestId('preview').textContent).toBe('1');
+    expect(actives[0]?.()).toBe(true);
+    press(RIGHT);
+    expect(screen.getByTestId('preview').textContent).toBe('1'); // still there, paused, its tile no longer wide
+    expect(actives[0]?.()).toBe(false);
+    press(LEFT); // back before the next rest: the same preview plays on
+    expect(actives[0]?.()).toBe(true);
+    press(RIGHT);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS); // the next rest: tile 2's preview replaces it
+    expect(screen.getAllByTestId('preview').map((e) => e.textContent)).toEqual(['2']);
+  });
+
   it('adds quality badges to the top section once focus rests, ignoring a lookup that fails', async () => {
     const badgesOf = vi.fn((c: TitleCard) => (c.id === '1' ? Promise.resolve(['4K', 'HDR']) : Promise.reject(new Error('x'))));
     mount([{ id: 'a', title: 'A', items: [card('1'), card('2')] }], { badgesOf });

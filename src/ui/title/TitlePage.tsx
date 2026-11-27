@@ -24,7 +24,7 @@ export interface TitlePageProps {
   library: Pick<Library, 'inList' | 'toggleList' | 'liked' | 'toggleLike'>;
   toast(message: string): void;
   /** The trailer, muted, behind the info after a rest. */
-  preview?: ((card: TitleCard) => JSX.Element) | undefined;
+  preview?: ((card: TitleCard, active?: () => boolean) => JSX.Element) | undefined;
   onPlay(request: PlayRequest): void;
   /** The full trailer; its Play button plays the title as this page's Play or Resume would. */
   onTrailer(title: TitleDetail, playLabel: string, play: () => void): void;

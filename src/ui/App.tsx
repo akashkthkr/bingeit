@@ -140,9 +140,9 @@ export function App(props: AppProps) {
 
   /** A focused tile's trailer, muted, from the engine's page (`ROADMAP.md`, trailers). */
   // A preview of the title's first trailer known to play; another (or none) if it fails.
-  const preview = (card: TitleCard) => (
+  const preview = (card: TitleCard, active?: () => boolean) => (
     <Show when={trailers.usable(card)} keyed>
-      {(id) => <TrailerFrame id={id} mode="preview" engine={ENGINE} />}
+      {(id) => <TrailerFrame id={id} mode="preview" engine={ENGINE} active={active} />}
     </Show>
   );
 

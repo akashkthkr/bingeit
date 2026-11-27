@@ -34,8 +34,8 @@ export interface BrowseTabProps {
   badgesOf?: ((card: TitleCard) => Promise<string[]>) | undefined;
   /** SERIES or ANIME chips on posters (Home mixes kinds). */
   kindChips?: boolean;
-  /** The trailer preview for the focused tile, after a short rest. */
-  preview?: ((card: TitleCard) => JSX.Element) | undefined;
+  /** The trailer preview for the focused tile, after a short rest; `active` is false once focus moves on (it pauses). */
+  preview?: ((card: TitleCard, active: () => boolean) => JSX.Element) | undefined;
   header?: RowsHeader;
   /** Shown when there are no rows at all (an empty My List). */
   empty?: JSX.Element;
@@ -159,17 +159,19 @@ export function BrowseTab(props: BrowseTabProps) {
     }
   }, () => props.enabled?.() ?? true);
 
-  // After a rest on one tile: its trailer, and the top section's badges.
+  // After a rest on one tile: its trailer, and the top section's badges. `resting` is where focus last rested:
+  // moving on keeps that preview (paused, hidden) until the next rest, so a key never pays for removing a
+  // YouTube player, which on the TV runs on the screens' own thread (~150 ms).
   const [resting, setResting] = createSignal<string | undefined>(undefined);
   const [badges, setBadges] = createSignal<{ id: string; list: string[] } | undefined>(undefined);
   createEffect(
     on(
       () => (r() >= 0 ? focusedCard()?.id : undefined),
       (id) => {
-        setResting(undefined);
-        if (!id) return;
+        const at = where();
+        const preview = setTimeout(() => setResting(at), PREVIEW_REST_MS); // undefined on the header: no preview
+        if (!id) return void onCleanup(() => clearTimeout(preview));
         const card = focusedCard() as TitleCard;
-        const preview = setTimeout(() => setResting(id), PREVIEW_REST_MS);
         const lookup = setTimeout(() => {
           props.badgesOf?.(card).then(
             (list) => setBadges({ id, list }),
@@ -230,7 +232,9 @@ export function BrowseTab(props: BrowseTabProps) {
                             {(card, c) => {
                               const on = () => isFocused(`${i()}:${c()}`);
                               // One preview per rest: created once, not on every read (each is a video player).
-                              const preview = createMemo(() => (on() && !line.grid && resting() === card.id && trailers.usable(card) && props.preview ? props.preview(card) : undefined));
+                              const preview = createMemo(() =>
+                                !line.grid && resting() === `${i()}:${c()}` && trailers.usable(card) && props.preview ? props.preview(card, on) : undefined,
+                              );
                               return (
                                 <Tile
                                   card={card}

@@ -1,4 +1,4 @@
-import { Show, createSignal, onCleanup, onMount, useContext } from 'solid-js';
+import { Show, createEffect, createSignal, on, onCleanup, onMount, useContext } from 'solid-js';
 import { Trailers } from './availability';
 import { OnScreen } from './on-screen';
 
@@ -25,6 +25,8 @@ export interface TrailerFrameProps {
   engine: string;
   class?: string;
   onStatus?(status: TrailerStatus): void;
+  /** False pauses it (a preview whose tile lost focus); true plays it again. */
+  active?: (() => boolean) | undefined;
   /** Hands over a way to send play, pause and seek (the full trailer's controls). */
   control?(send: (command: TrailerCommand) => void): void;
 }
@@ -61,6 +63,8 @@ function Frame(props: TrailerFrameProps) {
     props.control?.((command) => (frame as HTMLIFrameElement).contentWindow?.postMessage({ target: 'bingeit-trailer', ...command }, '*'));
   });
   onCleanup(() => window.removeEventListener('message', listener));
+  const send = (cmd: 'play' | 'pause') => (frame as HTMLIFrameElement).contentWindow?.postMessage({ target: 'bingeit-trailer', cmd }, '*');
+  createEffect(on(() => props.active?.() ?? true, (playing) => send(playing ? 'play' : 'pause'), { defer: true }));
   return (
     <div class={`yt ${props.class ?? ''}`} classList={{ on: status().clean }} data-testid="trailer">
       <iframe

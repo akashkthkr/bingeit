@@ -105,8 +105,9 @@ img.broken { visibility: hidden; }
 .wide-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0) 55%); }
 .wide-shade, .wide-logo, .wide-name { transition: opacity 500ms; }
 /* A preview lives in its tile from the moment it warms up: hidden while the tile is a poster, shown when it expands. */
-.pv { position: absolute; left: 0; top: 0; width: var(--tile-wide-w); height: var(--tile-h); opacity: 0; transition: opacity 400ms ease-out; pointer-events: none; }
-.expanded .pv { opacity: 1; }
+/* Hidden, not just transparent, while its tile is narrow: the TV draws video on its own layer, which ignores opacity. */
+.pv { position: absolute; left: 0; top: 0; width: var(--tile-wide-w); height: var(--tile-h); display: none; pointer-events: none; }
+.expanded .pv { display: block; }
 .wide-top { position: absolute; inset: 0; animation: fadein 260ms ease-out; }
 .wide-top .wide-shade { opacity: 0.75; }
 .wide-logo { position: absolute; left: 28px; bottom: 26px; max-width: 380px; max-height: 110px; object-fit: contain; object-position: left bottom; }
