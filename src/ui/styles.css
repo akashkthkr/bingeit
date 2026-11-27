@@ -76,12 +76,14 @@ img.broken { visibility: hidden; }
 
 /* Rows region: clipped below the hero */
 .region { position: absolute; left: 0; right: 0; top: var(--rows-top); bottom: 0; overflow: hidden; z-index: 2; }
-.column { position: absolute; left: 0; right: 0; top: 0; transition: transform 320ms var(--ease); }
-.row { position: absolute; left: 0; right: 0; transition: opacity 220ms; }
+/* The parts that move get layers of their own for good (will-change): drawn once, then only moved by the
+   compositor. Promoted only while animating, each move redrew the whole row, or every row, and again after. */
+.column { position: absolute; left: 0; right: 0; top: 0; transition: transform 320ms var(--ease); will-change: transform; }
+.row { position: absolute; left: 0; right: 0; transition: opacity 220ms; will-change: opacity; }
 .row-title { display: flex; align-items: baseline; gap: 16px; height: var(--row-title-h); padding-left: var(--gutter); font-size: 30px; font-weight: 700; }
 .row-title small { font-size: 22px; font-weight: 500; color: var(--muted); }
 .track { position: relative; height: var(--track-h); }
-.strip { position: absolute; left: var(--gutter); top: var(--track-inset); display: flex; gap: var(--tile-gap); transition: transform 320ms var(--ease); }
+.strip { position: absolute; left: var(--gutter); top: var(--track-inset); display: flex; gap: var(--tile-gap); transition: transform 320ms var(--ease); will-change: transform; }
 /* Tiles are placed by transform (from the tokens, in code) and only ever animate transform and opacity: moving one never relays out or repaints its row. */
 
 /* Tiles: posters that expand in place to 16:9 and play the trailer */
