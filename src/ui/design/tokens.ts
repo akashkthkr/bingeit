@@ -24,7 +24,18 @@ export const COLOR = {
   good: 0x4fd18bff,
   warn: 0xf2b84bff,
   bad: 0xff7a7aff,
+  /** The hero's description; the outline of a Top 10 rank. */
+  descText: 0xd6d4e2ff,
+  rankStroke: 0x5a586dff,
+  /** Shades over images: a widened tile's foot, Continue watching's, a chip's ground, the progress track. */
+  wideShade: 0x000000c7,
+  progressShade: 0x000000e6,
+  chipGround: 0x000000b3,
+  progressTrack: 0xffffff40,
 } as const;
+
+/** Opacities: the hero's backdrop, under its fades, and a widened tile's foot shade. */
+export const ALPHA = { heroArt: 0.62, wideShade: 0.75 } as const;
 
 /** A colour as CSS. */
 export function cssColor(rgba: number): string {
@@ -42,9 +53,36 @@ export const TYPE = {
   kind: { family: FONT.body, size: 22, weight: 700, spacing: 3 },
   /** The hero's title when the title has no logo. */
   title: { family: FONT.display, size: 80, weight: 800, spacing: -2 },
-  /** A row's title. */
+  /** A row's title, and the muted note beside it ("Because you watch Drama"). */
   rowTitle: { family: FONT.body, size: 30, weight: 700, spacing: 0 },
+  rowNote: { family: FONT.body, size: 22, weight: 500, spacing: 0 },
+  /** The hero's line of rating, year, running time and genres; its badges; its description. */
+  meta: { family: FONT.body, size: 26, weight: 400, spacing: 0 },
+  metaStrong: { family: FONT.body, size: 26, weight: 700, spacing: 0 },
+  badge: { family: FONT.body, size: 18, weight: 800, spacing: 1 },
+  desc: { family: FONT.body, size: 26, weight: 400, spacing: 0, lineHeight: 1.45 },
+  /** A widened tile's name, when the title has no logo. */
+  wideName: { family: FONT.display, size: 48, weight: 800, spacing: 0, lineHeight: 1 },
+  /** SERIES or ANIME on a poster; time left on Continue watching; a poster's name while it has no image. */
+  chip: { family: FONT.body, size: 15, weight: 800, spacing: 1 },
+  progress: { family: FONT.body, size: 21, weight: 700, spacing: 0 },
+  fallback: { family: FONT.body, size: 20, weight: 700, spacing: 0, lineHeight: 1.2 },
+  /** The outlined number beside a Top 10 poster. */
+  rank: { family: FONT.display, size: 420, weight: 800, spacing: -14, lineHeight: 1 },
 } as const;
+
+/**
+ * The fonts' vertical metrics, read from the files by scripts/font-metrics.mjs. Lightning's text engine
+ * needs them to place text as the browser does (on Chromium 85 it would guess them from glyph bounds).
+ */
+export const FONT_METRICS: Record<string, { ascender: number; descender: number; lineGap: number; unitsPerEm: number; capHeight: number; xHeight: number }> = {
+  [FONT.body]: { ascender: 2132, descender: -600, lineGap: 0, unitsPerEm: 2000, capHeight: 1440, xHeight: 1080 },
+  [FONT.display]: { ascender: 930, descender: -270, lineGap: 0, unitsPerEm: 1000, capHeight: 660, xHeight: 528 },
+  [FONT.logo]: { ascender: 1956, descender: -510, lineGap: 0, unitsPerEm: 2000, capHeight: 1400, xHeight: 964 },
+};
+
+/** The weights each font file covers (variable fonts): a face registered without them would be faked bold. */
+export const FONT_WEIGHTS: Record<string, string> = { [FONT.body]: '400 800', [FONT.display]: '600 800', [FONT.logo]: '900' };
 
 /** The canvas the design is drawn on. Tizen gives web apps this canvas (index.html's viewport meta says the same). */
 export const CANVAS = { width: 1920, height: 1080 } as const;
@@ -100,6 +138,35 @@ export const SIZE = {
   /** The hero's text: where it starts, and how wide it runs. */
   heroInfoTop: 112,
   heroInfoWidth: 860,
+  /** The hero's backdrop, from the top right corner, and the logo's largest box. */
+  heroArtWidth: 1500,
+  heroArtHeight: 844,
+  heroLogoMaxWidth: 480,
+  heroLogoMaxHeight: 100,
+  descWidth: 820,
+  /** The meta line's spacing, and its quality badges. */
+  metaGap: 18,
+  badgeHeight: 30,
+  badgePadding: 10,
+  badgeBorder: 2,
+  badgeRadius: 6,
+  /** A widened tile's logo or name, from its bottom left corner. */
+  wideInset: 28,
+  wideLogoBottom: 26,
+  wideNameBottom: 24,
+  /** Both sit higher on Continue watching, above its progress. */
+  wideBottomWithProgress: 62,
+  wideLogoMaxWidth: 380,
+  wideLogoMaxHeight: 110,
+  /** A chip's place and padding on a poster. */
+  chipInset: 10,
+  chipPadX: 8,
+  chipPadY: 3,
+  /** Continue watching: the shade's height, padding and the progress bar. */
+  progressShade: 50,
+  progressPad: 16,
+  progressBarGap: 8,
+  progressBarHeight: 6,
   /** The focus ring: how far it sits outside the tile, and how thick it is. */
   ringOutset: 6,
   ringWidth: 4,

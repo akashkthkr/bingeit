@@ -38,11 +38,8 @@ export const SPLASH_MS = 1600;
 const FADE_MS = 500;
 const TAB_KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
 
-/** Where to look up a title's versions for its badges: the film, or a series' first episode. */
-export function badgeTarget(card: TitleCard): Playable {
-  if (card.kind === 'movie') return { kind: 'movie', id: card.id };
-  return { kind: 'series', id: card.kind === 'anime' ? `${card.id}:1` : `${card.id}:1:1` };
-}
+export { badgeTarget } from './browse/describe';
+import { badgeTarget } from './browse/describe';
 
 type Entry =
   | { kind: 'shell' }

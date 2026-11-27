@@ -1,12 +1,19 @@
 /** @jsxImportSource @solidtv/solid */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
-import { REST_MS } from '../../ui/design/motion';
+import type { WatchEntry } from '../../ui/history/history';
+import { BADGES_REST_MS, REST_MS } from '../../ui/design/motion';
 import { Keys, createKeyHub } from '../keys';
 import { renderTv, screenText } from '../testing/render';
-import { Home } from './Home';
+import { Home, type HomeProps } from './Home';
+import { Rows } from './Rows';
 
-const card = (id: string): TitleCard => ({ id, kind: 'movie', name: `Title ${id}`, poster: `p/${id}`, background: `b/${id}` });
+const card = (id: string, extra: Partial<TitleCard> = {}): TitleCard => ({ id, kind: 'movie', name: `Title ${id}`, poster: `p/${id}`, background: `b/${id}`, ...extra });
+const RIGHT = 39;
+const LEFT = 37;
+const DOWN = 40;
+const OK = 13;
+
 let dispose = () => {};
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -15,49 +22,119 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function mount(cards: TitleCard[]) {
+function mount(overrides: Partial<HomeProps> = {}, lists: Record<string, TitleCard[]> = {}) {
   const keys = createKeyHub(() => 0);
-  const catalog = { list: vi.fn(() => Promise.resolve(cards)) };
+  let changed = () => {};
+  const library = { myList: vi.fn((): TitleCard[] => []), likes: vi.fn((): TitleCard[] => []), onChange: vi.fn((f: () => void) => ((changed = f), () => {})) };
+  const catalog = {
+    list: vi.fn((kind: string, id: string, options?: { genre?: string }) => Promise.resolve(lists[`${kind}/${id}${options?.genre ? `/${options.genre}` : ''}`] ?? [])),
+    streams: vi.fn(() => Promise.resolve([{ height: 2160, hdr: true, audio: 'eac3' }] as never)),
+  };
+  const onOpen = vi.fn();
+  const props: HomeProps = { catalog, history: { continueWatching: () => [] }, library, image: (url) => `img:${url}`, onOpen, ...overrides };
   dispose = renderTv(() => (
     <Keys.Provider value={keys}>
-      <Home catalog={catalog} />
+      <Home {...props} />
     </Keys.Provider>
   ));
-  return { keys, catalog };
+  return { keys, catalog, library, onOpen, changed: () => changed() };
 }
 
 describe('Home on the WebGL screens', () => {
-  it('shows the top films, the first title at the top, and follows focus once it rests', async () => {
-    const { keys, catalog } = mount([card('1'), card('2'), card('3')]);
+  it('shows the top title in full at the top, and follows focus once it rests', async () => {
+    const dune = card('1', { name: 'Dune', year: '2021', runtime: '155 min', rating: 8.04, genres: ['Sci-Fi', 'Adventure', 'Drama', 'Action'], description: 'Paul Atreides…' });
+    const { keys, catalog } = mount({}, { 'movie/top': [dune, card('2', { logo: 'l/2', kind: 'series' }), { id: '3', kind: 'movie', name: 'Title 3' }] });
     await vi.advanceTimersByTimeAsync(0);
-    expect(catalog.list).toHaveBeenCalledWith('movie', 'top');
-    expect(screenText()).toContain('Title 1');
-    expect(screenText()).toContain('Top films');
-    keys.press(39, false);
-    keys.press(39, false);
-    keys.press(39, false); // the end of the row: stays
-    expect(screenText()).toContain('Title 1'); // skimming: the top stays
+    const text = screenText();
+    expect(text).toContain('FILM');
+    expect(text).toContain('Dune');
+    expect(text).toContain('8.0');
+    expect(text).toContain('2021');
+    expect(text).toContain('2 h 35 min');
+    expect(text).toContain('Sci-Fi · Adventure · Drama');
+    expect(text).toContain('Paul Atreides…');
+    expect(text).toContain('Top 10 films right now');
+    expect(text).toContain('Title 3'); // a poster without an image shows its name
+    await vi.advanceTimersByTimeAsync(BADGES_REST_MS);
+    expect(catalog.streams).toHaveBeenCalledWith({ kind: 'movie', id: '1' });
+    expect(screenText()).toContain('4K');
+    expect(screenText()).toContain('HDR');
+    keys.press(RIGHT, false);
+    keys.press(RIGHT, false);
+    keys.press(RIGHT, false); // the row's end: stays
+    expect(screenText()).toContain('Paul Atreides…'); // skimming: the top stays
     await vi.advanceTimersByTimeAsync(REST_MS);
     expect(screenText()).toContain('Title 3');
-    keys.press(37, false);
-    keys.press(38, false); // not for this row
-    await vi.advanceTimersByTimeAsync(REST_MS);
-    expect(screenText()).toContain('Title 2');
-    keys.press(37, false);
-    keys.press(37, false); // the start of the row: stays
-    await vi.advanceTimersByTimeAsync(REST_MS);
-    expect(screenText()).toContain('Title 1');
+    expect(screenText()).not.toContain('Paul Atreides…');
+    keys.press(LEFT, false);
+    await vi.advanceTimersByTimeAsync(BADGES_REST_MS);
+    expect(screenText()).toContain('SERIES'); // the hero's kind; its logo stands for its name
+    expect(catalog.streams).toHaveBeenCalledWith({ kind: 'series', id: '2:1:1' });
+    keys.press(LEFT, false);
+    await vi.advanceTimersByTimeAsync(BADGES_REST_MS);
+    expect(catalog.streams).toHaveBeenCalledTimes(2); // the first title's: looked up once per title
   });
 
-  it('shows nothing at the top while the row loads', async () => {
+  it('puts Continue watching first, with time left, and opens titles with OK', async () => {
+    const watched = card('9', { name: 'Night', logo: 'l/9' });
+    const plain = card('8', { name: 'Plain' });
+    const entries = [
+      { card: watched, playKey: '9', positionMs: 600_000, durationMs: 6_000_000, savedAt: 1 },
+      { card: plain, playKey: '8', positionMs: 0, durationMs: 0, savedAt: 1 },
+    ] as WatchEntry[];
+    const { keys, onOpen } = mount({ history: { continueWatching: () => entries } }, { 'series/top': [card('5', { kind: 'series' })] });
+    await vi.advanceTimersByTimeAsync(REST_MS);
+    expect(screenText()).toContain('Continue watching');
+    expect(screenText()).toContain('90 min left');
+    keys.press(RIGHT, false);
+    await vi.advanceTimersByTimeAsync(REST_MS); // widened without a logo: its name
+    keys.press(OK, false);
+    expect(onOpen).toHaveBeenCalledWith(plain);
+    keys.press(38, false); // Up from the first row: nothing above yet (the tabs come with the shell)
+    keys.press(DOWN, false);
+    await vi.advanceTimersByTimeAsync(REST_MS);
+    expect(screenText()).toContain('Trending TV');
+    expect(screenText()).toContain('SERIES'); // its poster's chip, Home mixing kinds
+  });
+
+  it('follows My List and likes into its personal rows', async () => {
+    const { library, changed } = mount({}, { 'series/top/Comedy': [card('c', { kind: 'series' })] });
+    library.myList.mockReturnValue([card('7', { kind: 'series', genres: ['Comedy'] })]);
+    changed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screenText()).toContain('Because you watch Comedy');
+  });
+});
+
+describe('Rows on the WebGL screens', () => {
+  it('shows skeletons while a row loads, and a grid five across with the ring moving over it', async () => {
     const keys = createKeyHub(() => 0);
+    let resolve: (cards: TitleCard[]) => void = () => {};
+    const onUp = vi.fn();
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <Home catalog={{ list: () => new Promise(() => {}) }} />
+        <Rows
+          rows={() => [
+            { id: 'later', title: 'Later', load: () => new Promise((r) => (resolve = r)) },
+            { id: 'grid', title: 'My List', type: 'grid', items: [card('1'), card('2'), card('3'), card('4'), card('5'), card('6')] },
+          ]}
+          image={(url) => url}
+          onOpen={() => {}}
+          onUp={onUp}
+        />
       </Keys.Provider>
     ));
-    keys.press(39, false); // nothing to move along yet
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screenText()).toContain('Later');
+    keys.press(DOWN, false);
+    keys.press(RIGHT, false);
+    keys.press(DOWN, false);
     await vi.advanceTimersByTimeAsync(REST_MS);
-    expect(screenText()).toBe('Top films');
+    resolve([card('9', { name: 'Loaded' })]);
+    await vi.advanceTimersByTimeAsync(REST_MS);
+    keys.press(38, false);
+    keys.press(38, false);
+    keys.press(38, false);
+    expect(onUp).toHaveBeenCalled();
   });
 });

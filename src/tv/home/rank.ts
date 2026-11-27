@@ -1,0 +1,66 @@
+// A Top 10 rank: a huge outlined number beside the poster (the DOM's .rank: the page's colour, a 4 px
+// outline, letters drawn 14 units closer). Lightning's text has no outline, so each number is drawn once
+// on a canvas in the worker and kept as a texture.
+import { COLOR, FONT_METRICS, SIZE, TYPE, cssColor } from '../../ui/design/tokens';
+
+/** Where the number's line box sits against its tile, as in the CSS: 14 to the left, 48 below the foot. */
+const LEFT = -14;
+const BELOW = 48;
+const STROKE = 4;
+/** Room around the glyphs for the outline. */
+const PAD = 8;
+
+const metrics = FONT_METRICS[TYPE.rank.family] as (typeof FONT_METRICS)[string];
+const size = TYPE.rank.size;
+const ascent = (metrics.ascender / metrics.unitsPerEm) * size;
+const descent = (-metrics.descender / metrics.unitsPerEm) * size;
+/** CSS centres the font's ascent and descent in the line box (line-height 1: one size tall). */
+const lineTop = SIZE.tileHeight + BELOW - size;
+const baselineInBox = (size - (ascent + descent)) / 2 + ascent;
+
+export interface RankImage {
+  /** Where to draw it, against the tile's top left corner. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  src(): ImageData;
+}
+
+type Canvas2D = Pick<OffscreenCanvasRenderingContext2D, 'font' | 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'lineJoin' | 'measureText' | 'fillText' | 'strokeText' | 'getImageData'>;
+export type MakeCanvas = (w: number, h: number) => { getContext(type: '2d'): Canvas2D | null };
+
+const drawn = new Map<number, ImageData>();
+
+export function rankImage(rank: number, makeCanvas: MakeCanvas = (w, h) => new OffscreenCanvas(w, h) as never): RankImage {
+  const font = `${TYPE.rank.weight} ${size}px ${TYPE.rank.family}`;
+  const digits = String(rank).split('');
+  const measure = makeCanvas(1, 1).getContext('2d') as Canvas2D;
+  measure.font = font;
+  const advances = digits.map((d) => measure.measureText(d).width + TYPE.rank.spacing);
+  const w = Math.ceil(advances.reduce((a, b) => a + b, 0) - TYPE.rank.spacing + 2 * PAD);
+  const h = Math.ceil(ascent + descent + 2 * PAD);
+  const baseline = PAD + ascent;
+  const y = lineTop + baselineInBox - baseline;
+  const src = () => {
+    let image = drawn.get(rank);
+    if (!image) {
+      const ctx = makeCanvas(w, h).getContext('2d') as Canvas2D;
+      ctx.font = font;
+      ctx.fillStyle = cssColor(COLOR.bg);
+      ctx.strokeStyle = cssColor(COLOR.rankStroke);
+      ctx.lineWidth = STROKE;
+      ctx.lineJoin = 'round';
+      let x = PAD;
+      digits.forEach((d, i) => {
+        ctx.fillText(d, x, baseline);
+        ctx.strokeText(d, x, baseline);
+        x += advances[i] as number;
+      });
+      image = ctx.getImageData(0, 0, w, h);
+      drawn.set(rank, image);
+    }
+    return image;
+  };
+  return { x: LEFT - PAD, y, w, h, src };
+}
