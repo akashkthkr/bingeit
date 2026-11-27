@@ -7,7 +7,7 @@ export function splitAddress(address: string): { host: string; port: number } {
 }
 
 /** Connects to a peer; one that does not answer within `timeoutMs` is dropped. */
-export function connectTo(address: string, timeoutMs = 5000): net.Socket {
+export function connectTo(address: string, timeoutMs = 3000): net.Socket {
   const { host, port } = splitAddress(address);
   const socket = net.connect({ host, port });
   socket.setTimeout(timeoutMs, () => socket.destroy());

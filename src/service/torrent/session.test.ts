@@ -260,6 +260,29 @@ describe('openSession', () => {
     expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
   });
 
+  it('learns about more peers from connected ones (peer exchange)', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 18) }], PIECE);
+    const holder = await seed(t);
+    const empty = await seed(t, { missing: [0, 1], pexPeers: [holder] });
+    const session = open({ source: { torrent: t.torrent } });
+    session.addPeer(empty);
+    const info = await session.ready();
+    expectBytes(await readAll(session.createReadStream(info.files[0]!)), t.data);
+    expect(session.stats().discovered).toBe(2);
+  });
+
+  it('starts fetching the start of a file before anything reads, and reports how much is buffered', async () => {
+    const t = await makeTorrent([{ name: 'a.srt', data: randomData(1000, 19) }, { name: 'film.mkv', data: randomData(3 * PIECE, 20) }], PIECE);
+    const session = open({ source: { torrent: t.torrent } });
+    const info = await session.ready();
+    const film = info.files[1]!;
+    expect(session.buffered(film)).toBe(0);
+    session.prefetch(film);
+    session.addPeer(await seed(t));
+    for (let i = 0; i < 200 && session.buffered(film) < film.length; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(session.buffered(film)).toBe(film.length);
+  });
+
   it('drops a peer that sends garbage', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(PIECE, 13) }], PIECE);
     const session = open({ source: { torrent: t.torrent } });

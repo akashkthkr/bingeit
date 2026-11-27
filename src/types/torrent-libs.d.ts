@@ -47,6 +47,11 @@ declare module 'bittorrent-protocol' {
       on(event: 'metadata', listener: (metadata: Buffer) => void): void;
       on(event: 'warning', listener: (error: Error) => void): void;
     };
+    ut_pex: {
+      on(event: 'peer', listener: (address: string) => void): void;
+      addPeer(address: string): void;
+      _sendMessage(): void;
+    };
     use(extension: unknown): void;
     handshake(infoHash: string, peerId: string, extensions?: Record<string, boolean>): void;
     bitfield(bitfield: unknown): void;
@@ -82,4 +87,9 @@ declare module 'torrent-discovery' {
     destroy(callback?: () => void): void;
   }
   export = Discovery;
+}
+
+declare module 'ut_pex' {
+  function utPex(): unknown;
+  export = utPex;
 }

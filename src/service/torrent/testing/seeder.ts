@@ -5,6 +5,7 @@ import createTorrent from 'create-torrent';
 import net from 'net';
 import Protocol from 'bittorrent-protocol';
 import utMetadata from 'ut_metadata';
+import utPex from 'ut_pex';
 import BitField from 'bitfield';
 import { fromTorrentFile, type TorrentInfo } from '../metadata';
 
@@ -43,6 +44,8 @@ export interface SeederOptions {
   delayMs?: number;
   /** Pieces announced with HAVE only after the peer says it is interested. */
   lateHave?: number[];
+  /** Peers to tell the client about by peer exchange (PEX). */
+  pexPeers?: string[];
   /** Answer with a different info hash. */
   wrongInfoHash?: boolean;
 }
@@ -69,6 +72,12 @@ export class Seeder {
     const wire = new Protocol();
     socket.pipe(wire).pipe(socket);
     wire.use(utMetadata(this.info.infoDictionary));
+    wire.use(utPex());
+    wire.on('extended', (ext: string) => {
+      if (ext !== 'handshake' || !this.options.pexPeers) return;
+      for (const peer of this.options.pexPeers) wire.ut_pex.addPeer(peer);
+      setTimeout(() => wire.ut_pex._sendMessage(), 10);
+    });
     let blocks = 0;
     wire.on('handshake', () => {
       const hash = this.options.wrongInfoHash ? 'f'.repeat(40) : this.info.infoHash;

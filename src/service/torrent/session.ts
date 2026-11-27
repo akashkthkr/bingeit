@@ -12,6 +12,7 @@ import { Readable, type Duplex } from 'stream';
 import BitField from 'bitfield';
 import Protocol from 'bittorrent-protocol';
 import utMetadata from 'ut_metadata';
+import utPex from 'ut_pex';
 import { deferred } from '../../shared/deferred';
 import type { HashPool } from '../hashing/hash-pool';
 import { touch } from '../storage/cleanup';
@@ -60,6 +61,10 @@ export interface Session {
   ready(): Promise<TorrentInfo>;
   addPeer(address: string): void;
   createReadStream(file: TorrentFileEntry, range?: { start?: number; end?: number }): Readable;
+  /** Starts downloading a file from its beginning before the player asks, so playback starts sooner. */
+  prefetch(file: TorrentFileEntry): void;
+  /** Bytes from the start of the file that are downloaded and verified, in one run. */
+  buffered(file: TorrentFileEntry): number;
   stats(): SessionStats;
   close(): Promise<void>;
 }
@@ -85,7 +90,7 @@ function parseSource(source: SessionOptions['source']): { infoHash: string; anno
 }
 
 export function openSession(options: SessionOptions): Session {
-  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 40, pipeline = 32, handshakeTimeoutMs = 15_000, openStore = openPieceStore } = options;
+  const { cacheRoot, cacheBytes, hashPool, connect, port, maxPeers = 60, pipeline = 32, handshakeTimeoutMs = 15_000, openStore = openPieceStore } = options;
   const peerId = Buffer.concat([Buffer.from('-BI0100-'), randomBytes(12)]).toString('hex');
   const events = new EventEmitter();
   events.setMaxListeners(0);
@@ -227,6 +232,8 @@ export function openSession(options: SessionOptions): Session {
     wire.on('error', lost); // a protocol violation
     socket.pipe(wire).pipe(socket);
     wire.use(utMetadata(info?.infoDictionary));
+    wire.use(utPex()); // connected peers tell us about others
+    wire.ut_pex.on('peer', addPeer);
     wire.setKeepAlive(true);
     wire.on('handshake', (theirs: string) => {
       if (theirs !== infoHash) return drop(peer);
@@ -317,10 +324,20 @@ export function openSession(options: SessionOptions): Session {
     });
   }
 
+  function focusOn(piece: number, lastPiece: number): void {
+    playhead = piece;
+    focusLast = lastPiece;
+    (store as PieceStore).setPlayhead(piece);
+    fillAll();
+  }
+
+  const firstPiece = (file: TorrentFileEntry) => Math.floor(file.offset / (info as TorrentInfo).pieceLength);
+  const lastPieceOf = (file: TorrentFileEntry) => Math.floor((file.offset + file.length - 1) / (info as TorrentInfo).pieceLength);
+
   async function* read(file: TorrentFileEntry, start: number, end: number): AsyncGenerator<Buffer> {
     const t = await init;
     const s = store as PieceStore;
-    const lastPiece = Math.floor((file.offset + file.length - 1) / t.pieceLength);
+    const lastPiece = lastPieceOf(file);
     let position = file.offset + start;
     const stop = file.offset + end + 1;
     while (position < stop) {
@@ -328,10 +345,7 @@ export function openSession(options: SessionOptions): Session {
       const offset = position - piece * t.pieceLength;
       const pieceSize = piece === t.pieceCount - 1 ? t.lastPieceLength : t.pieceLength;
       const length = Math.min(stop - position, pieceSize - offset);
-      playhead = piece;
-      focusLast = lastPiece;
-      s.setPlayhead(piece);
-      fillAll();
+      focusOn(piece, lastPiece);
       while (!s.has(piece)) await waitFor(piece);
       const chunk = await s.read(piece, offset, length);
       position += length;
@@ -345,6 +359,16 @@ export function openSession(options: SessionOptions): Session {
     createReadStream(file, range = {}) {
       if (closed) throw new Error('session closed');
       return Readable.from(read(file, range.start ?? 0, range.end ?? file.length - 1));
+    },
+    prefetch(file) {
+      focusOn(firstPiece(file), lastPieceOf(file));
+    },
+    buffered(file) {
+      const s = store as PieceStore;
+      const { pieceLength } = info as TorrentInfo;
+      let piece = firstPiece(file);
+      while (piece <= lastPieceOf(file) && s.has(piece)) piece++;
+      return Math.max(0, Math.min(file.length, piece * pieceLength - file.offset));
     },
     stats() {
       let handshaken = 0;
