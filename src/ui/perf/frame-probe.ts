@@ -11,8 +11,6 @@ const SLOW_MS = 33;
 export interface Frames {
   requestAnimationFrame(callback: (time: number) => void): unknown;
   now(): number;
-  /** Runs after the current task: the key's handlers have all run by then. */
-  after(callback: () => void): void;
 }
 
 export function summarise(gaps: readonly number[]): { frames: number; p50: number; p95: number; max: number; slow: number } {
@@ -57,6 +55,10 @@ export function startFrameProbe(frames: Frames, target: EventTarget, report: (li
         Object.entries(where).map(([w, ms]) => ` ${w} ${ms} ms`).join(','),
     );
   };
+  // `target` is the window: a key passes it on the way in (capture), before every handler, and on the way
+  // out (bubble), after them all; the time between is exactly the screens' own work for that key.
+  let pressedAt = 0;
+  target.addEventListener('keydown', () => void (pressedAt = frames.now()), true);
   target.addEventListener('keydown', () => {
     if (!running) {
       running = true;
@@ -66,14 +68,13 @@ export function startFrameProbe(frames: Frames, target: EventTarget, report: (li
       tasks = [];
       handlers = [];
       where = {};
-      last = frames.now();
+      last = pressedAt; // the first frame counts from the key, its handling included
       frames.requestAnimationFrame(frame);
     }
+    handlers.push(frames.now() - pressedAt);
     keys++;
-    lastKey = frames.now();
+    lastKey = pressedAt;
     restAt = lastKey + QUIET_MS;
-    const pressed = lastKey;
-    frames.after(() => handlers.push(frames.now() - pressed));
   });
 }
 

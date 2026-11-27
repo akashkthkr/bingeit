@@ -17,12 +17,6 @@ describe('startFrameProbe', () => {
     const frames = {
       requestAnimationFrame: (f: (t: number) => void) => queued.push(f),
       now: () => now,
-      // The handlers take 3 ms (read inside the callback; the frames' clock is left as it was).
-      after: (f: () => void) => {
-        now += 3;
-        f();
-        now -= 3;
-      },
     };
     const step = (ms: number) => {
       now += ms;
@@ -30,12 +24,21 @@ describe('startFrameProbe', () => {
       queued = [];
       run.forEach((f) => f(now));
     };
-    const target = new EventTarget();
+    // Keys come from a child of the probe's target: the screens' handlers sit between its capture and bubble.
+    const target = document.createElement('div');
+    const screens = target.appendChild(document.createElement('span'));
+    screens.addEventListener('keydown', () => {
+      now += 3; // the screens' own work for the key
+    });
+    const key = () => {
+      screens.dispatchEvent(new Event('keydown', { bubbles: true }));
+      now -= 3; // keep the frames' clock where the test put it
+    };
     const lines: string[] = [];
     let longTasks: (ms: number, where?: string) => void = () => {};
     startFrameProbe(frames, target, (m) => lines.push(m), (onTask) => (longTasks = onTask));
-    target.dispatchEvent(new Event('keydown'));
-    target.dispatchEvent(new Event('keydown'));
+    key();
+    key();
     step(16); step(16); step(80); step(16); // 128 ms, one frame missed
     longTasks(75, 'self');
     longTasks(10); // not long: ignored
@@ -46,7 +49,7 @@ describe('startFrameProbe', () => {
     step(16);
     expect(queued).toHaveLength(0); // stopped until the next key
     longTasks(90); // while stopped: not counted
-    target.dispatchEvent(new Event('keydown'));
+    key();
     longTasks(60); // a frame does not say where
     longTasks(120, 'cross-origin-descendant');
     while (lines.length === 1) step(16);

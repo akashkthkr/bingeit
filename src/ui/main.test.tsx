@@ -22,7 +22,7 @@ describe('screens entry point', () => {
     // A key starts the frame probe, which times frames from the browser's own clock.
     const frame = vi.fn();
     vi.stubGlobal('requestAnimationFrame', frame);
-    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39 }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, bubbles: true })); // keys bubble up to the window
     expect(frame).toHaveBeenCalled();
   });
 
