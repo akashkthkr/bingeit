@@ -71,6 +71,9 @@ describe('Starting', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(lines.map((l) => [l.classList.contains('won'), l.classList.contains('lost')])).toEqual([[false, true], [true, false]]);
     expect(status()).toBe('Playing b version · downloading the first minutes');
+    // The winner's line goes on live (3 peers, 2 MB/s now), not frozen at its last racing figures.
+    const won = screen.getAllByTestId('racer')[1] as HTMLElement;
+    expect(won.textContent).toBe('b version3 peers2.0 MB/s');
   });
 
   it('names the single racer, and a winner it never saw', async () => {

@@ -53,7 +53,12 @@ export function Starting(props: StartingProps) {
       return true;
     }
     setWinner(s.id);
-    if (s.stats) setLive({ peers: s.stats.peers, bps: s.stats.downloadBps });
+    if (s.stats) {
+      const { peers, downloadBps } = s.stats;
+      setLive({ peers, bps: downloadBps });
+      // The winner's line goes on live; left at its last racing figures it read 0 while the download ran.
+      setRacers((all) => all.map((r) => (r.id === s.id ? { ...r, peers, downloadBps } : r)));
+    }
     if (s.phase === 'finding') {
       if (Date.now() - startedAt >= NOBODY_MS && (s.stats?.peers ?? 0) === 0) {
         setProblem('Nobody is sharing this version right now. Press Back to choose another.');
