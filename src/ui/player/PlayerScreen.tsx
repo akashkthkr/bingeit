@@ -8,9 +8,18 @@ import { actionFor } from '../remote/keys';
 import { formatSpeed, formatTime } from './format';
 import type { VideoPlayer } from './video-player';
 
-const SKIP_MS = 10_000;
+/** A held skip key speeds up: the step for the nth press in a row. */
+const STEPS: Array<[number, number]> = [
+  [3, 10_000],
+  [8, 30_000],
+  [15, 60_000],
+  [Infinity, 300_000],
+];
+/** Presses closer together than this are one held key. */
+const HELD_MS = 450;
 /** Repeated skips within this pause add up into one seek. */
 const SEEK_SETTLE_MS = 700;
+const HINT_MS = 250;
 const HIDE_AFTER_MS = 4_000;
 /** How often the subtitle checks the player's position. */
 const SUBTITLE_TICK_MS = 250;
@@ -38,6 +47,8 @@ export interface PlayerScreenProps {
   subtitle?: string | undefined;
   /** The stream broke after playing (the engine was stopped by the TV): reconnect instead of showing an error. */
   onLost?(): void;
+  /** Where the viewer is about to seek, as a fraction of the film, so the engine can fetch it early. */
+  onSeekHint?(fraction: number): void;
 }
 
 const STATUS_MS = 1000;
@@ -79,6 +90,9 @@ export function PlayerScreen(props: PlayerScreenProps) {
   };
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let seekTimer: ReturnType<typeof setTimeout> | undefined;
+  let lastHint = -Infinity;
+  let streak = 0;
+  let lastSkip = { at: -Infinity, direction: 0 };
 
   const shown = () => target() ?? position();
 
@@ -99,11 +113,24 @@ export function PlayerScreen(props: PlayerScreenProps) {
     setPlaying(false);
   }
 
-  function skip(delta: number): void {
-    const to = Math.min(duration(), Math.max(0, shown() + delta));
+  const hint = (to: number) => props.onSeekHint?.(to / duration());
+
+  function skip(direction: -1 | 1): void {
+    if (!started()) return; // nothing to seek in before the film opens
+    const at = Date.now();
+    streak = at - lastSkip.at < HELD_MS && direction === lastSkip.direction ? streak + 1 : 1;
+    lastSkip = { at, direction };
+    const step = (STEPS.find(([upTo]) => streak <= upTo) as [number, number])[1];
+    const to = Math.min(duration(), Math.max(0, shown() + direction * step));
     setTarget(to);
+    // While held, the engine hears where the target is at most every HINT_MS.
+    if (at - lastHint >= HINT_MS) {
+      lastHint = at;
+      hint(to);
+    }
     clearTimeout(seekTimer);
     seekTimer = setTimeout(async () => {
+      hint(to);
       await player.seek(to);
       setPosition(to);
       setTarget(undefined);
@@ -157,10 +184,10 @@ export function PlayerScreen(props: PlayerScreenProps) {
         return playing() ? pause() : undefined;
       case 'left':
       case 'rewind':
-        return skip(-SKIP_MS);
+        return skip(-1);
       case 'right':
       case 'forward':
-        return skip(SKIP_MS);
+        return skip(1);
       case 'up':
         return toggleSubtitles();
       case 'down':
@@ -317,7 +344,17 @@ export function PlayerScreen(props: PlayerScreenProps) {
             {([from, to]) => <div class="player-cached" data-testid="cached" style={{ left: `${from * 100}%`, width: `${(to - from) * 100}%` }} />}
           </For>
           <div class="player-played" data-testid="played" style={{ width: `${played()}%` }} />
+          <Show when={target() !== undefined}>
+            <div class="scrub-thumb" data-testid="scrub-thumb" style={{ left: `${played()}%` }} />
+          </Show>
         </div>
+        <Show when={target()}>
+          {(t) => (
+            <div class="scrub-time" data-testid="scrub-time" style={{ left: `${played()}%` }}>
+              {formatTime(t())}
+            </div>
+          )}
+        </Show>
         <Show when={live().peers !== undefined}>
           <p class="player-live" data-testid="live">
             {live().peers} peers · {formatSpeed(live().downloadBps as number)}

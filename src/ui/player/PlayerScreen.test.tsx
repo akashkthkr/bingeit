@@ -333,6 +333,33 @@ describe('PlayerScreen', () => {
     expect(player.seek).toHaveBeenLastCalledWith(0);
   });
 
+  it('speeds up while a skip key is held: 10 s, then 30 s, 1 min and 5 min steps, with the target on the bar', async () => {
+    const player = fakePlayer(3 * 3600_000);
+    const hints: number[] = [];
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} onSeekHint={(f) => hints.push(f)} />);
+    press(RIGHT); // before the film opens: nothing to seek in
+    expect(hints).toEqual([]);
+    await flush();
+    player.emit({ type: 'time', ms: 0 });
+    for (let i = 0; i < 20; i++) {
+      press(RIGHT);
+      await vi.advanceTimersByTimeAsync(100); // a held key repeats
+    }
+    // 3 x 10 s + 5 x 30 s + 7 x 1 min + 5 x 5 min = 35 min
+    expect(screen.getByTestId('scrub-time').textContent).toBe('35:00');
+    expect((screen.getByTestId('scrub-thumb') as HTMLElement).style.left).toBe(`${(2100 / 10800) * 100}%`);
+    expect(hints.length).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(player.seek).toHaveBeenCalledWith(2_100_000);
+    expect(hints.at(-1)).toBeCloseTo(2100 / 10800);
+    expect(screen.queryByTestId('scrub-time')).toBeNull();
+    press(LEFT);
+    await vi.advanceTimersByTimeAsync(600); // a pause between presses starts over at 10 s
+    press(LEFT);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(player.seek).toHaveBeenLastCalledWith(2_080_000);
+  });
+
   it('shows buffering, and closes at the end of the film', async () => {
     const { player, onClose } = mount();
     await flush();

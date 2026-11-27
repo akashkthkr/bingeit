@@ -81,6 +81,8 @@ describe('App', () => {
     expect(p.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/abc');
     await tick();
     expect(fetchText).toHaveBeenCalledWith('https://subs/1'); // English subtitles for what plays
+    press(39); // scrubbing tells the engine where to fetch
+    expect(e.seekHint).toHaveBeenCalled();
     expect(document.body.classList.contains('playing')).toBe(true);
     p.currentMs = () => 120_000; // watched two minutes of a 100-minute film
     (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 6_000_000 });

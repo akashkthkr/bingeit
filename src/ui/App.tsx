@@ -109,6 +109,7 @@ export function App(props: AppProps) {
             startAt={props.history.resumeAt(entry.request.playKey)}
             onProgress={(position, duration) => remember(entry.request, position, duration)}
             status={props.engine.status}
+            onSeekHint={props.engine.seekHint}
             {...(entry.request.directUrl ? {} : { onLost: () => recover(entry.request) })}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}

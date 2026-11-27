@@ -36,7 +36,13 @@ p { margin: 0; font-size: 32px; color: var(--muted); }
 }
 .player-overlay.hidden { opacity: 0; }
 .player-title { font-size: 48px; margin: 120px 0 28px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
-.player-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+.player-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.18); }
+/* Scrubbing: where the seek will land, before it does. */
+.player-overlay { overflow: visible; }
+.scrub-thumb { position: absolute; top: -8px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(139, 92, 255, 0.6); }
+.player-bar:has(.scrub-thumb) { overflow: visible; }
+.scrub-time { position: relative; display: inline-block; transform: translateX(-50%); margin-top: 14px; padding: 6px 14px; border-radius: 8px;
+  background: rgba(0, 0, 0, 0.75); font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* Downloaded parts, like a video site's buffer bar. */
 .player-cached { position: absolute; top: 0; bottom: 0; background: rgba(255, 255, 255, 0.4); }
 .player-played { position: relative; height: 100%; background: var(--accent); }
