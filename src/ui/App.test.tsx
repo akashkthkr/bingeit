@@ -265,7 +265,7 @@ describe('App', () => {
     (c.search as ReturnType<typeof vi.fn>).mockImplementation(() => Promise.resolve([card]));
     press(OK);
     await vi.advanceTimersByTimeAsync(400);
-    for (let i = 0; i < 3; i++) press(40);
+    for (let i = 0; i < 6; i++) press(39); // right, off the keyboard into the results
     press(OK); // the result
     await tick();
     expect(visible()?.querySelector('.detail')).toBeTruthy();
