@@ -4,12 +4,16 @@ import { createCatalog } from '../shared/catalog/catalog';
 import { App } from './App';
 import { createHistory } from './history/history';
 import { createLibrary } from './library/library';
+import { applyDesign } from './design/tokens';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
 import { reportingCatalog, sourceErrorLogger } from './reporting';
 import { startDevRemote } from './remote/dev-remote';
 import { registerMediaKeys, type TizenInput } from './remote/keys';
 import { browserDeps, connect, engineClient, jsonFetcher, textFetcher, type TizenApi } from './service-client';
 import './styles.css';
+
+// The design's sizes and the unit for this screen, before anything is drawn.
+applyDesign(document.documentElement);
 
 const tv = globalThis as { tizen?: TizenApi & TizenInput; webapis?: { avplay?: AvPlayApi } };
 const deps = browserDeps(tv.tizen);

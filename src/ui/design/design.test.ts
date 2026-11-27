@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { CANVAS, LAYOUT, SIZE, applyDesign, designProperties, u } from './tokens';
+import { designUnits, toUnits } from './units';
+
+describe('design tokens', () => {
+  it('derives the layout from the sizes rather than repeating numbers', () => {
+    expect(LAYOUT.tileStep).toBe(SIZE.tileWidth + SIZE.tileGap);
+    expect(LAYOUT.rankedStep).toBe(426);
+    expect(LAYOUT.gridFirstHeight).toBe(592);
+    expect(LAYOUT.gridLineHeight).toBe(498);
+    expect(LAYOUT.rowTitleBlock).toBe(94);
+  });
+
+  it('writes lengths in design units, and one unit fits the canvas keeping its proportions', () => {
+    expect(u(300)).toBe('calc(300 * var(--u))');
+    const props = designProperties();
+    expect(props['--u']).toBe(`min(calc(100vw / ${CANVAS.width}), calc(100vh / ${CANVAS.height}))`);
+    expect(props['--tile-w']).toBe('calc(300 * var(--u))');
+    expect(Object.values(props).every((v) => !/\dpx/.test(v))).toBe(true);
+  });
+
+  it('puts every token on the page', () => {
+    const root = document.createElement('div');
+    applyDesign(root);
+    expect(root.style.getPropertyValue('--gutter')).toBe('calc(120 * var(--u))');
+    expect(root.style.getPropertyValue('--u')).toContain('100vw');
+  });
+});
+
+describe('design units in the stylesheet', () => {
+  it('turns every px length into design units, leaving zero and other units alone', () => {
+    expect(toUnits('0 12px 40px rgba(0, 0, 0, 0.6)')).toBe('0 calc(12 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, 0.6)');
+    expect(toUnits('-6px 0px .5px 1.5em 100%')).toBe('calc(-6 * var(--u)) 0 calc(.5 * var(--u)) 1.5em 100%');
+    expect(toUnits('calc(var(--rank-w) - 6px)')).toBe('calc(var(--rank-w) - calc(6 * var(--u)))');
+  });
+
+  it('rewrites declarations as a PostCSS plugin', () => {
+    const plugin = designUnits();
+    const decl = { value: 'translateY(12px)' };
+    plugin.Declaration(decl);
+    expect(decl.value).toBe('translateY(calc(12 * var(--u)))');
+    const plain = { value: 'opacity 300ms' };
+    plugin.Declaration(plain);
+    expect(plain.value).toBe('opacity 300ms');
+    expect(designUnits.postcss).toBe(true);
+  });
+});

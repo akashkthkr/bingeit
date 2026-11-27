@@ -1,5 +1,6 @@
 import { For, Show, createMemo, createSignal, type JSX } from 'solid-js';
 import type { Catalog, Kind, TitleCard } from '../../shared/catalog/catalog';
+import { SIZE } from '../design/tokens';
 import { Sheet } from '../shell/Sheet';
 import { BrowseTab, type BrowseTabProps, type RowSpec } from './BrowseTab';
 import { NO_FILTERS, SHEET_TITLE, chipLabel, chipSet, chips, describeFilters, filterOptions, filterResults, isActive, peopleIn, type ChipKey, type Filters } from './filters';
@@ -10,8 +11,6 @@ export interface FilterTabProps extends Pick<BrowseTabProps, 'progressOf' | 'bad
   kind: Kind;
 }
 
-/** Height of the chips line above the rows (styles.css). */
-export const CHIPS_HEIGHT = 104;
 
 /** Movies, TV or Anime: filter chips above the rows; while filtering, the matches as a grid. */
 export function FilterTab(props: FilterTabProps) {
@@ -72,7 +71,7 @@ export function FilterTab(props: FilterTabProps) {
     <>
       <BrowseTab
         rows={rows}
-        header={{ height: CHIPS_HEIGHT, element: (focused) => <Chips keys={keys()} filters={filters()} focused={focused() ? at() : -1} />, key: chipKey }}
+        header={{ height: SIZE.chipsHeight, element: (focused) => <Chips keys={keys()} filters={filters()} focused={focused() ? at() : -1} />, key: chipKey }}
         empty={empty}
         enabled={() => !sheet()}
         progressOf={props.progressOf}

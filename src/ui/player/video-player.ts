@@ -1,4 +1,5 @@
 import { languageName } from '../../shared/languages';
+import { CANVAS } from '../design/tokens';
 
 // One interface over the TV's two ways to play video: Samsung's AVPlay
 // (hardware decoding, MKV, 4K/HDR) and a plain <video> element as fallback.
@@ -117,7 +118,7 @@ export function createAvPlayer(avplay: AvPlayApi): VideoPlayer {
   return {
     open(url) {
       avplay.open(url);
-      avplay.setDisplayRect(0, 0, 1920, 1080);
+      avplay.setDisplayRect(0, 0, CANVAS.width, CANVAS.height); // AVPlay works in the 1920x1080 app canvas
       try {
         avplay.setStreamingProperty('SET_MODE_4K', 'TRUE'); // lets UHD files decode at full resolution
       } catch {

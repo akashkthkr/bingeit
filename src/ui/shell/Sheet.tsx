@@ -1,4 +1,5 @@
 import { For, Show, createSignal, type JSX } from 'solid-js';
+import { SIZE, u } from '../design/tokens';
 import { useKeys } from '../remote/use-keys';
 
 export interface SheetOption<T> {
@@ -26,9 +27,6 @@ export interface SheetProps<T> {
   width?: number;
 }
 
-/** Visible options before the list scrolls; each option's height (styles.css). */
-const VISIBLE = 9;
-const OPTION_STEP = 72;
 
 /** A list in a sheet from the right: Up and Down move, OK picks, Back closes without changing anything. */
 export function Sheet<T>(props: SheetProps<T>) {
@@ -48,11 +46,11 @@ export function Sheet<T>(props: SheetProps<T>) {
       <Show when={!props.overVideo}>
         <div class="scrim" />
       </Show>
-      <aside class="sheet" classList={{ 'see-through': !!props.overVideo }} style={props.width ? { width: `${props.width}px` } : undefined} role="dialog" aria-label={props.title}>
+      <aside class="sheet" classList={{ 'see-through': !!props.overVideo }} style={props.width ? { width: u(props.width) } : undefined} role="dialog" aria-label={props.title}>
         <h2>{props.title}</h2>
         <p class="sub">{props.sub}</p>
         <div class="list">
-          <div class="list-inner" style={{ transform: `translateY(${-Math.max(0, i() - (VISIBLE - 1)) * OPTION_STEP}px)` }}>
+          <div class="list-inner" style={{ transform: `translateY(${u(-Math.max(0, i() - (SIZE.sheetVisibleOptions - 1)) * SIZE.sheetOptionHeight)})` }}>
             <For each={props.options}>
               {(option, n) => (
                 <div class="opt" classList={{ focused: n() === i(), off: !!option.off }} role="option" aria-selected={option.value === props.current}>

@@ -22,7 +22,7 @@ describe('Sheet', () => {
     expect(document.querySelector('.scrim')).toBeTruthy();
     for (let n = 0; n < 9; n++) press(DOWN);
     expect(focused()).toBe('Genre 11R11');
-    expect((document.querySelector('.list-inner') as HTMLElement).style.transform).toBe('translateY(-288px)'); // the 13th option: four below the first nine
+    expect((document.querySelector('.list-inner') as HTMLElement).style.transform).toBe('translateY(calc(-272 * var(--u)))'); // the 13th option: four options (68 units each) below the first nine
     press(UP);
     press(OK);
     expect(onPick).toHaveBeenCalledWith('G10');
@@ -33,7 +33,7 @@ describe('Sheet', () => {
     const onPick = vi.fn();
     render(() => <Sheet title="Versions" sub="" options={options} current={null} onPick={onPick} onBlocked={onBlocked} onClose={() => {}} overVideo width={820} />);
     expect(document.querySelector('.scrim')).toBeNull();
-    expect((document.querySelector('.sheet') as HTMLElement).style.width).toBe('820px');
+    expect((document.querySelector('.sheet') as HTMLElement).style.width).toBe('calc(820 * var(--u))');
     press(UP);
     for (let n = 0; n < 20; n++) press(DOWN);
     expect(document.querySelector('.opt.focused small')?.textContent).toBe('This TV cannot play it');

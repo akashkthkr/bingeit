@@ -1,0 +1,86 @@
+// The design's sizes, defined once. Values are in design units: the reference
+// design is a 1920x1080 canvas (Samsung's web app grid), where 1 unit is 1 px.
+// On any other canvas, 720p, 4K or a desktop window, the unit is scaled so the
+// whole screen is the same picture. CSS reads these as custom properties;
+// code that positions things (scrolling rows, lists) computes from the same
+// numbers with `u()`. Nothing here is repeated anywhere else.
+
+/** The canvas the design is drawn on. Tizen gives web apps this canvas (index.html's viewport meta says the same). */
+export const CANVAS = { width: 1920, height: 1080 } as const;
+
+export const SIZE = {
+  /** Space between the screen's edges and the content. */
+  gutter: 120,
+  /** A poster tile, and the same tile widened to 16:9 when focused. */
+  tileWidth: 300,
+  tileHeight: 450,
+  tileWideWidth: 800,
+  tileGap: 16,
+  /** Room for the large rank number beside a Top 10 poster. */
+  rankWidth: 110,
+  /** Where the rows begin, under the fixed top section. */
+  rowsTop: 410,
+  /** A row's title, and the space around it. */
+  rowTitleHeight: 44,
+  rowTitleMargin: 25,
+  /** The strip of tiles sits this far into its track, leaving room for the focus ring. */
+  trackInset: 8,
+  /** From one row to the next. */
+  rowHeight: 548,
+  /** Between lines of a grid. */
+  gridGap: 40,
+  /** The filter chips above the rows. */
+  chipsHeight: 104,
+  /** One option in a side sheet, and how many show before it scrolls. */
+  sheetOptionHeight: 68,
+  sheetVisibleOptions: 9,
+  /** Search results are smaller posters. */
+  searchTileWidth: 200,
+  searchTileHeight: 300,
+} as const;
+
+/** Derived sizes: computed, never typed in. */
+export const LAYOUT = {
+  tileStep: SIZE.tileWidth + SIZE.tileGap,
+  rankedStep: SIZE.rankWidth + SIZE.tileWidth + SIZE.tileGap,
+  trackHeight: SIZE.trackInset + SIZE.tileHeight + 32,
+  rowTitleBlock: SIZE.rowTitleHeight + 2 * SIZE.rowTitleMargin,
+  /** A grid's first line has the title; the others are tiles only. */
+  gridFirstHeight: SIZE.rowTitleHeight + 2 * SIZE.rowTitleMargin + SIZE.trackInset + SIZE.tileHeight + SIZE.gridGap,
+  gridLineHeight: SIZE.trackInset + SIZE.tileHeight + SIZE.gridGap,
+} as const;
+
+/** The CSS custom property holding one design unit for the current canvas. */
+export const UNIT = '--u';
+
+/** A length of `n` design units, for inline styles. */
+export const u = (n: number): string => `calc(${n} * var(${UNIT}))`;
+
+/** Every token as a CSS custom property, plus the unit itself: fit the canvas, keep its proportions. */
+export function designProperties(): Record<string, string> {
+  return {
+    [UNIT]: `min(calc(100vw / ${CANVAS.width}), calc(100vh / ${CANVAS.height}))`,
+    '--canvas-w': u(CANVAS.width),
+    '--canvas-h': u(CANVAS.height),
+    '--gutter': u(SIZE.gutter),
+    '--tile-w': u(SIZE.tileWidth),
+    '--tile-h': u(SIZE.tileHeight),
+    '--tile-wide-w': u(SIZE.tileWideWidth),
+    '--tile-gap': u(SIZE.tileGap),
+    '--rank-w': u(SIZE.rankWidth),
+    '--rows-top': u(SIZE.rowsTop),
+    '--row-title-h': u(SIZE.rowTitleHeight),
+    '--row-title-margin': u(SIZE.rowTitleMargin),
+    '--track-inset': u(SIZE.trackInset),
+    '--track-h': u(LAYOUT.trackHeight),
+    '--grid-gap': u(SIZE.gridGap),
+    '--sheet-option-h': u(SIZE.sheetOptionHeight),
+    '--search-tile-w': u(SIZE.searchTileWidth),
+    '--search-tile-h': u(SIZE.searchTileHeight),
+  };
+}
+
+/** Puts the tokens on the page, before anything is drawn. */
+export function applyDesign(root: HTMLElement): void {
+  for (const [name, value] of Object.entries(designProperties())) root.style.setProperty(name, value);
+}

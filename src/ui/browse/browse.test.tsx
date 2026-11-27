@@ -3,7 +3,8 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { StreamOption } from '../../shared/catalog/streams';
-import { BrowseTab, PREVIEW_REST_MS, ROW_HEIGHT, type RowSpec } from './BrowseTab';
+import { u } from '../design/tokens';
+import { BrowseTab, PREVIEW_REST_MS, type RowSpec } from './BrowseTab';
 import { badgesFrom, runtimeText } from './meta';
 
 const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
@@ -48,10 +49,10 @@ describe('BrowseTab', () => {
     expect(document.querySelector('.tile.focused')?.classList.contains('expanded')).toBe(true);
     press(RIGHT); press(RIGHT); press(RIGHT); // stops at the end
     expect(focusedTile()).toBe('Title 3');
-    expect((document.querySelector('.strip') as HTMLElement).style.transform).toBe('translateX(-632px)');
+    expect((document.querySelector('.strip') as HTMLElement).style.transform).toBe('translateX(calc(-632 * var(--u)))');
     press(DOWN);
     expect(focusedTile()).toBe('Title 4');
-    expect(column()).toBe(`translateY(${-ROW_HEIGHT}px)`);
+    expect(column()).toBe(`translateY(${u(-548)})`);
     expect(screen.getAllByTestId('row')[0]?.classList.contains('above')).toBe(true);
     expect(screen.getByText('Because you watch Drama')).toBeTruthy();
     press(LEFT); // already first
@@ -81,7 +82,7 @@ describe('BrowseTab', () => {
     expect([...document.querySelectorAll('.rank')].map((e) => e.textContent)).toEqual(['1', '2']);
     expect([...document.querySelectorAll('.kind-chip')].map((e) => e.textContent)).toEqual(['SERIES', 'ANIME']);
     press(RIGHT);
-    expect((document.querySelectorAll('.strip')[1] as HTMLElement).style.transform).toBe('translateX(-426px)');
+    expect((document.querySelectorAll('.strip')[1] as HTMLElement).style.transform).toBe('translateX(calc(-426 * var(--u)))');
   });
 
   it('opens Continue watching like any row when there is no resume', () => {
@@ -160,7 +161,7 @@ describe('BrowseTab', () => {
     expect(key).toHaveBeenCalledWith('right');
     press(DOWN);
     expect(screen.getByTestId('header').textContent).toBe('off');
-    expect(column()).toBe('translateY(-104px)');
+    expect(column()).toBe('translateY(calc(-104 * var(--u)))');
     press(UP);
     expect(screen.getByTestId('header').textContent).toBe('on');
     press(UP);
@@ -172,7 +173,7 @@ describe('BrowseTab', () => {
     mount([], { header: { height: 104, element: () => <div data-testid="header" />, key: () => false } });
     press(DOWN);
     press(OK); // nothing to open
-    expect(column()).toBe('translateY(0px)');
+    expect(column()).toBe(`translateY(${u(0)})`);
   });
 
   it('follows rows that change, keeping focus inside them', () => {
@@ -195,12 +196,12 @@ describe('BrowseTab grids', () => {
     const rows = screen.getAllByTestId('row');
     expect(rows).toHaveLength(3);
     expect(rows.map((r) => r.querySelector('h3')?.textContent ?? '')).toEqual(['Romance · 12 titles', '', '']);
-    expect(rows.map((r) => (r as HTMLElement).style.top)).toEqual(['0px', '592px', '1090px']);
+    expect(rows.map((r) => (r as HTMLElement).style.top)).toEqual(['calc(0 * var(--u))', 'calc(592 * var(--u))', 'calc(1090 * var(--u))']);
     press(RIGHT); press(RIGHT); press(RIGHT);
     press(DOWN);
     expect(focusedTile()).toBe('Title 8');
     expect(document.querySelector('.tile.focused')?.classList.contains('expanded')).toBe(false);
-    expect(column()).toBe('translateY(-592px)');
+    expect(column()).toBe('translateY(calc(-592 * var(--u)))');
     press(DOWN); // the last line has two: the column is kept inside it
     expect(focusedTile()).toBe('Title 11');
     press(RIGHT); press(RIGHT); press(RIGHT); press(RIGHT); // stops at the end of the line
@@ -208,7 +209,7 @@ describe('BrowseTab grids', () => {
     expect(onOpen).toHaveBeenCalledWith(list[11]);
     await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
     expect(preview).not.toHaveBeenCalled();
-    expect((document.querySelector('.strip') as HTMLElement).style.transform).toBe('translateX(0px)');
+    expect((document.querySelector('.strip') as HTMLElement).style.transform).toBe(`translateX(${u(0)})`);
   });
 
   it('shows a loading grid as one skeleton line, and the empty state when there is nothing', async () => {

@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { TitleCard } from '../../shared/catalog/catalog';
+import { LAYOUT, SIZE, u } from '../design/tokens';
 import { useKeys } from '../remote/use-keys';
 import { Img, KIND_NAME, MetaLine } from './meta';
 import { Tile, type Progress } from './Tile';
@@ -45,14 +46,7 @@ export interface BrowseTabProps {
   onUp(): void;
 }
 
-/** Row height (title 94 with its margins, tile 8 + 450, gap) and the step between tiles, in px (styles.css). */
-export const ROW_HEIGHT = 548;
-/** A grid's first line has the title; the lines after it are tiles only, 40 px apart. */
-const GRID_FIRST_HEIGHT = 592;
-const GRID_LINE_HEIGHT = 498;
 export const GRID_COLUMNS = 5;
-const STEP = 316;
-const RANKED_STEP = 426;
 /** Focus must rest this long on a tile before its trailer starts: scrolling past loads nothing. */
 export const PREVIEW_REST_MS = 500;
 /** And this long before the top section looks up quality badges. */
@@ -91,7 +85,7 @@ export function BrowseTab(props: BrowseTabProps) {
       return lines;
     }),
   );
-  const heightOf = (line: Line) => (!line.grid ? ROW_HEIGHT : line.title ? GRID_FIRST_HEIGHT : GRID_LINE_HEIGHT);
+  const heightOf = (line: Line) => (!line.grid ? SIZE.rowHeight : line.title ? LAYOUT.gridFirstHeight : LAYOUT.gridLineHeight);
   const tops = createMemo(() => {
     let y = props.header ? props.header.height : 0;
     return rows().map((line) => {
@@ -170,25 +164,25 @@ export function BrowseTab(props: BrowseTabProps) {
         {(card) => <Hero card={card} badges={badges()?.id === card.id ? badges()?.list : undefined} />}
       </Show>
       <div class="region">
-        <div class="column" style={{ transform: `translateY(${-offset()}px)` }}>
+        <div class="column" style={{ transform: `translateY(${u(-offset())})` }}>
           <Show when={props.header}>
             {(header) => (
-              <section class="row" style={{ top: '0px' }} classList={{ above: r() >= 0 }}>
+              <section class="row" style={{ top: '0' }} classList={{ above: r() >= 0 }}>
                 {header().element(() => r() < 0)}
               </section>
             )}
           </Show>
           <Show when={rows().length === 0 && props.empty}>
-            <section class="row" style={{ top: `${props.header ? props.header.height : 0}px` }} data-testid="empty">
+            <section class="row" style={{ top: u(props.header ? props.header.height : 0) }} data-testid="empty">
               {props.empty}
             </section>
           </Show>
           <For each={rows()}>
             {(line, i) => {
               const focused = () => r() === i();
-              const step = line.spec.type === 'top10' ? RANKED_STEP : STEP;
+              const step = line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep;
               return (
-                <section class="row" classList={{ above: i() < r(), grid: line.grid }} style={{ top: `${tops()[i()] as number}px` }} data-testid="row">
+                <section class="row" classList={{ above: i() < r(), grid: line.grid }} style={{ top: u(tops()[i()] as number) }} data-testid="row">
                   <Show when={line.title}>
                     <h3 class="row-title">
                       {line.spec.title}
@@ -196,7 +190,7 @@ export function BrowseTab(props: BrowseTabProps) {
                     </h3>
                   </Show>
                   <div class="track">
-                    <div class="strip" style={{ transform: `translateX(${line.grid ? 0 : -col(line) * step}px)` }}>
+                    <div class="strip" style={{ transform: `translateX(${u(line.grid ? 0 : -col(line) * step)})` }}>
                       <Show when={line.items} fallback={<For each={[0, 1, 2, 3, 4, 5]}>{() => <div class="skeleton" data-testid="skeleton" />}</For>}>
                         {(list) => (
                           <For each={list()}>
