@@ -110,6 +110,31 @@ describe('openPieceStore', () => {
     expect(store.stats().storedPieces).toBe(0);
   });
 
+  it('shrinks to half when the disk is full and frees the disk', async () => {
+    store = await openPieceStore(options({ capacityBytes: 64 })); // 8 slots
+    const evicted: number[] = [];
+    store.onEvict((i) => evicted.push(i));
+    for (const i of [0, 1, 2, 3, 4, 5, 6, 7]) await store.write(i, piece(i));
+    store.setPlayhead(5);
+    await store.shrink(2);
+    expect(store.stats().capacityPieces).toBe(4);
+    expect(store.stored().sort()).toEqual([0, 1, 2, 3]);
+    expect((await fs.stat(path.join(options().dir, 'pieces.bin'))).size).toBe(32);
+    await store.shrink(3); // never below the minimum given
+    expect(store.stats().capacityPieces).toBe(3);
+    expect(evicted.length).toBe(5);
+    await store.shrink(1);
+    await store.shrink(1);
+    expect(store.stats().capacityPieces).toBe(1);
+  });
+
+  it('shrinking keeps every piece already in the slots it keeps', async () => {
+    store = await openPieceStore(options({ capacityBytes: 32 })); // 4 slots
+    for (const i of [0, 1]) await store.write(i, piece(i));
+    await store.shrink(1);
+    expect(store.stored().sort()).toEqual([0, 1]);
+  });
+
   it('rejects reads of pieces it does not hold, and bad ranges', async () => {
     store = await openPieceStore(options());
     await expect(store.read(2)).rejects.toMatchObject({ code: 'ENOTCACHED' });
@@ -135,13 +160,14 @@ describe('openPieceStore', () => {
     expect(await store.read(4)).toEqual(piece(4));
   });
 
-  it('drops pieces in slots beyond a smaller capacity on reopen', async () => {
+  it('drops pieces in slots beyond a smaller capacity on reopen, and frees the disk', async () => {
     store = await openPieceStore(options());
     for (const i of [0, 1, 2]) await store.write(i, piece(i));
     await store.close();
     store = await openPieceStore(options({ capacityBytes: 16 }));
     expect(store.stored().sort()).toEqual([0, 1]);
     expect(await store.read(1)).toEqual(piece(1));
+    expect((await fs.stat(path.join(options().dir, 'pieces.bin'))).size).toBe(16);
   });
 
   it('starts empty when the saved index is unreadable or for another layout', async () => {

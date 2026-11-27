@@ -89,3 +89,12 @@ export async function cleanCache(root: string, options: CleanupPolicy & { active
   }
   return { deleted, freedBytes, keptBytes };
 }
+
+/** The disk is full: deletes every title but `keep`, whatever the budget. Never throws. */
+export async function freeAllBut(root: string, keep: string, policy: Omit<CleanupPolicy, 'budgetBytes'>): Promise<CleanupResult | undefined> {
+  try {
+    return await cleanCache(root, { ...policy, budgetBytes: 0, active: new Set([keep]) });
+  } catch {
+    return undefined; // nothing more can be freed here
+  }
+}

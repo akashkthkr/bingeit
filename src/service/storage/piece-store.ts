@@ -34,6 +34,12 @@ export interface PieceStore {
   setPlayhead(piece: number): void;
   /** Forgets a piece, e.g. one that failed re-verification after a restart. */
   discard(piece: number): void;
+  /**
+   * The disk is full: halves the capacity (never below `minPieces`), drops
+   * the pieces held in the slots given up and frees their space. The caller
+   * re-fetches whatever playback still needs.
+   */
+  shrink(minPieces: number): Promise<void>;
   onEvict(listener: (piece: number) => void): void;
   stats(): PieceStoreStats;
   flush(): Promise<void>;
@@ -76,7 +82,7 @@ async function loadIndex(file: string, options: PieceStoreOptions, capacity: num
 
 export async function openPieceStore(options: PieceStoreOptions): Promise<PieceStore> {
   const { dir, pieceLength, pieceCount, lastPieceLength, readAhead } = options;
-  const capacity = Math.floor(options.capacityBytes / pieceLength);
+  let capacity = Math.floor(options.capacityBytes / pieceLength);
   if (capacity < 1) throw new RangeError('capacity is smaller than one piece');
 
   await fs.mkdir(dir, { recursive: true });
@@ -85,6 +91,8 @@ export async function openPieceStore(options: PieceStoreOptions): Promise<PieceS
   const slots = await loadIndex(indexFile, options, capacity);
   // A layout change makes old slot contents meaningless, so a fresh file is fine either way.
   const file = await fs.open(dataFile, slots.size > 0 ? 'r+' : 'w+');
+  // A smaller capacity than last time must also free the disk, not just forget the slots.
+  if ((await file.stat()).size > capacity * pieceLength) await file.truncate(capacity * pieceLength);
 
   const reading = new Map<number, number>(); // piece -> reads in progress
   const writing = new Map<number, number>(); // piece -> slot its bytes are going to
@@ -171,6 +179,19 @@ export async function openPieceStore(options: PieceStoreOptions): Promise<PieceS
     },
     discard(piece) {
       slots.delete(piece);
+    },
+    async shrink(minPieces) {
+      ensureOpen();
+      const target = Math.max(1, minPieces, Math.floor(capacity / 2));
+      for (const [piece, slot] of [...slots]) {
+        if (slot < target) continue;
+        slots.delete(piece);
+        evicted++;
+        for (const listener of listeners) listener(piece);
+      }
+      capacity = target;
+      await file.truncate(capacity * pieceLength);
+      await save();
     },
     onEvict(listener) {
       listeners.push(listener);

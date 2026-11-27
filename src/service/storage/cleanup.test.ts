@@ -2,7 +2,7 @@ import { promises as fs } from 'fs';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanCache, planCleanup, touch, type CacheEntry } from './cleanup';
+import { cleanCache, freeAllBut, planCleanup, touch, type CacheEntry } from './cleanup';
 
 const DAY = 86_400_000;
 const NOW = 100 * DAY;
@@ -75,6 +75,14 @@ describe('cleanCache', () => {
     const missing = path.join(root, 'cache');
     expect(await cleanCache(missing, { budgetBytes: 1, maxAgeMs: DAY, now: NOW, active: new Set() })).toEqual({ deleted: [], freedBytes: 0, keptBytes: 0 });
     expect((await fs.stat(missing)).isDirectory()).toBe(true);
+  });
+
+  it('frees everything but the title playing when the disk is full, and never throws', async () => {
+    await title('playing', 100, NOW);
+    await title('other', 100, NOW);
+    expect((await freeAllBut(root, 'playing', { maxAgeMs: DAY, now: NOW }))?.deleted).toEqual(['other']);
+    const notAFolder = path.join(root, 'playing', 'pieces.bin');
+    expect(await freeAllBut(notAFolder, 'x', { maxAgeMs: DAY, now: NOW })).toBeUndefined();
   });
 
   it('touch records when a title was last watched', async () => {
