@@ -9,6 +9,7 @@ import { createEngine, type Engine, type EngineOptions, type EngineStatus } from
 type Playing = Extract<EngineStatus, { phase: 'finding' | 'ready' | 'failed' }>;
 const playing = (e: Engine) => e.status() as Playing;
 import { createHashPool, type HashPool } from './hashing/hash-pool';
+import { openPieceStore } from './storage/piece-store';
 import { makeTorrent, randomData, Seeder } from './torrent/testing/seeder';
 
 const PIECE = 32768;
@@ -156,6 +157,25 @@ describe('createEngine', () => {
     const data = await readAll(opened!.session.createReadStream(opened!.file));
     expect(data.equals(t.data.subarray(PIECE))).toBe(true);
     expect(playing(e).stats?.verifiedPieces).toBeGreaterThan(0);
+  });
+
+  it('frees the other titles when the disk fills up', async () => {
+    await fs.mkdir(path.join(root, 'old-title'));
+    await fs.writeFile(path.join(root, 'old-title', 'used.json'), JSON.stringify({ lastUsed: Date.now() }));
+    const t = await seeded([{ name: 'film.mkv', data: randomData(2 * PIECE, 41) }]);
+    peers = [t.address];
+    let full = 1;
+    const e = make({
+      cacheBudgetBytes: 1 << 30,
+      openStore: async (o) => {
+        const real = await openPieceStore(o);
+        return { ...real, write: (p, d) => (full-- > 0 ? Promise.reject(Object.assign(new Error('x'), { code: 'ENOSPC' })) : real.write(p, d)) };
+      },
+    });
+    await e.play({ torrent: t.torrent });
+    await until(() => playing(e).bufferedBytes === 2 * PIECE);
+    for (let i = 0; i < 100 && (await fs.readdir(root)).length > 1; i++) await new Promise((r) => setTimeout(r, 10));
+    expect((await fs.readdir(root)).sort()).toEqual([t.info.infoHash]);
   });
 
   it('starts fetching where the player is about to seek', async () => {

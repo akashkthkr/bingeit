@@ -3,7 +3,7 @@
 import type { Duplex } from 'stream';
 import type { HashPool } from './hashing/hash-pool';
 import { judgeRace } from './race/judge';
-import { cleanCache, type CleanupResult } from './storage/cleanup';
+import { cleanCache, freeAllBut, type CleanupResult } from './storage/cleanup';
 import { fromMagnet, fromTorrentFile, pickVideoFile, type TorrentFileEntry, type TorrentInfo } from './torrent/metadata';
 import { openSession, type Session, type SessionOptions, type SessionStats } from './torrent/session';
 
@@ -24,6 +24,8 @@ export interface EngineOptions {
   connect(address: string): Duplex;
   discover?: SessionOptions['discover'];
   now?: () => number;
+  /** Tests: a store that fails as a full disk would. */
+  openStore?: SessionOptions['openStore'];
   /** The start-up race's clock and how often it judges (tests shorten these). */
   raceClock?: () => number;
   raceTickMs?: number;
@@ -164,6 +166,9 @@ export function createEngine(options: EngineOptions): Engine {
       port,
       ...(discover ? { discover } : {}),
       ...limits,
+      // A full disk: everything but what plays goes, whatever the budget says.
+      onDiskFull: () => void freeAllBut(cacheRoot, id, { maxAgeMs: options.maxAgeMs, now: now() }),
+      ...(options.openStore ? { openStore: options.openStore } : {}),
     });
     const title: Title = { id, session, phase: 'finding' };
     if (source.fileIndex !== undefined) title.wanted = source.fileIndex;

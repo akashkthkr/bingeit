@@ -48,6 +48,8 @@ export interface SessionOptions {
   maxPendingBytes?: number;
   /** A peer that leaves a request unanswered this long is dropped, freeing its blocks. */
   requestTimeoutMs?: number;
+  /** The disk is full: the session has shrunk its own cache; the engine should free other space. */
+  onDiskFull?: () => void;
   now?: () => number;
 }
 
@@ -234,13 +236,22 @@ export function openSession(options: SessionOptions): Session {
       } else {
         badPieces++;
       }
-    } catch {
+    } catch (error) {
       errors++; // the piece is simply fetched again
+      if ((error as { code?: string }).code === 'ENOSPC') await diskFull();
     } finally {
       verifying.delete(piece);
       pendingBytes -= data.length;
     }
     fillAll();
+  }
+
+  /** Halve the cache (keeping room for what plays next), fetch less ahead, and let the engine free the rest. */
+  async function diskFull(): Promise<void> {
+    const s = store as PieceStore;
+    await s.shrink(3);
+    window = Math.max(1, s.stats().capacityPieces - 2);
+    options.onDiskFull?.();
   }
 
   function greet(peer: Peer, early: boolean): void {

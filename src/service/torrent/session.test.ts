@@ -212,6 +212,40 @@ describe('openSession', () => {
     session.addPeer('127.0.0.1:2'); // ignored after close
   });
 
+  it('shrinks its cache and tells the engine when the disk is full, then carries on', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(4 * PIECE, 33) }], PIECE);
+    let full = 1;
+    let shrunk = 0;
+    const tight = async (o: PieceStoreOptions): Promise<PieceStore> => {
+      const real = await openPieceStore(o);
+      return {
+        ...real,
+        write: (piece, data) => (full-- > 0 ? Promise.reject(Object.assign(new Error('no space'), { code: 'ENOSPC' })) : real.write(piece, data)),
+        shrink: async (min) => {
+          shrunk++;
+          await real.shrink(min);
+        },
+      };
+    };
+    let told = 0;
+    const session = open({ source: { torrent: t.torrent }, openStore: tight, onDiskFull: () => told++ });
+    session.addPeer(await seed(t));
+    expectBytes(await readAll(session.createReadStream((await session.ready()).files[0]!)), t.data);
+    expect({ shrunk, told }).toEqual({ shrunk: 1, told: 1 });
+  });
+
+  it('shrinks quietly when nobody is listening for a full disk', async () => {
+    const t = await makeTorrent([{ name: 'film.mp4', data: randomData(2 * PIECE, 34) }], PIECE);
+    let full = 1;
+    const tight = async (o: PieceStoreOptions): Promise<PieceStore> => {
+      const real = await openPieceStore(o);
+      return { ...real, write: (p, d) => (full-- > 0 ? Promise.reject(Object.assign(new Error('x'), { code: 'ENOSPC' })) : real.write(p, d)) };
+    };
+    const session = open({ source: { torrent: t.torrent }, openStore: tight });
+    session.addPeer(await seed(t));
+    expectBytes(await readAll(session.createReadStream((await session.ready()).files[0]!)), t.data);
+  });
+
   it('asks a fast peer for blocks a slow peer is still holding, and cancels the slow copy', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(3 * PIECE, 15) }], PIECE);
     const session = open({ source: { torrent: t.torrent } });
