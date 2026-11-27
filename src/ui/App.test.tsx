@@ -2,6 +2,7 @@ import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
+import { STORE_KEY, createTrailerAvailability } from './trailer/availability';
 import { App, SPLASH_MS, badgeTarget } from './App';
 import { progressOf } from './history/progress';
 import type { VideoPlayer } from './player/video-player';
@@ -342,7 +343,7 @@ describe('App', () => {
 
   it('plays the focused tile\'s trailer from the engine\'s page after a rest', async () => {
     const c = catalog();
-    c.list = vi.fn(() => Promise.resolve([{ ...card, trailer: 'yt1' }]));
+    c.list = vi.fn(() => Promise.resolve([{ ...card, trailers: ['yt1'] }]));
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
     await start();
     await vi.advanceTimersByTimeAsync(600);
@@ -351,8 +352,8 @@ describe('App', () => {
 
   it('streams no trailer out of sight: a covered screen or a tab left behind drops its preview', async () => {
     const c = catalog();
-    c.list = vi.fn(() => Promise.resolve([{ ...card, trailer: 'yt1' }]));
-    c.detail = vi.fn(() => Promise.resolve({ ...card, trailer: 'yt1', genres: [], cast: [], episodes: [] }));
+    c.list = vi.fn(() => Promise.resolve([{ ...card, trailers: ['yt1'] }]));
+    c.detail = vi.fn(() => Promise.resolve({ ...card, trailers: ['yt1'], genres: [], cast: [], episodes: [] }));
     const e = engine();
     render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
     await start();
@@ -376,6 +377,29 @@ describe('App', () => {
     expect(document.querySelectorAll('[data-tab="home"] iframe')).toHaveLength(0);
   });
 
+  it('takes away the Trailer button and the preview once YouTube refuses a title\'s trailer, and remembers it', async () => {
+    const c = catalog();
+    c.list = vi.fn(() => Promise.resolve([{ ...card, trailers: ['yt9'] }]));
+    c.detail = vi.fn(() => Promise.resolve({ ...card, trailers: ['yt9'], genres: [], cast: [], episodes: [] }));
+    const stored = new Map<string, string>();
+    const trailers = createTrailerAvailability({ getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => void stored.set(k, v) });
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} trailers={trailers} />);
+    await start();
+    press(OK); // the title page; its backdrop trailer starts after a rest
+    await vi.advanceTimersByTimeAsync(1500);
+    const buttons = () => [...(visible()?.querySelectorAll('.actions .btn, .btns .btn') ?? [])].map((b) => b.textContent);
+    expect(buttons()).toContain('Trailer');
+    const frame = visible()?.querySelector('iframe') as HTMLIFrameElement;
+    window.dispatchEvent(new MessageEvent('message', { data: { source: 'bingeit-trailer', state: 'error', code: 150 }, source: frame.contentWindow }));
+    await tick();
+    expect(buttons()).not.toContain('Trailer');
+    expect(visible()?.querySelector('iframe')).toBeNull();
+    expect(stored.get(STORE_KEY)).toBe('["yt9"]');
+    press(BACK); // Home: no preview for it either
+    await vi.advanceTimersByTimeAsync(600);
+    expect(document.querySelector('.tile.expanded iframe')).toBeNull();
+  });
+
   it('follows My List and likes changing, for the personal rows', async () => {
     const c = catalog();
     const library = lib();
@@ -389,7 +413,7 @@ describe('App', () => {
 
   it('goes from a title to its trailer and back, to a person, and to another title', async () => {
     const c = catalog();
-    c.detail = vi.fn(() => Promise.resolve({ ...card, trailer: 'yt1', genres: ['Sci-Fi'], cast: ['Zendaya'], episodes: [] }));
+    c.detail = vi.fn(() => Promise.resolve({ ...card, trailers: ['yt1'], genres: ['Sci-Fi'], cast: ['Zendaya'], episodes: [] }));
     c.person = vi.fn(() => Promise.resolve([{ id: 'tt7', kind: 'movie' as const, name: 'Challengers' }]));
     c.list = vi.fn(() => Promise.resolve([card, { id: 'tt8', kind: 'movie' as const, name: 'Arrival' }]));
     const e = engine();

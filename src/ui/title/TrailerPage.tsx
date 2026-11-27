@@ -1,8 +1,9 @@
-import { For, Show, createSignal, onCleanup } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, onCleanup, useContext } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import { Img } from '../browse/meta';
 import { formatTime } from '../player/format';
 import { useKeys } from '../remote/use-keys';
+import { Trailers } from '../trailer/availability';
 import { TrailerFrame, type TrailerCommand, type TrailerStatus } from '../trailer/TrailerFrame';
 
 /** The controls hide this long after the last key while it plays. */
@@ -24,7 +25,13 @@ export interface TrailerPageProps {
 /** The full trailer with the player's interface: the bar, seeking, pause, Play the title, Watch again. */
 export function TrailerPage(props: TrailerPageProps) {
   let send!: (command: TrailerCommand) => void; // set by the frame as it mounts
-  const [status, setStatus] = createSignal<TrailerStatus>({ clean: false, time: 0, duration: 0, playing: false, ended: false });
+  const trailers = useContext(Trailers);
+  /** The title's trailer to play: the next one if YouTube refuses it, none if it refuses them all. */
+  const id = () => trailers.usable(props.title);
+  const [status, setStatus] = createSignal<TrailerStatus>({ clean: false, time: 0, duration: 0, playing: false, ended: false, failed: false });
+  /** It has shown a picture: until then the page says it is loading. */
+  const [started, setStarted] = createSignal(false);
+  createEffect(on(id, () => setStarted(false), { defer: true }));
   const [overlay, setOverlay] = createSignal(true);
   const [zone, setZone] = createSignal<'bar' | 'controls'>('bar');
   const [control, setControl] = createSignal(0);
@@ -91,17 +98,33 @@ export function TrailerPage(props: TrailerPageProps) {
   const pct = (t: number) => `${status().duration ? (100 * t) / status().duration : 0}%`;
   return (
     <div class="player trailer-page">
-      <TrailerFrame
-        id={props.title.trailer as string}
-        mode="full"
-        engine={props.engine}
-        class="full"
-        control={(s) => (send = s)}
-        onStatus={(s) => {
-          setStatus(s);
-          if (s.playing && overlay() && !hide) wake();
-        }}
-      />
+      <Show when={id()} keyed>
+        {(trailer) => (
+          <TrailerFrame
+            id={trailer}
+            mode="full"
+            engine={props.engine}
+            class="full"
+            control={(s) => (send = s)}
+            onStatus={(s) => {
+              setStatus(s);
+              if (s.clean) setStarted(true);
+              if (s.playing && overlay() && !hide) wake();
+            }}
+          />
+        )}
+      </Show>
+      <Show when={!started()}>
+        <div class="buffering trailer-state" role="status">
+          <Show when={id()}>
+            <div class="spinner" aria-hidden="true" />
+          </Show>
+          <b data-testid="trailer-state">{id() ? 'Loading trailer…' : "This trailer can't play on the TV"}</b>
+          <Show when={!id()}>
+            <p>YouTube allows it only in its own app</p>
+          </Show>
+        </div>
+      </Show>
       <div class="ov" classList={{ hidden: !overlay() }}>
         <div class="ov-top">
           <Show when={props.title.logo} fallback={<b class="compact-name">{props.title.name}</b>}>

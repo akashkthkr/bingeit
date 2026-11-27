@@ -4,6 +4,7 @@ import { createCatalog } from '../shared/catalog/catalog';
 import { App } from './App';
 import { createHistory } from './history/history';
 import { createLibrary } from './library/library';
+import { createTrailerAvailability } from './trailer/availability';
 import { applyDesign } from './design/tokens';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
 import { reportingCatalog, sourceErrorLogger } from './reporting';
@@ -32,8 +33,10 @@ const start = () => connect(deps);
 const fetchText = textFetcher(deps.fetch);
 const history = createHistory(window.localStorage);
 const library = createLibrary(window.localStorage);
+// Trailers YouTube refuses on this TV, remembered so they are never offered again.
+const trailers = createTrailerAvailability(window.localStorage);
 
 // Development builds: key presses from a laptop (scripts/remote.sh), and muting the TV while it is tested.
 if (import.meta.env.BINGEIT_DEV) startDevRemote(deps.fetch, document, { mute: () => muteTv(tv.tizen?.tvaudiocontrol, engine.log) });
 
-render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} />, document.getElementById('root') as HTMLElement);
+render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} />, document.getElementById('root') as HTMLElement);

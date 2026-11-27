@@ -116,7 +116,7 @@ describe('FilterTab', () => {
   });
 
   it('passes badges, progress and previews through to the rows', async () => {
-    const catalog = { list: vi.fn(() => Promise.resolve([card('1', { trailer: 'yt' })])), person: vi.fn(() => Promise.resolve([])) };
+    const catalog = { list: vi.fn(() => Promise.resolve([card('1', { trailers: ['yt'] })])), person: vi.fn(() => Promise.resolve([])) };
     const badgesOf = vi.fn(() => Promise.resolve(['HD']));
     render(() => (
       <FilterTab catalog={catalog} kind="movie" onOpen={() => {}} onUp={() => {}} badgesOf={badgesOf} progressOf={() => ({ label: '5 min left', fraction: 0.5 })} preview={() => <i data-testid="preview" />} />

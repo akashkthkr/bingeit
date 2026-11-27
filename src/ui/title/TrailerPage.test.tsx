@@ -1,11 +1,12 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
+import { Trailers, createTrailerAvailability } from '../trailer/availability';
 import { TRAILER_CONTROLS_HIDE_MS, TrailerPage, seekStep } from './TrailerPage';
 
 const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
 const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode, cancelable: true }));
-const title: TitleCard = { id: 'tt1', kind: 'movie', name: 'Dune', trailer: 'yt1', logo: 'l/1' };
+const title: TitleCard = { id: 'tt1', kind: 'movie', name: 'Dune', trailers: ['yt1'], logo: 'l/1' };
 const frame = () => screen.getByTitle('Trailer') as HTMLIFrameElement;
 const say = (data: Record<string, unknown>) => window.dispatchEvent(new MessageEvent('message', { data: { source: 'bingeit-trailer', ...data }, source: frame().contentWindow }));
 const overlay = () => document.querySelector('.ov') as HTMLElement;
@@ -100,7 +101,7 @@ describe('TrailerPage', () => {
   });
 
   it('shows the name when there is no logo, and ignores other keys', () => {
-    mount({ id: 'tt2', kind: 'series', name: 'Show', trailer: 'yt2' });
+    mount({ id: 'tt2', kind: 'series', name: 'Show', trailers: ['yt2'] });
     expect(document.querySelector('.ov-top .compact-name')?.textContent).toBe('Show');
     press(DOWN);
     press(10252);
@@ -108,4 +109,32 @@ describe('TrailerPage', () => {
     press(10252);
     expect(document.querySelector('.pbar.focused')).toBeTruthy();
   });
+
+  it('says it is loading until the trailer plays', () => {
+    mount();
+    expect(screen.getByTestId('trailer-state').textContent).toBe('Loading trailer…');
+    say({ state: 'clean' });
+    expect(screen.queryByTestId('trailer-state')).toBeNull();
+  });
+
+  it('tries the title\'s next trailer when YouTube refuses one, and says so when none will play', () => {
+    const stored = new Map<string, string>();
+    const trailers = createTrailerAvailability({ getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => void stored.set(k, v) });
+    const onPlay = vi.fn();
+    render(() => (
+      <Trailers.Provider value={trailers}>
+        <TrailerPage title={{ ...title, trailers: ['bad1', 'bad2'] }} engine="e" playLabel="Play the film" onPlay={onPlay} onBack={vi.fn()} />
+      </Trailers.Provider>
+    ));
+    expect(frame().getAttribute('src')).toContain('v=bad1');
+    say({ state: 'error', code: 150 });
+    expect(frame().getAttribute('src')).toContain('v=bad2');
+    say({ state: 'error', code: 150 });
+    expect(screen.queryByTitle('Trailer')).toBeNull();
+    expect(screen.getByTestId('trailer-state').textContent).toBe("This trailer can't play on the TV");
+    press(DOWN);
+    press(OK); // the title still plays from here
+    expect(onPlay).toHaveBeenCalled();
+  });
 });
+

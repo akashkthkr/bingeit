@@ -22,6 +22,7 @@ import type { History, WatchEntry } from './history/history';
 import { episodeOf, progressOf } from './history/progress';
 import type { Library } from './library/library';
 import { ENGINE, type EngineClient } from './service-client';
+import { Trailers, firstTrailer, type TrailerAvailability } from './trailer/availability';
 import { OnScreen } from './trailer/on-screen';
 import { TrailerFrame } from './trailer/TrailerFrame';
 import type { TabId } from './shell/Nav';
@@ -63,10 +64,13 @@ export interface AppProps {
   library: Library;
   bandwidthBps?: number;
   now?: () => Date;
+  /** Which trailers play on this TV (remembered); by default each title's first, nothing remembered. */
+  trailers?: TrailerAvailability;
 }
 
 export function App(props: AppProps) {
   const [health] = createResource(() => props.connect());
+  const trailers = props.trailers ?? firstTrailer;
   // Screens stack up; the ones below stay mounted so Back returns to where you were.
   const [stack, setStack] = createSignal<Entry[]>([{ kind: 'shell' }]);
   const toasts = createToasts();
@@ -135,7 +139,12 @@ export function App(props: AppProps) {
   }
 
   /** A focused tile's trailer, muted, from the engine's page (`ROADMAP.md`, trailers). */
-  const preview = (card: TitleCard) => <TrailerFrame id={card.trailer as string} mode="preview" engine={ENGINE} />;
+  // A preview of the title's first trailer known to play; another (or none) if it fails.
+  const preview = (card: TitleCard) => (
+    <Show when={trailers.usable(card)} keyed>
+      {(id) => <TrailerFrame id={id} mode="preview" engine={ENGINE} />}
+    </Show>
+  );
 
   function tab(id: TabId, onUp: () => void): JSX.Element {
     const open = (card: TitleCard) => push({ kind: 'detail', card });
@@ -367,7 +376,7 @@ export function App(props: AppProps) {
   }
 
   return (
-    <>
+    <Trailers.Provider value={trailers}>
       <Switch>
         <Match when={health.error as Error | undefined}>
           {(error) => (
@@ -398,7 +407,7 @@ export function App(props: AppProps) {
       <Show when={splash() !== 'gone'}>
         <Splash leaving={splash() === 'leaving'} />
       </Show>
-    </>
+    </Trailers.Provider>
   );
 }
 

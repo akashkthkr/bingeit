@@ -1,4 +1,5 @@
 import { Show, createSignal, onCleanup, onMount, useContext } from 'solid-js';
+import { Trailers } from './availability';
 import { OnScreen } from './on-screen';
 
 /** What the engine's trailer page reports (src/service/http/trailer-page.ts). */
@@ -9,6 +10,8 @@ export interface TrailerStatus {
   duration: number;
   playing: boolean;
   ended: boolean;
+  /** YouTube refused to play it here (error 150: embedding forbidden, often an age-restricted trailer). */
+  failed: boolean;
 }
 
 export type TrailerCommand = { cmd: 'play' } | { cmd: 'pause' } | { cmd: 'seek'; to: number };
@@ -38,7 +41,8 @@ export function TrailerFrame(props: TrailerFrameProps) {
 
 function Frame(props: TrailerFrameProps) {
   let frame: HTMLIFrameElement | undefined;
-  const [status, setStatus] = createSignal<TrailerStatus>({ clean: false, time: 0, duration: 0, playing: false, ended: false });
+  const trailers = useContext(Trailers);
+  const [status, setStatus] = createSignal<TrailerStatus>({ clean: false, time: 0, duration: 0, playing: false, ended: false, failed: false });
   const listener = (event: MessageEvent) => {
     const data = event.data as { source?: string; state?: string; time?: number; duration?: number; playing?: boolean } | null;
     if (!frame || event.source !== frame.contentWindow || data?.source !== 'bingeit-trailer') return;
@@ -46,9 +50,11 @@ function Frame(props: TrailerFrameProps) {
     const next =
       data.state === 'time'
         ? { ...now, time: data.time ?? 0, duration: data.duration ?? 0, playing: data.playing === true }
-        : { ...now, clean: data.state === 'clean', ended: data.state === 'ended' };
+        : { ...now, clean: data.state === 'clean', ended: data.state === 'ended', failed: data.state === 'error' };
     setStatus(next);
     props.onStatus?.(next);
+    // Remembered on this TV: the screens stop offering it, and try the title's next trailer if it has one.
+    if (next.failed) trailers.markUnplayable(props.id);
   };
   onMount(() => {
     window.addEventListener('message', listener);

@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Trailers } from './availability';
 import { TrailerFrame, type TrailerCommand } from './TrailerFrame';
 
 afterEach(cleanup);
@@ -21,11 +22,11 @@ describe('TrailerFrame', () => {
     say({ source: 'bingeit-trailer', state: 'time' });
     say({ source: 'bingeit-trailer', state: 'ended' });
     expect(onStatus.mock.calls.map((c) => c[0])).toEqual([
-      { clean: true, time: 0, duration: 0, playing: false, ended: false },
-      { clean: false, time: 0, duration: 0, playing: false, ended: false },
-      { clean: false, time: 3, duration: 120, playing: true, ended: false },
-      { clean: false, time: 0, duration: 0, playing: false, ended: false },
-      { clean: false, time: 0, duration: 0, playing: false, ended: true },
+      { clean: true, time: 0, duration: 0, playing: false, ended: false, failed: false },
+      { clean: false, time: 0, duration: 0, playing: false, ended: false, failed: false },
+      { clean: false, time: 3, duration: 120, playing: true, ended: false, failed: false },
+      { clean: false, time: 0, duration: 0, playing: false, ended: false, failed: false },
+      { clean: false, time: 0, duration: 0, playing: false, ended: true, failed: false },
     ]);
   });
 
@@ -53,5 +54,20 @@ describe('TrailerFrame', () => {
     render(() => <TrailerFrame id="x" mode="preview" engine="e" />);
     say({ source: 'bingeit-trailer', state: 'clean' });
     expect(screen.getByTestId('trailer').classList.contains('on')).toBe(true);
+  });
+});
+
+describe('TrailerFrame when YouTube refuses', () => {
+  it('marks the trailer unplayable on this TV and says so', () => {
+    const markUnplayable = vi.fn();
+    const onStatus = vi.fn();
+    render(() => (
+      <Trailers.Provider value={{ usable: () => 'yt9', markUnplayable }}>
+        <TrailerFrame id="yt9" mode="full" engine="e" onStatus={onStatus} />
+      </Trailers.Provider>
+    ));
+    say({ source: 'bingeit-trailer', state: 'error', code: 150 });
+    expect(markUnplayable).toHaveBeenCalledWith('yt9');
+    expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ failed: true }));
   });
 });

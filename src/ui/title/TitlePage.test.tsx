@@ -14,7 +14,7 @@ const text = (e: Element | null | undefined) => (e?.textContent ?? '').replace(/
 const buttons = () => [...document.querySelectorAll('.actions .btn')].map(text);
 const focusedButton = () => text(document.querySelector('.actions .btn.focused'));
 
-const film: TitleCard = { id: 'tt1', kind: 'movie', name: 'Dune', trailer: 'yt1', genres: ['Sci-Fi'] };
+const film: TitleCard = { id: 'tt1', kind: 'movie', name: 'Dune', trailers: ['yt1'], genres: ['Sci-Fi'] };
 const stream = (extra: Partial<StreamOption> = {}): StreamOption => ({ infoHash: 'h', quality: '1080p', height: 1080, seeds: 300, release: 'Dune.1080p', sizeBytes: 2e9, ...extra });
 const ep = (season: number, episode: number, extra: Partial<Episode> = {}): Episode => ({ id: `tt2:${season}:${episode}`, season, episode, name: `Ep ${episode}`, overview: `About ${episode}`, ...extra });
 const detailOf = (card: TitleCard, extra: Partial<TitleDetail> = {}): TitleDetail => ({ ...card, genres: ['Sci-Fi'], cast: ['Zendaya', 'Timothée Chalamet'], director: ['Denis Villeneuve'], episodes: [], description: 'Spice', logo: 'l/1', background: 'b/1', ...extra });
@@ -35,7 +35,7 @@ function mount(overrides: Partial<TitlePageProps> = {}, { detail = detailOf(film
     detail: vi.fn(() => Promise.resolve(detail)),
     streams: vi.fn((_t: Playable) => Promise.resolve(streams)),
     free: vi.fn(() => Promise.resolve(free)),
-    list: vi.fn(() => Promise.resolve([film, { id: 'tt9', kind: 'movie' as const, name: 'Arrival', trailer: 'yt9' }])),
+    list: vi.fn(() => Promise.resolve([film, { id: 'tt9', kind: 'movie' as const, name: 'Arrival', trailers: ['yt9'] }])),
   };
   const props = {
     catalog,
@@ -180,7 +180,7 @@ describe('TitlePage: a film', () => {
     press(RIGHT);
     press(OK);
     const [title, label, playIt] = (onTrailer as ReturnType<typeof vi.fn>).mock.calls[0] as [TitleDetail, string, () => void];
-    expect([title.trailer, label]).toEqual(['yt1', 'Play the film']);
+    expect([title.trailers, label]).toEqual([["yt1"], "Play the film"]);
     playIt();
     await tick();
     expect(onPlay).toHaveBeenCalled();
@@ -203,7 +203,7 @@ describe('TitlePage: a film', () => {
   });
 
   it('shows the trailer behind the info after a rest, and stops it when focus moves', async () => {
-    mount({ preview: (c) => <i data-testid="backdrop-trailer">{c.trailer}</i> });
+    mount({ preview: (c) => <i data-testid="backdrop-trailer">{c.trailers?.[0]}</i> });
     await tick();
     await vi.advanceTimersByTimeAsync(BACKDROP_TRAILER_REST_MS);
     expect(screen.getByTestId('backdrop-trailer').textContent).toBe('yt1');
@@ -231,7 +231,7 @@ describe('TitlePage: a film', () => {
     expect(screen.getByTestId('more-trailer').textContent).toBe('tt9');
     press(RIGHT); press(LEFT);
     press(OK);
-    expect(onOpen).toHaveBeenCalledWith({ id: 'tt9', kind: 'movie', name: 'Arrival', trailer: 'yt9' });
+    expect(onOpen).toHaveBeenCalledWith({ id: 'tt9', kind: 'movie', name: 'Arrival', trailers: ['yt9'] });
     press(DOWN); // the last section
     press(UP); press(UP);
     expect(document.querySelector('.page')?.classList.contains('scrolled')).toBe(false);
@@ -267,7 +267,7 @@ describe('TitlePage: details and edges', () => {
   const PLAY = 10252;
 
   it('keeps the card\'s logo, backdrop and trailer when the details lack them, and plays without a logo', async () => {
-    const card: TitleCard = { id: 'tt5', kind: 'movie', name: 'Card', logo: 'cl', background: 'cb', trailer: 'ct' };
+    const card: TitleCard = { id: 'tt5', kind: 'movie', name: 'Card', logo: 'cl', background: 'cb', trailers: ['ct'] };
     const { onPlay } = mount({ card }, { detail: { id: 'tt5', kind: 'movie', name: 'Card', genres: [], cast: [], episodes: [] } });
     await tick();
     expect(document.querySelector('.info img.logo')?.getAttribute('src')).toBe('cl');
@@ -399,7 +399,7 @@ describe('TitlePage: a series', () => {
   });
 
   it('plays the picked episode when nothing is being watched, and offers its versions', async () => {
-    const { onPlay, onTrailer } = mount({ card: { ...show, trailer: 'yts' } }, { detail: detailOf({ ...show, trailer: 'yts' }, { episodes }) });
+    const { onPlay, onTrailer } = mount({ card: { ...show, trailers: ['yts'] } }, { detail: detailOf({ ...show, trailers: ['yts'] }, { episodes }) });
     await tick();
     expect(buttons()[0]).toBe('Play S1:E1');
     press(RIGHT);

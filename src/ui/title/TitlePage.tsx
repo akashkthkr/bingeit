@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, useContext, type JSX } from 'solid-js';
 import type { Catalog, Episode, Playable, TitleCard, TitleDetail } from '../../shared/catalog/catalog';
 import type { FreeStream } from '../../shared/catalog/free';
 import type { StreamOption } from '../../shared/catalog/streams';
@@ -8,6 +8,7 @@ import { LAYOUT, SIZE, u } from '../design/tokens';
 import { episodeOf, progressOf } from '../history/progress';
 import type { Library } from '../library/library';
 import { useKeys } from '../remote/use-keys';
+import { Trailers } from '../trailer/availability';
 import { Sheet } from '../shell/Sheet';
 import { crewOf, seasonName, seasonsOf, sectionsOf, versionOptions, watched, type Person, type Section, type VersionChoice } from './model';
 import { faceColour, initials } from './PersonPage';
@@ -45,6 +46,7 @@ type Action = 'play' | 'resume' | 'restart' | 'trailer' | 'list' | 'like' | 'ver
 
 /** A title's page: backdrop and info, then seasons and episodes, cast and crew, and more like it. */
 export function TitlePage(props: TitlePageProps) {
+  const trailers = useContext(Trailers);
   const [info, setInfo] = createSignal<TitleDetail | undefined>(undefined);
   const title = (): TitleDetail => info() ?? { ...props.card, genres: props.card.genres ?? [], cast: props.card.cast ?? [], episodes: [] };
   const [free, setFree] = createSignal<FreeStream[]>([]);
@@ -87,7 +89,7 @@ export function TitlePage(props: TitlePageProps) {
   onMount(async () => {
     try {
       const detail = await props.catalog.detail(props.card);
-      setInfo({ ...detail, logo: detail.logo ?? props.card.logo, background: detail.background ?? props.card.background, trailer: detail.trailer ?? props.card.trailer } as TitleDetail);
+      setInfo({ ...detail, logo: detail.logo ?? props.card.logo, background: detail.background ?? props.card.background, trailers: detail.trailers ?? props.card.trailers } as TitleDetail);
     } catch {
       // the card's own name and art are enough to go on
     }
@@ -162,7 +164,8 @@ export function TitlePage(props: TitlePageProps) {
       list.push({ id: 'resume', primary: true, label: <>{playIcon()} Resume <small>{progressOf(w).label}</small></> });
       list.push({ id: 'restart', label: 'Start over' });
     } else list.push({ id: 'play', primary: true, label: <>{playIcon()} Play {ep ? <small>S{ep.season}:E{ep.episode}</small> : null}</> });
-    if (title().trailer) list.push({ id: 'trailer', label: 'Trailer' });
+    // Only a trailer known (or not yet known not) to play here: one YouTube refuses takes the button away.
+    if (trailers.usable(title())) list.push({ id: 'trailer', label: 'Trailer' });
     list.push({ id: 'list', label: props.library.inList(props.card.id) ? '✓ In My List' : '＋ My List' });
     list.push({ id: 'like', label: props.library.liked(props.card.id) ? '♥ Liked' : '♡ Like' });
     list.push({ id: 'versions', label: <>Versions <small>{ep && episodic() ? `· S${ep.season}:E${ep.episode}` : '· Best automatically'}</small></> });
@@ -264,7 +267,7 @@ export function TitlePage(props: TitlePageProps) {
     <div class="page" classList={{ scrolled: s() > 0 }}>
       <div class="backdrop">
         <Img src={title().background} />
-        <Show when={backdropTrailer() && s() === 0 && title().trailer && props.preview}>{props.preview?.(title())}</Show>
+        <Show when={backdropTrailer() && s() === 0 && trailers.usable(title()) && props.preview}>{props.preview?.(title())}</Show>
       </div>
       <div class="compact">
         <Show when={title().logo} fallback={<b class="compact-name">{title().name}</b>}>
@@ -295,7 +298,7 @@ export function TitlePage(props: TitlePageProps) {
           </Show>
         </div>
         <div class="actions">
-          <For each={actions()}>{(b, i) => <span class="btn" classList={{ primary: !!b.primary, focused: s() === 0 && a() === i() }}>{b.label}</span>}</For>
+          <For each={actions()}>{(b, i) => <span class="btn" classList={{ primary: !!b.primary, focused: s() === 0 && Math.min(a(), actions().length - 1) === i() }}>{b.label}</span>}</For>
         </div>
       </div>
       <div class="sections" style={s() === 0 ? { top: u(SIZE.titleSectionsPeek) } : undefined}>
@@ -371,7 +374,7 @@ export function TitlePage(props: TitlePageProps) {
                     <For each={list()}>
                       {(card, i) => {
                         const on = () => section() === 'more' && moreAt() === i();
-                        const preview = createMemo(() => (on() && moreResting() === card.id && card.trailer && props.preview ? props.preview(card) : undefined));
+                        const preview = createMemo(() => (on() && moreResting() === card.id && trailers.usable(card) && props.preview ? props.preview(card) : undefined));
                         return <Tile card={card} focused={on()} expanded={on()} kindChip preview={preview()} />;
                       }}
                     </For>

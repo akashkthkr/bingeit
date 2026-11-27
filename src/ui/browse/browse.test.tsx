@@ -122,7 +122,7 @@ describe('BrowseTab', () => {
 
   it('starts the trailer only after focus rests on a tile, and only there', async () => {
     const preview = vi.fn((c: TitleCard) => <i data-testid="preview">{c.id}</i>);
-    mount([{ id: 'a', title: 'A', items: [card('1', { trailer: 'yt1' }), card('2', { trailer: 'yt2' }), card('3')] }], { preview });
+    mount([{ id: 'a', title: 'A', items: [card('1', { trailers: ['yt1'] }), card('2', { trailers: ['yt2'] }), card('3')] }], { preview });
     press(RIGHT);
     await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS - 100);
     press(LEFT); // moved on before the rest: nothing loaded for tile 2
@@ -191,7 +191,7 @@ describe('BrowseTab', () => {
 describe('BrowseTab grids', () => {
   it('lays a grid out five across under one title line, keeping the column moving down, no widening or preview', async () => {
     const preview = vi.fn(() => <i />);
-    const list = Array.from({ length: 12 }, (_, n) => card(String(n), { trailer: 'yt' }));
+    const list = Array.from({ length: 12 }, (_, n) => card(String(n), { trailers: ['yt'] }));
     const { onOpen } = mount([{ id: 'g', title: 'Romance · 12 titles', type: 'grid', items: list }], { preview });
     const rows = screen.getAllByTestId('row');
     expect(rows).toHaveLength(3);

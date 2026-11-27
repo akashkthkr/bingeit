@@ -1,8 +1,9 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, type JSX } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, useContext, type JSX } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import { LAYOUT, SIZE, u } from '../design/tokens';
 import { useKeys } from '../remote/use-keys';
+import { Trailers } from '../trailer/availability';
 import { Img, KIND_NAME, MetaLine } from './meta';
 import { Tile, type Progress } from './Tile';
 
@@ -54,6 +55,7 @@ const BADGES_REST_MS = 700;
 
 /** Home, Movies, TV and Anime: a fixed top section for the focused title, rows of posters sliding beneath it. */
 export function BrowseTab(props: BrowseTabProps) {
+  const trailers = useContext(Trailers);
   const [loaded, setLoaded] = createStore<Record<string, TitleCard[] | undefined>>({});
   const asked = new Set<string>();
   const items = (spec: RowSpec) => spec.items ?? loaded[spec.id];
@@ -197,7 +199,7 @@ export function BrowseTab(props: BrowseTabProps) {
                             {(card, c) => {
                               const on = () => focused() && c() === col(line);
                               // One preview per rest: created once, not on every read (each is a video player).
-                              const preview = createMemo(() => (on() && !line.grid && resting() === card.id && card.trailer && props.preview ? props.preview(card) : undefined));
+                              const preview = createMemo(() => (on() && !line.grid && resting() === card.id && trailers.usable(card) && props.preview ? props.preview(card) : undefined));
                               return (
                                 <Tile
                                   card={card}

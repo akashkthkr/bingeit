@@ -25,8 +25,8 @@ export interface TitleCard {
   genres?: string[];
   cast?: string[];
   director?: string[];
-  /** The trailer's YouTube id. */
-  trailer?: string;
+  /** Its trailers' YouTube ids, best first: YouTube refuses some outside its own app, so the next is tried. */
+  trailers?: string[];
 }
 
 export interface Episode {
@@ -119,8 +119,8 @@ function card(meta: Meta, kind: Kind): TitleCard {
   if (meta.genres?.length) out.genres = meta.genres;
   if (meta.cast?.length) out.cast = meta.cast.map(decodeEntities);
   if (meta.director?.length) out.director = meta.director.map(decodeEntities);
-  const trailer = meta.trailers?.find((t) => t.source)?.source;
-  if (trailer) out.trailer = trailer;
+  const trailers = [...new Set((meta.trailers ?? []).map((t) => t.source).filter((id): id is string => !!id))];
+  if (trailers.length) out.trailers = trailers;
   return out;
 }
 

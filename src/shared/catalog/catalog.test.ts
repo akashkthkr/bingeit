@@ -107,13 +107,13 @@ describe('createCatalog lists', () => {
     const catalog = createCatalog(
       fake({
         [`${CM}/catalog/movie/top.json`]: {
-          metas: [meta('tt1', 'Dune', { logo: 'l/tt1', description: 'Spice', runtime: '155 min', genres: ['Sci-Fi'], cast: ['Zendaya'], director: ['Denis Villeneuve'], trailers: [{ source: '', type: 'Trailer' }, { source: 'yt1', type: 'Trailer' }] })],
+          metas: [meta('tt1', 'Dune', { logo: 'l/tt1', description: 'Spice', runtime: '155 min', genres: ['Sci-Fi'], cast: ['Zendaya'], director: ['Denis Villeneuve'], trailers: [{ source: '', type: 'Trailer' }, { source: 'yt1', type: 'Trailer' }, { source: 'yt2', type: 'Teaser' }, { source: 'yt1', type: 'Clip' }] })],
         },
       }),
     );
     expect((await catalog.list('movie', 'top'))[0]).toEqual({
       id: 'tt1', kind: 'movie', name: 'Dune', year: '2010', poster: 'p/tt1', background: 'b/tt1', rating: 8.8,
-      logo: 'l/tt1', description: 'Spice', runtime: '155 min', genres: ['Sci-Fi'], cast: ['Zendaya'], director: ['Denis Villeneuve'], trailer: 'yt1',
+      logo: 'l/tt1', description: 'Spice', runtime: '155 min', genres: ['Sci-Fi'], cast: ['Zendaya'], director: ['Denis Villeneuve'], trailers: ['yt1', 'yt2'], // every trailer, once, to fall back on one YouTube refuses
     });
   });
 
