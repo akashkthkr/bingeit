@@ -1,0 +1,152 @@
+import { promises as fs } from 'fs';
+import net from 'net';
+import os from 'os';
+import path from 'path';
+import { Readable } from 'stream';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createEngine, type Engine, type EngineOptions, type EngineStatus } from './engine';
+
+type Playing = Extract<EngineStatus, { id: string }>;
+const playing = (e: Engine) => e.status() as Playing;
+import { createHashPool, type HashPool } from './hashing/hash-pool';
+import { makeTorrent, randomData, Seeder } from './torrent/testing/seeder';
+
+const PIECE = 32768;
+let pool: HashPool;
+let root: string;
+let engine: Engine | undefined;
+const seeders: Seeder[] = [];
+
+beforeAll(() => {
+  pool = createHashPool({ workers: 2 });
+});
+afterAll(() => pool.close());
+beforeEach(async () => {
+  root = await fs.mkdtemp(path.join(os.tmpdir(), 'bingeit-engine-'));
+});
+afterEach(async () => {
+  await engine?.stop();
+  engine = undefined;
+  await Promise.all(seeders.splice(0).map((s) => s.stop()));
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+async function seeded(files: Array<{ name: string; data: Buffer }>) {
+  const t = await makeTorrent(files, PIECE);
+  const seeder = new Seeder(t.info, t.data);
+  seeders.push(seeder);
+  return { ...t, address: await seeder.start() };
+}
+
+function make(overrides: Partial<EngineOptions> = {}): Engine {
+  const announced: string[][] = [];
+  engine = createEngine({
+    cacheRoot: root,
+    titleCacheBytes: 64 * PIECE,
+    cacheBudgetBytes: 1 << 30,
+    maxAgeMs: 7 * 86_400_000,
+    hashPool: pool,
+    port: 6881,
+    trackers: ['udp://extra.tracker:1337'],
+    connect: (address) => net.connect(Number(address.split(':')[1]), '127.0.0.1'),
+    discover: (o) => {
+      announced.push(o.announce);
+      return { on: (_e, cb) => peers.forEach(cb), destroy: () => {} };
+    },
+    ...overrides,
+  });
+  Object.assign(engine, { announced });
+  return engine;
+}
+let peers: string[] = [];
+
+async function readAll(stream: Readable): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+
+async function untilReady(e: Engine) {
+  for (let i = 0; i < 200; i++) {
+    const status = e.status();
+    if (status.phase === 'ready') return status;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  throw new Error('never ready');
+}
+
+describe('createEngine', () => {
+  it('start cleans the cache: titles past the age limit are deleted', async () => {
+    await fs.mkdir(path.join(root, 'old'));
+    await fs.writeFile(path.join(root, 'old', 'used.json'), JSON.stringify({ lastUsed: 0 }));
+    const result = await make().start();
+    expect(result.deleted).toEqual(['old']);
+  });
+
+  it('plays a magnet link: finds peers with the extra trackers, picks the film, streams it', async () => {
+    const t = await seeded([{ name: 'sample.mkv', data: randomData(PIECE, 1) }, { name: 'film.mkv', data: randomData(4 * PIECE, 2) }]);
+    peers = [t.address];
+    const e = make();
+    const { id } = await e.play({ magnet: `magnet:?xt=urn:btih:${t.info.infoHash}&tr=udp%3A%2F%2Fown%3A1` });
+    expect(id).toBe(t.info.infoHash);
+    expect(e.status()).toMatchObject({ phase: 'finding', id });
+    const status = await untilReady(e);
+    expect(status).toMatchObject({ phase: 'ready', name: 'Test', fileIndex: 1 });
+    expect(status.files).toEqual([
+      { index: 0, name: 'sample.mkv', length: PIECE },
+      { index: 1, name: 'film.mkv', length: 4 * PIECE },
+    ]);
+    expect((e as unknown as { announced: string[][] }).announced[0]).toEqual(['udp://own:1', 'udp://extra.tracker:1337']);
+    const opened = e.open(id);
+    expect(opened?.file.name).toBe('film.mkv');
+    const data = await readAll(opened!.session.createReadStream(opened!.file));
+    expect(data.equals(t.data.subarray(PIECE))).toBe(true);
+    expect(playing(e).stats?.verifiedPieces).toBeGreaterThan(0);
+  });
+
+  it('keeps the same title when asked to play it again, and closes the old one for a new title', async () => {
+    const a = await seeded([{ name: 'a.mp4', data: randomData(2 * PIECE, 3) }]);
+    const b = await seeded([{ name: 'b.mp4', data: randomData(2 * PIECE, 4) }]);
+    peers = [a.address, b.address];
+    const e = make();
+    const first = await e.play({ torrent: a.torrent });
+    expect(await e.play({ torrent: a.torrent })).toEqual(first);
+    await untilReady(e);
+    const opened = e.open(first.id);
+    expect(opened).toBeDefined();
+    await e.play({ torrent: b.torrent });
+    expect(e.open(first.id)).toBeUndefined();
+    expect(() => opened!.session.createReadStream(opened!.file)).toThrow('session closed');
+    expect(playing(e).id).toBe(b.info.infoHash);
+    expect((await e.start()).deleted).toEqual([]); // the title playing is never cleaned away
+    expect((await fs.readdir(root)).sort()).toEqual([a.info.infoHash, b.info.infoHash].sort());
+  });
+
+  it('reports a title with no video file, and stops back to idle', async () => {
+    const t = await seeded([{ name: 'notes.txt', data: randomData(PIECE, 5) }]);
+    peers = [t.address];
+    const e = make();
+    const { id } = await e.play({ torrent: t.torrent });
+    await untilReady(e);
+    expect(playing(e).fileIndex).toBeUndefined();
+    expect(e.open(id)).toBeUndefined();
+    await e.stop();
+    expect(e.status()).toEqual({ phase: 'idle' });
+    expect(e.open(id)).toBeUndefined();
+  });
+
+  it('reports a title whose metadata never arrives, and rejects what is not a torrent', async () => {
+    peers = [];
+    const e = make({ discover: undefined });
+    await e.play({ magnet: `magnet:?xt=urn:btih:${'c'.repeat(40)}` });
+    expect(e.status().phase).toBe('finding');
+    await expect(e.play({ magnet: 'http://x' })).rejects.toThrow('not a magnet link');
+  });
+
+  it('reports a title that fails to start', async () => {
+    const e = make({ discover: () => { throw new Error('no network'); } });
+    await e.play({ magnet: `magnet:?xt=urn:btih:${'d'.repeat(40)}` });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(e.status()).toMatchObject({ phase: 'failed', error: 'no network' });
+  });
+});
