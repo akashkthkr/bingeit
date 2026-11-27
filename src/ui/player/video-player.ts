@@ -117,3 +117,12 @@ export function createHtmlVideoPlayer(video: HTMLVideoElement): VideoPlayer {
     },
   };
 }
+
+/** Samsung's player on the TV; a <video> element in a desktop browser during development. */
+export function choosePlayer(webapis: { avplay?: AvPlayApi } | undefined, doc: Document): VideoPlayer {
+  if (webapis?.avplay) return createAvPlayer(webapis.avplay);
+  const video = doc.createElement('video');
+  video.className = 'fallback-video';
+  doc.body.prepend(video);
+  return createHtmlVideoPlayer(video);
+}

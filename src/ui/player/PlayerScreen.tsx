@@ -13,10 +13,13 @@ export interface PlayerScreenProps {
   url: string;
   title: string;
   onClose(): void;
+  /** Where to report what the player does (the engine's log). */
+  report?(message: string): void;
 }
 
 export function PlayerScreen(props: PlayerScreenProps) {
   const { player } = props;
+  const report = (message: string) => props.report?.(`player: ${message}`);
   const [duration, setDuration] = createSignal(0);
   const [position, setPosition] = createSignal(0);
   const [target, setTarget] = createSignal<number | undefined>(undefined);
@@ -88,21 +91,28 @@ export function PlayerScreen(props: PlayerScreenProps) {
       if (event.type === 'time') {
         if (target() === undefined) setPosition(event.ms);
       } else if (event.type === 'buffering') {
+        report(event.on ? 'buffering' : 'buffered');
         setBuffering(event.on);
       } else if (event.type === 'ended') {
+        report('ended');
         props.onClose();
       } else {
+        report(`error ${event.message}`);
         setError(event.message);
       }
     });
     document.addEventListener('keydown', onKey);
     player.open(props.url).then(
       ({ durationMs }) => {
+        report(`opened, ${durationMs} ms`);
         setDuration(durationMs);
         setStarted(true);
         play();
       },
-      (e: Error) => setError(e.message),
+      (e: Error) => {
+        report(`open failed: ${e.message}`);
+        setError(e.message);
+      },
     );
   });
 

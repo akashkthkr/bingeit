@@ -32,8 +32,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const reports: string[] = [];
 function mount(player = fakePlayer(), onClose = vi.fn()) {
-  render(() => <PlayerScreen player={player} url="http://127.0.0.1:8642/stream/abc" title="Sintel" onClose={onClose} />);
+  render(() => (
+    <PlayerScreen player={player} url="http://127.0.0.1:8642/stream/abc" title="Sintel" onClose={onClose} report={(m) => reports.push(m)} />
+  ));
   return { player, onClose };
 }
 
@@ -105,6 +108,7 @@ describe('PlayerScreen', () => {
     expect(screen.queryByRole('status')).toBeNull();
     player.emit({ type: 'ended' });
     expect(onClose).toHaveBeenCalled();
+    expect(reports.slice(-4)).toEqual(['player: opened, 600000 ms', 'player: buffering', 'player: buffered', 'player: ended']);
   });
 
   it('leaves with Back or Stop and releases the player', async () => {
@@ -125,5 +129,13 @@ describe('PlayerScreen', () => {
     expect(screen.getByRole('alert').textContent).toContain('PLAYER_ERROR_NOT_SUPPORTED_FILE');
     player.emit({ type: 'error', message: 'PLAYER_ERROR_CONNECTION_FAILED' });
     expect(screen.getByRole('alert').textContent).toContain('PLAYER_ERROR_CONNECTION_FAILED');
+    expect(reports.slice(-2)).toEqual(['player: open failed: PLAYER_ERROR_NOT_SUPPORTED_FILE', 'player: error PLAYER_ERROR_CONNECTION_FAILED']);
+  });
+
+  it('plays without anywhere to report to', async () => {
+    const player = fakePlayer();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} />);
+    await flush();
+    expect(player.play).toHaveBeenCalled();
   });
 });

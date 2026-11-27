@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAvPlayer, createHtmlVideoPlayer, type AvPlayApi, type PlayerEvent } from './video-player';
+import { choosePlayer, createAvPlayer, createHtmlVideoPlayer, type AvPlayApi, type PlayerEvent } from './video-player';
 
 function fakeAvPlay(overrides: Partial<AvPlayApi> = {}) {
   let listener: Parameters<AvPlayApi['setListener']>[0] = {};
@@ -134,5 +134,15 @@ describe('createHtmlVideoPlayer (<video> fallback)', () => {
     const el = video();
     el.load = vi.fn(() => el.dispatchEvent(new Event('error')));
     await expect(createHtmlVideoPlayer(el).open('http://x/bad')).rejects.toThrow('the video could not be loaded');
+  });
+});
+
+describe('choosePlayer', () => {
+  it('uses AVPlay on a TV and a <video> element elsewhere', async () => {
+    const api = fakeAvPlay();
+    await choosePlayer({ avplay: api }, document).open('u');
+    expect(api.open).toHaveBeenCalledWith('u');
+    choosePlayer(undefined, document);
+    expect(document.body.firstElementChild?.className).toBe('fallback-video');
   });
 });
