@@ -78,6 +78,7 @@ describe('App', () => {
     expect(e.play).toHaveBeenCalledWith('magnet:?xt=urn:btih:h&dn=R', undefined);
     await tick();
     expect(p.open).toHaveBeenCalledWith('http://127.0.0.1:8642/stream/abc');
+    await tick();
     expect(fetchText).toHaveBeenCalledWith('https://subs/1'); // English subtitles for what plays
     expect(document.body.classList.contains('playing')).toBe(true);
     p.currentMs = () => 120_000; // watched two minutes of a 100-minute film

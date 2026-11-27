@@ -1,6 +1,8 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import type { EngineStatus } from '../../service/engine';
 import { cueAt, type Cue } from '../../shared/subtitles/cues';
+import type { SubtitleMenu } from '../../shared/subtitles/load';
+import { TrackPanel, type SubtitleSize } from './TrackPanel';
 import { LoadingPanel, type LoadingInfo } from '../screens/LoadingPanel';
 import { actionFor } from '../remote/keys';
 import { formatSpeed, formatTime } from './format';
@@ -24,8 +26,8 @@ export interface PlayerScreenProps {
   onClose(): void;
   /** Where to report what the player does (the engine's log). */
   report?(message: string): void;
-  /** Loads the subtitle cues to show; undefined when there are none. */
-  subtitles?(): Promise<Cue[] | undefined>;
+  /** Where subtitles come from; English is turned on when there is one. */
+  subtitles?: SubtitleMenu;
   /** Where to start, to resume a title stopped earlier. */
   startAt?: number;
   /** Told the position every so often and on leaving, to remember where to resume. */
@@ -41,7 +43,8 @@ export interface PlayerScreenProps {
 const STATUS_MS = 1000;
 
 export function PlayerScreen(props: PlayerScreenProps) {
-  const { player } = props;
+  // Taken once: a prop is re-read on every access, and the menu keeps the list it loaded.
+  const { player, subtitles: menu } = props;
   const report = (message: string) => props.report?.(`player: ${message}`);
   const [duration, setDuration] = createSignal(0);
   const [position, setPosition] = createSignal(0);
@@ -52,7 +55,13 @@ export function PlayerScreen(props: PlayerScreenProps) {
   const [visible, setVisible] = createSignal(true);
   const [error, setError] = createSignal<string | undefined>(undefined);
   const [cues, setCues] = createSignal<Cue[] | undefined>(undefined);
-  const [subtitlesOn, setSubtitlesOn] = createSignal(true);
+  const [choices, setChoices] = createSignal<string[]>([]);
+  const [subtitle, setSubtitle] = createSignal<number | 'off'>('off');
+  const [lastSubtitle, setLastSubtitle] = createSignal(0);
+  const [offsetMs, setOffsetMs] = createSignal(0);
+  const [size, setSize] = createSignal<SubtitleSize>('medium');
+  const [panel, setPanel] = createSignal(false);
+  let loading = 0;
   const [now, setNow] = createSignal(0);
   const [toast, setToast] = createSignal<string | undefined>(undefined);
   // The picture is moving: the first position report after opening.
@@ -107,20 +116,37 @@ export function PlayerScreen(props: PlayerScreenProps) {
     toastTimer = setTimeout(() => setToast(undefined), TOAST_MS);
   }
 
+  function chooseSubtitle(choice: number | 'off'): void {
+    const mine = ++loading;
+    setSubtitle(choice);
+    setCues(undefined);
+    if (choice === 'off') return;
+    setLastSubtitle(choice);
+    (menu as SubtitleMenu).load(choice).then(
+      (list) => {
+        if (mine === loading) setCues(list);
+      },
+      () => {
+        if (mine === loading) say('These subtitles could not be loaded');
+      },
+    );
+  }
+
   function toggleSubtitles(): void {
-    if (cues() === undefined) return say('No English subtitles found');
-    setSubtitlesOn((on) => !on);
-    say(subtitlesOn() ? 'Subtitles on' : 'Subtitles off');
+    if (choices().length === 0) return say('No subtitles found');
+    chooseSubtitle(subtitle() === 'off' ? lastSubtitle() : 'off');
+    say(subtitle() === 'off' ? 'Subtitles off' : `Subtitles: ${choices()[subtitle() as number]}`);
   }
 
   const cue = () => {
     const list = cues();
-    return list && subtitlesOn() ? cueAt(list, now()) : undefined;
+    return list && subtitle() !== 'off' ? cueAt(list, now() - offsetMs()) : undefined;
   };
 
   function onKey(event: KeyboardEvent): void {
     const action = actionFor(event);
     poke();
+    if (panel()) return; // the panel has the keys while it is open
     switch (action) {
       case 'select':
       case 'playPause':
@@ -137,6 +163,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
         return skip(SKIP_MS);
       case 'up':
         return toggleSubtitles();
+      case 'down':
+        return rolling() ? void setPanel(true) : undefined;
       case 'back':
       case 'stop':
         return props.onClose();
@@ -183,7 +211,13 @@ export function PlayerScreen(props: PlayerScreenProps) {
       }
     });
     document.addEventListener('keydown', onKey);
-    props.subtitles?.().then(setCues, () => setCues(undefined));
+    menu?.choices().then(
+      (labels) => {
+        setChoices(labels);
+        if (labels[0]?.startsWith('English')) chooseSubtitle(0);
+      },
+      () => setChoices([]),
+    );
     tick = setInterval(() => setNow(player.currentMs()), SUBTITLE_TICK_MS);
     player.open(props.url).then(
       async ({ durationMs }) => {
@@ -245,7 +279,27 @@ export function PlayerScreen(props: PlayerScreenProps) {
         <div class="player-paused" data-testid="paused" aria-label="Paused" />
       </Show>
       <Show when={cue()}>
-        {(c) => <div class={`subtitle${visible() ? ' raised' : ''}`} data-testid="subtitle" innerHTML={escapeHtml(c().text).replace(/\n/g, '<br>')} />}
+        {(c) => <div class={`subtitle ${size()}${visible() ? ' raised' : ''}`} data-testid="subtitle" innerHTML={escapeHtml(c().text).replace(/\n/g, '<br>')} />}
+      </Show>
+      <Show when={panel()}>
+        <TrackPanel
+          audio={player.audioTracks()}
+          subtitles={choices()}
+          subtitle={subtitle()}
+          offsetMs={offsetMs()}
+          size={size()}
+          onAudio={(index) => {
+            player.selectAudio(index);
+            setPanel(false);
+          }}
+          onSubtitle={(choice) => {
+            chooseSubtitle(choice);
+            setPanel(false);
+          }}
+          onOffset={(delta) => setOffsetMs((o) => o + delta)}
+          onSize={setSize}
+          onClose={() => setPanel(false)}
+        />
       </Show>
       <Show when={toast()}>
         {(message) => (
@@ -275,7 +329,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
           <div class="player-hints" data-testid="hints">
             <span>OK {playing() ? 'Pause' : 'Play'}</span>
             <span>◀ ▶ 10 s</span>
-            <span>▲ Subtitles {cues() === undefined ? 'unavailable' : subtitlesOn() ? 'on' : 'off'}</span>
+            <span>▲ Subtitles {choices().length === 0 ? 'unavailable' : subtitle() === 'off' ? 'off' : 'on'}</span>
+            <span>▼ Audio &amp; subtitles</span>
             <span>Back Exit</span>
           </div>
         </div>

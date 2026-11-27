@@ -1,7 +1,7 @@
 import { For, Match, Switch, createResource, createSignal, onCleanup, type JSX } from 'solid-js';
 import type { Catalog, TitleCard } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
-import { loadSubtitles } from '../shared/subtitles/load';
+import { subtitleMenu } from '../shared/subtitles/load';
 import { PlayerScreen } from './player/PlayerScreen';
 import type { VideoPlayer } from './player/video-player';
 import { KeysActive, useKeys } from './remote/use-keys';
@@ -105,7 +105,7 @@ export function App(props: AppProps) {
             title={entry.request.title}
             onClose={stopPlaying}
             report={props.engine.log}
-            subtitles={() => loadSubtitles(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText)}
+            subtitles={subtitleMenu(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText)}
             startAt={props.history.resumeAt(entry.request.playKey)}
             onProgress={(position, duration) => remember(entry.request, position, duration)}
             status={props.engine.status}

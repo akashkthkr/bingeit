@@ -1,16 +1,27 @@
 import type { Catalog, Playable } from '../catalog/catalog';
-import { chooseSubtitle } from './choose';
+import { subtitleChoices, type SubtitleChoice } from './choose';
 import { parseSubtitles, type Cue } from './cues';
 
-/** English cues for what is playing, timed for its release if possible; undefined when there are none. */
-export async function loadSubtitles(
+/** The player's subtitle menu: labels to show, and the cues of any one of them. */
+export interface SubtitleMenu {
+  choices(): Promise<string[]>;
+  load(index: number): Promise<Cue[]>;
+}
+
+export function subtitleMenu(
   catalog: Pick<Catalog, 'subtitles'>,
   target: Playable,
   release: string,
   fetchText: (url: string) => Promise<string>,
-): Promise<Cue[] | undefined> {
-  const pick = chooseSubtitle(await catalog.subtitles(target), release);
-  if (pick === undefined) return undefined;
-  const cues = parseSubtitles(await fetchText(pick.url));
-  return cues.length > 0 ? cues : undefined;
+): SubtitleMenu {
+  let list: SubtitleChoice[] = [];
+  return {
+    async choices() {
+      list = subtitleChoices(await catalog.subtitles(target), release);
+      return list.map((c) => c.label);
+    },
+    async load(index) {
+      return parseSubtitles(await fetchText((list[index] as SubtitleChoice).subtitle.url));
+    },
+  };
 }

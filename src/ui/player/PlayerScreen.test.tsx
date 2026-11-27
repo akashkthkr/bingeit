@@ -138,20 +138,26 @@ describe('PlayerScreen resume', () => {
 });
 
 describe('PlayerScreen subtitles', () => {
-  const cues = [
+  const english = [
     { start: 1000, end: 7000, text: 'Hello' },
     { start: 8000, end: 9000, text: 'Line one\nLine two' },
   ];
+  const french = [{ start: 1000, end: 7000, text: 'Bonjour' }];
+  const menu = (labels = ['English · BluRay', 'French']) => ({
+    choices: vi.fn(() => Promise.resolve(labels)),
+    load: vi.fn((i: number) => Promise.resolve(i === 0 ? english : french)),
+  });
 
-  it('shows the cue for the moment playing, and Up turns subtitles off and on', async () => {
+  it('turns English on, shows the cue for the moment playing, and Up turns subtitles off and on', async () => {
     const player = fakePlayer();
-    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} subtitles={() => Promise.resolve(cues)} />);
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} subtitles={menu()} />);
     await flush();
+    player.emit({ type: 'time', ms: 1500 });
     await player.seek(1500);
     await vi.advanceTimersByTimeAsync(300);
     expect(screen.getByTestId('subtitle').textContent).toBe('Hello');
-    player.emit({ type: 'time', ms: 1500 });
     expect(screen.getByTestId('subtitle').classList.contains('raised')).toBe(true); // above the bar while it shows
+    expect(screen.getByTestId('subtitle').classList.contains('medium')).toBe(true);
     await vi.advanceTimersByTimeAsync(4_500);
     expect(screen.getByTestId('subtitle').classList.contains('raised')).toBe(false);
     await player.seek(7500);
@@ -160,32 +166,103 @@ describe('PlayerScreen subtitles', () => {
     await player.seek(8500);
     await vi.advanceTimersByTimeAsync(300);
     expect(screen.getByTestId('subtitle').innerHTML).toBe('Line one<br>Line two');
-    expect(screen.getByTestId('hints').textContent).toBe('OK Pause◀ ▶ 10 s▲ Subtitles onBack Exit');
+    expect(screen.getByTestId('hints').textContent).toBe('OK Pause◀ ▶ 10 s▲ Subtitles on▼ Audio & subtitlesBack Exit');
     press(38);
     expect(screen.queryByTestId('subtitle')).toBeNull();
     expect(screen.getByTestId('toast').textContent).toBe('Subtitles off');
     expect(screen.getByTestId('hints').textContent).toContain('Subtitles off');
     press(38);
+    await flush();
     expect(screen.getByTestId('subtitle')).toBeTruthy();
-    expect(screen.getByTestId('toast').textContent).toBe('Subtitles on');
+    expect(screen.getByTestId('toast').textContent).toBe('Subtitles: English · BluRay');
     await vi.advanceTimersByTimeAsync(2500);
     expect(screen.queryByTestId('toast')).toBeNull();
   });
 
-  it('says when no subtitles could be found, and plays on', async () => {
+  it('opens the Audio & subtitles panel with Down: switch audio, subtitles, timing and size', async () => {
     const player = fakePlayer();
-    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} subtitles={() => Promise.resolve(undefined)} />);
+    player.audioTracks = vi.fn(() => [
+      { index: 1, label: 'English', language: 'eng', selected: true },
+      { index: 2, label: 'Polish', language: 'pol', selected: false },
+    ]);
+    const m = menu();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} subtitles={m} />);
+    await flush();
+    press(40); // not rolling yet: nothing opens
+    expect(document.querySelector('.track-panel')).toBeNull();
+    player.emit({ type: 'time', ms: 1500 });
+    await player.seek(1500);
+    press(40);
+    expect(document.querySelector('.track-panel')).toBeTruthy();
+    press(13); // keys go to the panel, not the player: choosing English again
+    expect(player.pause).not.toHaveBeenCalled();
+    await flush();
+    press(40);
+    press(40);
+    press(40);
+    press(13); // French
+    await flush();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(m.load).toHaveBeenLastCalledWith(1);
+    expect(screen.getByTestId('subtitle').textContent).toBe('Bonjour');
+    press(40);
+    press(37);
+    press(40);
+    press(13); // Polish audio
+    expect(player.selectAudio).toHaveBeenCalledWith(2);
+    press(40);
+    press(39);
+    press(39);
+    press(40);
+    press(13); // Later: +0.5 s
+    for (let i = 0; i < 4; i++) press(40);
+    press(13); // Large
+    press(10009);
+    expect(document.querySelector('.track-panel')).toBeNull();
+    await player.seek(1200); // cue starts at 1000, shown 500 ms later
+    await vi.advanceTimersByTimeAsync(300);
+    expect(screen.queryByTestId('subtitle')).toBeNull();
+    await player.seek(1600);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(screen.getByTestId('subtitle').classList.contains('large')).toBe(true);
+  });
+
+  it('says when no subtitles were found or one fails to load, and ignores an answer overtaken by another choice', async () => {
+    const player = fakePlayer();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} subtitles={menu(['French'])} />);
+    await flush();
+    expect(screen.queryByTestId('subtitle')).toBeNull(); // not English: off until chosen
+    cleanup();
+    render(() => <PlayerScreen player={fakePlayer()} url="u" title="T" onClose={vi.fn()} subtitles={menu([])} />);
     await flush();
     press(38);
-    expect(screen.getByTestId('toast').textContent).toBe('No English subtitles found');
+    expect(screen.getByTestId('toast').textContent).toBe('No subtitles found');
     expect(screen.getByTestId('hints').textContent).toContain('Subtitles unavailable');
     press(13);
     expect(screen.getByTestId('hints').textContent).toContain('OK Play');
     cleanup();
-    render(() => <PlayerScreen player={fakePlayer()} url="u" title="T" onClose={vi.fn()} subtitles={() => Promise.reject(new Error('offline'))} />);
+    render(() => <PlayerScreen player={fakePlayer()} url="u" title="T" onClose={vi.fn()} subtitles={{ choices: () => Promise.reject(new Error('offline')), load: vi.fn() }} />);
     await flush();
     press(38);
-    expect(screen.getByTestId('toast').textContent).toBe('No English subtitles found');
+    expect(screen.getByTestId('toast').textContent).toBe('No subtitles found');
+    cleanup();
+    let first!: (c: never[]) => void;
+    const failing = { choices: () => Promise.resolve(['English', 'French']), load: vi.fn() };
+    failing.load.mockImplementationOnce(() => new Promise((r) => (first = r))).mockImplementationOnce(() => Promise.reject(new Error('404')));
+    const p = fakePlayer();
+    render(() => <PlayerScreen player={p} url="u" title="T" onClose={vi.fn()} subtitles={failing} />);
+    await flush();
+    press(38); // off
+    press(38); // English again: a second load, which fails
+    await flush();
+    expect(screen.getByTestId('toast').textContent).toBe('These subtitles could not be loaded');
+    first([]); // the first load answers late: ignored
+    await flush();
+    failing.load.mockImplementationOnce(() => Promise.reject(new Error('late')));
+    press(38);
+    press(38); // a load that fails after being overtaken
+    press(38);
+    await flush();
   });
 });
 function mount(player = fakePlayer(), onClose = vi.fn()) {
@@ -233,7 +310,7 @@ describe('PlayerScreen', () => {
     player.emit({ type: 'time', ms: 0 });
     await vi.advanceTimersByTimeAsync(4_500);
     expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(true);
-    press(40); // down: no action of its own
+    press(65); // a key with no action of its own
     expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(false);
   });
 

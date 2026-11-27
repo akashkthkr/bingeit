@@ -130,6 +130,21 @@ p { margin: 0; font-size: 32px; color: var(--muted); }
 .subtitle { position: absolute; left: 160px; right: 160px; bottom: 96px; text-align: center; font-size: 48px; line-height: 1.3; font-weight: 600;
   color: #fff; text-shadow: 0 0 6px #000, 0 2px 4px #000, 0 0 2px #000; transition: bottom 300ms ease-out; }
 .subtitle.raised { bottom: 260px; }
+.subtitle.small { font-size: 38px; }
+.subtitle.large { font-size: 60px; }
+
+/* Audio & subtitles panel, over the video. */
+.track-panel { position: absolute; right: 0; top: 0; bottom: 0; width: 1200px; display: flex; gap: 48px; padding: 96px 80px;
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.92) 70%, rgba(0, 0, 0, 0)); z-index: 6; }
+.track-panel section { flex: 1; }
+.track-panel h2 { margin: 0 0 20px; font-size: 30px; color: #fff; }
+.track-panel h2 + .track-item, .track-panel .track-item + h2 { margin-top: 0; }
+.track-panel .track-item + h2 { margin-top: 36px; }
+.track-item { padding: 14px 20px; margin-bottom: 6px; border-radius: 10px; font-size: 28px; color: #c9c9d6; }
+.track-item.chosen { color: #fff; font-weight: 700; }
+.track-item.chosen::before { content: '✓ '; color: var(--accent); }
+.track-item.focused { background: #fff; color: #111; }
+.track-note { font-size: 24px; }
 .player-toast { position: absolute; top: 80px; left: 50%; transform: translateX(-50%); padding: 16px 32px; border-radius: 12px; background: rgba(0, 0, 0, 0.7); font-size: 28px; }
 
 /* Loading: from Play until the picture moves, and over video while it buffers. */
