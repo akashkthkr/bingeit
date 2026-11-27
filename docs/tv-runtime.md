@@ -44,7 +44,28 @@ So "no server" is achievable on this model.
 
 - Seeking into parts of a large file that have not downloaded yet.
 - Memory behaviour on a multi-gigabyte 4K file.
-- How much `/tmp` space is available and whether it survives app restarts.
+- Whether the app's data folder survives a TV reboot (it survives app
+  restarts and reinstalls).
+
+## Storage (`spike/storage`)
+
+| Folder | Writable | Backed by | Write speed |
+|---|---|---|---|
+| `/tmp` | yes | **RAM** (64 MiB written cost 69 MB of MemAvailable) | - |
+| `/opt/usr/home/owner/apps_rw/<package>/data` (app's own) | yes | flash | ~10 MiB/s |
+| `/opt/usr/home/owner/share/tmp`, `share`, `content` | yes | flash | 9-25 MiB/s |
+| `/opt/usr/media`, `/home/owner` | no (EACCES) | | |
+
+- A 1 GiB file was written, read back at 151 MiB/s and deleted in
+  `share/tmp` (capped there on purpose; the real limit was not hit).
+- Files in every writable folder survived an app restart and reinstall.
+- **Consequences:** never put piece data in `/tmp` (it costs RAM, and the TV
+  kills the service when memory runs low). Cache in the app's own data
+  folder, which Tizen deletes on uninstall, as a rolling window of up to
+  ~1 GiB with auto-clean. Flash writes at only ~9-25 MiB/s, about the
+  download peak (~24 MiB/s), so the engine should play from a small RAM
+  buffer and write to flash behind it, and not write pieces it will never
+  need again.
 
 ## Where the 157 MiB/s came from
 
