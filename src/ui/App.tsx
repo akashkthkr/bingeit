@@ -7,7 +7,8 @@ import type { VideoPlayer } from './player/video-player';
 import { KeysActive, useKeys } from './remote/use-keys';
 import { BrowseTab } from './browse/BrowseTab';
 import { badgesFrom } from './browse/meta';
-import { homeRows, kindRows } from './browse/rows';
+import { FilterTab } from './browse/FilterTab';
+import { homeRows } from './browse/rows';
 import type { Progress } from './browse/Tile';
 import { Detail, type PlayRequest } from './screens/Detail';
 import { Search } from './screens/Search';
@@ -128,10 +129,18 @@ export function App(props: AppProps) {
     const open = (card: TitleCard) => push({ kind: 'detail', card });
     if (id === 'search') return <Search catalog={props.catalog} onOpen={open} onBack={onUp} onUp={onUp} />;
     if (id === 'mylist') {
-      return <BrowseTab rows={() => [{ id: 'mylist', title: 'My List', items: kept().filter((c) => props.library.inList(c.id)) }]} kindChips onOpen={open} onUp={onUp} />;
+      const listed = () => kept().filter((c) => props.library.inList(c.id));
+      const empty = (
+        <p class="empty">
+          <strong>Your list is empty.</strong>
+          <br />
+          On a title's page, choose <span class="kbd">＋ My List</span> to keep it here.
+        </p>
+      );
+      return <BrowseTab rows={() => [{ id: 'mylist', title: `My List · ${listed().length} ${listed().length === 1 ? 'title' : 'titles'}`, type: 'grid', items: listed() }]} kindChips empty={empty} onOpen={open} onUp={onUp} />;
     }
     const kind = TAB_KIND[id];
-    if (kind) return <BrowseTab rows={() => kindRows(props.catalog, kind)} progressOf={progress} badgesOf={badgesOf} onOpen={open} onResume={resume} onUp={onUp} />;
+    if (kind) return <FilterTab catalog={props.catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} onOpen={open} onUp={onUp} />;
     return (
       <BrowseTab
         rows={() => homeRows(props.catalog, { watching: watching().map((e) => e.card), kept: kept() })}

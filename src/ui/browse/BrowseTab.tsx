@@ -11,7 +11,8 @@ export interface RowSpec {
   title: string;
   /** Muted words beside the title, e.g. "Because you watch Drama". */
   note?: string;
-  type?: 'row' | 'top10' | 'continue';
+  /** 'grid': all its titles five across (filter results, My List), one title line on top. */
+  type?: 'row' | 'top10' | 'continue' | 'grid';
   items?: TitleCard[];
   load?(): Promise<TitleCard[]>;
 }
@@ -26,22 +27,30 @@ export interface RowsHeader {
 
 export interface BrowseTabProps {
   rows(): RowSpec[];
-  progressOf?(card: TitleCard): Progress | undefined;
+  progressOf?: ((card: TitleCard) => Progress | undefined) | undefined;
   /** Quality badges for the top section, looked up once focus rests on a title. */
-  badgesOf?(card: TitleCard): Promise<string[]>;
+  badgesOf?: ((card: TitleCard) => Promise<string[]>) | undefined;
   /** SERIES or ANIME chips on posters (Home mixes kinds). */
   kindChips?: boolean;
   /** The trailer preview for the focused tile, after a short rest. */
-  preview?(card: TitleCard): JSX.Element;
+  preview?: ((card: TitleCard) => JSX.Element) | undefined;
   header?: RowsHeader;
+  /** Shown when there are no rows at all (an empty My List). */
+  empty?: JSX.Element;
+  /** False while something on top (a sheet) has the remote. */
+  enabled?(): boolean;
   onOpen(card: TitleCard): void;
   /** OK on Continue watching: play on from where it stopped. */
-  onResume?(card: TitleCard): void;
+  onResume?: ((card: TitleCard) => void) | undefined;
   onUp(): void;
 }
 
-/** Row height (title, tile, gap) and the step between tiles, in px (styles.css). */
+/** Row height (title 94 with its margins, tile 8 + 450, gap) and the step between tiles, in px (styles.css). */
 export const ROW_HEIGHT = 548;
+/** A grid's first line has the title; the lines after it are tiles only, 40 px apart. */
+const GRID_FIRST_HEIGHT = 592;
+const GRID_LINE_HEIGHT = 498;
+export const GRID_COLUMNS = 5;
 const STEP = 316;
 const RANKED_STEP = 426;
 /** Focus must rest this long on a tile before its trailer starts: scrolling past loads nothing. */
@@ -64,8 +73,33 @@ export function BrowseTab(props: BrowseTabProps) {
       );
     }
   });
-  /** Rows still loading show skeletons; rows that came back empty are left out. */
-  const rows = () => props.rows().filter((s) => items(s) === undefined || (items(s) as TitleCard[]).length > 0);
+  /** Rows still loading show skeletons; rows that came back empty are left out; a grid becomes lines of five. */
+  interface Line {
+    key: string;
+    spec: RowSpec;
+    items: TitleCard[] | undefined;
+    grid: boolean;
+    title: boolean;
+  }
+  const rows = createMemo<Line[]>(() =>
+    props.rows().flatMap((spec): Line[] => {
+      const list = items(spec);
+      if (list && list.length === 0) return [];
+      if (spec.type !== 'grid' || !list) return [{ key: spec.id, spec, items: list, grid: spec.type === 'grid', title: true }];
+      const lines: Line[] = [];
+      for (let at = 0; at < list.length; at += GRID_COLUMNS) lines.push({ key: `${spec.id}#${at}`, spec, items: list.slice(at, at + GRID_COLUMNS), grid: true, title: at === 0 });
+      return lines;
+    }),
+  );
+  const heightOf = (line: Line) => (!line.grid ? ROW_HEIGHT : line.title ? GRID_FIRST_HEIGHT : GRID_LINE_HEIGHT);
+  const tops = createMemo(() => {
+    let y = props.header ? props.header.height : 0;
+    return rows().map((line) => {
+      const at = y;
+      y += heightOf(line);
+      return at;
+    });
+  });
 
   // Focus: -1 is the header (when there is one); 0.. the rows. Each row remembers its tile.
   const [want, setR] = createSignal(props.header ? -1 : 0);
@@ -73,13 +107,12 @@ export function BrowseTab(props: BrowseTabProps) {
   const r = () => Math.max(props.header ? -1 : 0, Math.min(want(), rows().length - 1));
   const [cols, setCols] = createStore<Record<string, number>>({});
   const row = () => rows()[r()];
-  const col = (spec: RowSpec) => Math.min(cols[spec.id] ?? 0, Math.max(0, (items(spec)?.length ?? 1) - 1));
+  // A grid's lines share one column, so moving down keeps it.
+  const col = (line: Line) => Math.min(cols[line.spec.id] ?? 0, Math.max(0, (line.items?.length ?? 1) - 1));
   const focusedCard = (): TitleCard | undefined => {
-    const spec = r() >= 0 ? row() : undefined;
-    const list = spec && items(spec);
-    if (spec && list?.length) return list[col(spec)];
-    const first = rows().map(items).find((l) => l?.length);
-    return first?.[0];
+    const line = r() >= 0 ? row() : undefined;
+    if (line?.items?.length) return line.items[col(line)];
+    return rows().find((l) => l.items?.length)?.items?.[0];
   };
 
   useKeys((action) => {
@@ -89,20 +122,20 @@ export function BrowseTab(props: BrowseTabProps) {
       if (action === 'down' && rows().length > 0) setR(0);
       return;
     }
-    const spec = row();
+    const line = row();
     if (action === 'up') return r() > 0 ? setR(r() - 1) : props.header ? setR(-1) : props.onUp();
     if (action === 'back') return props.onUp();
     if (action === 'down') return void (r() < rows().length - 1 && setR(r() + 1));
-    if (!spec) return;
-    const list = items(spec) ?? [];
-    if (action === 'left') setCols(spec.id, Math.max(0, col(spec) - 1));
-    else if (action === 'right') setCols(spec.id, Math.min(list.length - 1, col(spec) + 1));
+    if (!line) return;
+    const list = line.items ?? [];
+    if (action === 'left') setCols(line.spec.id, Math.max(0, col(line) - 1));
+    else if (action === 'right') setCols(line.spec.id, Math.min(list.length - 1, col(line) + 1));
     else if (action === 'select' && list.length > 0) {
-      const card = list[col(spec)] as TitleCard;
-      if (spec.type === 'continue' && props.onResume) props.onResume(card);
+      const card = list[col(line)] as TitleCard;
+      if (line.spec.type === 'continue' && props.onResume) props.onResume(card);
       else props.onOpen(card);
     }
-  });
+  }, () => props.enabled?.() ?? true);
 
   // After a rest on one tile: its trailer, and the top section's badges.
   const [resting, setResting] = createSignal<string | undefined>(undefined);
@@ -129,8 +162,7 @@ export function BrowseTab(props: BrowseTabProps) {
     ),
   );
 
-  const headerHeight = () => (props.header ? props.header.height : 0);
-  const offset = () => (r() < 0 ? 0 : headerHeight() + r() * ROW_HEIGHT);
+  const offset = () => (r() < 0 ? 0 : (tops()[r()] as number));
 
   return (
     <div class="browse-tab">
@@ -146,31 +178,38 @@ export function BrowseTab(props: BrowseTabProps) {
               </section>
             )}
           </Show>
+          <Show when={rows().length === 0 && props.empty}>
+            <section class="row" style={{ top: `${props.header ? props.header.height : 0}px` }} data-testid="empty">
+              {props.empty}
+            </section>
+          </Show>
           <For each={rows()}>
-            {(spec, i) => {
+            {(line, i) => {
               const focused = () => r() === i();
-              const step = spec.type === 'top10' ? RANKED_STEP : STEP;
+              const step = line.spec.type === 'top10' ? RANKED_STEP : STEP;
               return (
-                <section class="row" style={{ top: `${headerHeight() + i() * ROW_HEIGHT}px` }} classList={{ above: i() < r() }} data-testid="row">
-                  <h3 class="row-title">
-                    {spec.title}
-                    <Show when={spec.note}>{(note) => <small>{note()}</small>}</Show>
-                  </h3>
+                <section class="row" classList={{ above: i() < r(), grid: line.grid }} style={{ top: `${tops()[i()] as number}px` }} data-testid="row">
+                  <Show when={line.title}>
+                    <h3 class="row-title">
+                      {line.spec.title}
+                      <Show when={line.spec.note}>{(note) => <small>{note()}</small>}</Show>
+                    </h3>
+                  </Show>
                   <div class="track">
-                    <div class="strip" style={{ transform: `translateX(${-col(spec) * step}px)` }}>
-                      <Show when={items(spec)} fallback={<For each={[0, 1, 2, 3, 4, 5]}>{() => <div class="skeleton" data-testid="skeleton" />}</For>}>
+                    <div class="strip" style={{ transform: `translateX(${line.grid ? 0 : -col(line) * step}px)` }}>
+                      <Show when={line.items} fallback={<For each={[0, 1, 2, 3, 4, 5]}>{() => <div class="skeleton" data-testid="skeleton" />}</For>}>
                         {(list) => (
                           <For each={list()}>
                             {(card, c) => {
-                              const on = () => focused() && c() === col(spec);
+                              const on = () => focused() && c() === col(line);
                               // One preview per rest: created once, not on every read (each is a video player).
-                              const preview = createMemo(() => (on() && resting() === card.id && card.trailer && props.preview ? props.preview(card) : undefined));
+                              const preview = createMemo(() => (on() && !line.grid && resting() === card.id && card.trailer && props.preview ? props.preview(card) : undefined));
                               return (
                                 <Tile
                                   card={card}
                                   focused={on()}
-                                  expanded={on()}
-                                  rank={spec.type === 'top10' ? c() + 1 : undefined}
+                                  expanded={on() && !line.grid}
+                                  rank={line.spec.type === 'top10' ? c() + 1 : undefined}
                                   progress={props.progressOf?.(card)}
                                   kindChip={!!props.kindChips}
                                   preview={preview()}

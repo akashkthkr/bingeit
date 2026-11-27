@@ -34,6 +34,23 @@ describe('useKeys', () => {
     expect(second).not.toHaveBeenCalled();
   });
 
+  it('stays quiet while switched off, leaving the key to whatever is open on top', () => {
+    const below = vi.fn();
+    const sheet = vi.fn();
+    let open = true;
+    render(() => {
+      useKeys(below, () => !open);
+      useKeys(sheet);
+      return <div />;
+    });
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40, cancelable: true }));
+    expect(below).not.toHaveBeenCalled();
+    expect(sheet).toHaveBeenCalledWith('down');
+    open = false;
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40, cancelable: true }));
+    expect(below).toHaveBeenCalledWith('down');
+  });
+
   it('stays quiet in a screen that is not on top', () => {
     const handler = vi.fn();
     function Quiet() {

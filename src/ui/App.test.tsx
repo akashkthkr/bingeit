@@ -296,8 +296,21 @@ describe('App', () => {
     await tick();
     expect(c.list).toHaveBeenCalledWith('anime', 'kitsu-anime-airing');
     press(RIGHT); // My List
-    expect(visible()?.querySelector('[data-tab="mylist"]:not(.hidden) .row-title')?.textContent).toBe('My List');
+    expect(visible()?.querySelector('[data-tab="mylist"]:not(.hidden) .row-title')?.textContent).toBe('My List · 1 title');
     expect(visible()?.querySelector('[data-tab="mylist"]:not(.hidden) .tile .fallback')?.textContent).toBe('Kept');
+  });
+
+  it('shows an empty My List with a hint, and counts titles', async () => {
+    const library = lib();
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={library} />);
+    await start();
+    press(UP);
+    for (let i = 0; i < 4; i++) press(RIGHT);
+    expect(visible()?.querySelector('[data-tab="mylist"] [data-testid="empty"]')?.textContent).toContain('Your list is empty.');
+    library.toggleList({ ...card, id: 'a' });
+    library.toggleList({ ...card, id: 'b' });
+    await tick();
+    expect(visible()?.querySelector('[data-tab="mylist"] .row-title')?.textContent).toBe('My List · 2 titles');
   });
 
   it('looks up quality badges once per title, for films and first episodes', async () => {

@@ -187,6 +187,39 @@ describe('BrowseTab', () => {
   });
 });
 
+describe('BrowseTab grids', () => {
+  it('lays a grid out five across under one title line, keeping the column moving down, no widening or preview', async () => {
+    const preview = vi.fn(() => <i />);
+    const list = Array.from({ length: 12 }, (_, n) => card(String(n), { trailer: 'yt' }));
+    const { onOpen } = mount([{ id: 'g', title: 'Romance · 12 titles', type: 'grid', items: list }], { preview });
+    const rows = screen.getAllByTestId('row');
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.querySelector('h3')?.textContent ?? '')).toEqual(['Romance · 12 titles', '', '']);
+    expect(rows.map((r) => (r as HTMLElement).style.top)).toEqual(['0px', '592px', '1090px']);
+    press(RIGHT); press(RIGHT); press(RIGHT);
+    press(DOWN);
+    expect(focusedTile()).toBe('Title 8');
+    expect(document.querySelector('.tile.focused')?.classList.contains('expanded')).toBe(false);
+    expect(column()).toBe('translateY(-592px)');
+    press(DOWN); // the last line has two: the column is kept inside it
+    expect(focusedTile()).toBe('Title 11');
+    press(RIGHT); press(RIGHT); press(RIGHT); press(RIGHT); // stops at the end of the line
+    press(OK);
+    expect(onOpen).toHaveBeenCalledWith(list[11]);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
+    expect(preview).not.toHaveBeenCalled();
+    expect((document.querySelector('.strip') as HTMLElement).style.transform).toBe('translateX(0px)');
+  });
+
+  it('shows a loading grid as one skeleton line, and the empty state when there is nothing', async () => {
+    mount([{ id: 'g', title: 'Finding titles…', type: 'grid', load: () => new Promise(() => {}) }]);
+    expect(screen.getAllByTestId('row')).toHaveLength(1);
+    cleanup();
+    mount([{ id: 'g', title: 'My List', type: 'grid', items: [] }], { empty: <p>Nothing yet</p> });
+    expect(screen.getByTestId('empty').textContent).toBe('Nothing yet');
+  });
+});
+
 describe('BrowseTab edges', () => {
   it('ignores keys with no rows at all', () => {
     const { onOpen } = mount([]);

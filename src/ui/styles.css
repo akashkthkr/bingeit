@@ -347,3 +347,4 @@ img.broken { visibility: hidden; }
 /* Browsing tabs: rows above the focused one fade out under the hero. */
 .browse-tab { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
 .row.above { opacity: 0; }
+.row-title { margin: 25px 0; } /* stated, not left to the browser: grid lines are spaced by it */
