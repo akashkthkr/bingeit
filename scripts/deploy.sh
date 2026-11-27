@@ -8,7 +8,8 @@ SDB="$HOME/tizen-studio/tools/sdb"
 TV="${TV:-192.168.0.10}"
 TARGET="${TARGET:-QN85QN90BAFXZA}"
 
-node scripts/build.mjs --dev
+# GL=1: the WebGL screens drawn from a worker (docs/tv-rendering.md).
+node scripts/build.mjs --dev ${GL:+--gl}
 "$SDB" connect "$TV" >/dev/null 2>&1 || true
 # A running service keeps the old code even after a reinstall: stop the app first.
 "$SDB" shell "0 kill BingeItApp" >/dev/null 2>&1 || true

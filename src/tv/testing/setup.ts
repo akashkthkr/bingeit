@@ -19,3 +19,7 @@ if (!Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'innerText')?.set) {
     },
   });
 }
+
+// Every TV screen renders through the binding's DOM renderer under test, never WebGL.
+import { Config } from '@solidtv/solid';
+Config.domRendererEnabled = true;

@@ -25,7 +25,7 @@ function sources(dir: string): string[] {
 describe('code the TV\'s web engine runs', () => {
   it('uses no built-in Chromium 85 lacks', () => {
     // Tests run from the repository root.
-    const found = ['src/ui', 'src/shared'].flatMap(sources).flatMap((file) => {
+    const found = ['src/ui', 'src/shared', 'src/tv', 'src/host'].flatMap(sources).flatMap((file) => {
       const code = readFileSync(file, 'utf8');
       return MISSING.filter(([pattern]) => pattern.test(code)).map(([, what]) => `${file}: ${what}`);
     });

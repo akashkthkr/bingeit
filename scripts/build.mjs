@@ -7,6 +7,8 @@ import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { build as vite } from 'vite';
 
 const dev = process.argv.includes('--dev');
+// --gl: the WebGL screens drawn from a worker (docs/tv-rendering.md) instead of the DOM screens.
+const gl = process.argv.includes('--gl');
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const out = 'dist/app';
 
@@ -14,7 +16,7 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/service`, { recursive: true });
 
 await vite({
-  configFile: 'vite.config.ts',
+  configFile: gl ? 'vite.tv.config.ts' : 'vite.config.ts',
   logLevel: 'warn',
   define: { 'import.meta.env.BINGEIT_DEV': JSON.stringify(dev) },
   build: {
@@ -44,4 +46,4 @@ await esbuild({
 
 copyFileSync('tizen/config.xml', `${out}/config.xml`);
 copyFileSync('tizen/icon.png', `${out}/icon.png`);
-console.log(`built ${out} (${dev ? 'dev' : 'release'}, version ${version})`);
+console.log(`built ${out} (${dev ? 'dev' : 'release'}${gl ? ', WebGL screens' : ''}, version ${version})`);

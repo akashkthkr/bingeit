@@ -1,0 +1,51 @@
+/** @jsxImportSource @solidtv/solid */
+import { Text } from '@solidtv/solid';
+import { describe, expect, it, vi } from 'vitest';
+import type { ToHost } from '../shared/host-protocol';
+import { useKeys } from './keys';
+import { startApp, type AppDeps } from './start';
+import { screenText } from './testing/render';
+
+function scope() {
+  const frames: Array<(t: number) => void> = [];
+  const sent: ToHost[] = [];
+  const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('')));
+  return { frames, sent, fetch, s: { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => frames.push(f), fetch } };
+}
+
+describe('startApp', () => {
+  it('renders the app with storage, the engine and the remote; storage writes go to the page', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="app"></div>');
+    const { sent, s } = scope();
+    let deps: AppDeps | undefined;
+    const heard: string[] = [];
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, fonts: { Manrope: 'blob:manrope' }, dev: false }, s, (d) => {
+      deps = d;
+      useKeys((action) => heard.push(action));
+      return <Text>Hello from the worker</Text>;
+    });
+    expect(screenText()).toContain('Hello from the worker');
+    expect(deps?.storage.getItem('a')).toBe('1');
+    deps?.storage.setItem('b', '2');
+    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }]);
+    keys.press(39, false);
+    expect(heard).toEqual(['right']);
+    await deps?.fetch('http://x/');
+    expect(s.fetch).toHaveBeenCalledWith('http://x/', undefined);
+  });
+
+  it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
+    const { frames, fetch, s } = scope();
+    let clock = 0;
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, dev: true }, s, () => <Text>x</Text>, () => clock);
+    keys.press(39, false);
+    while (!fetch.mock.calls.some(([url]) => String(url).endsWith('/api/log'))) {
+      clock += 16;
+      const f = frames.shift();
+      if (!f) break;
+      f(123456789); // the worker's own frame time is ignored
+    }
+    const posted = fetch.mock.calls.find(([url]) => String(url).endsWith('/api/log'))?.[1]?.body;
+    expect(String(posted)).toMatch(/^perf: 1 key, .*moving 18 frames, p50 16 ms/);
+  });
+});

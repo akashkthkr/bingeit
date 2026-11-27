@@ -32,6 +32,20 @@ export function cssColor(rgba: number): string {
   return `rgba(${byte(24)}, ${byte(16)}, ${byte(8)}, ${Math.round((byte(0) / 255) * 1000) / 1000})`;
 }
 
+/**
+ * Type, for the WebGL screens (sizes in design units). The DOM stylesheet carries its own copies until
+ * it is removed (docs/tv-rendering.md, phase 6).
+ */
+export const FONT = { display: 'Bricolage Grotesque', body: 'Manrope', logo: 'Fraunces' } as const;
+export const TYPE = {
+  /** FILM, SERIES above the hero's title. */
+  kind: { family: FONT.body, size: 22, weight: 700, spacing: 3 },
+  /** The hero's title when the title has no logo. */
+  title: { family: FONT.display, size: 80, weight: 800, spacing: -2 },
+  /** A row's title. */
+  rowTitle: { family: FONT.body, size: 30, weight: 700, spacing: 0 },
+} as const;
+
 /** The canvas the design is drawn on. Tizen gives web apps this canvas (index.html's viewport meta says the same). */
 export const CANVAS = { width: 1920, height: 1080 } as const;
 
@@ -83,6 +97,14 @@ export const SIZE = {
   personWidth: 170,
   personGap: 28,
   personsBeforeScroll: 4,
+  /** The hero's text: where it starts, and how wide it runs. */
+  heroInfoTop: 112,
+  heroInfoWidth: 860,
+  /** The focus ring: how far it sits outside the tile, and how thick it is. */
+  ringOutset: 6,
+  ringWidth: 4,
+  ringRadius: 20,
+  tileRadius: 16,
   /** The versions sheet is wider than a filter's: each line has size, sharing and health. */
   versionsSheetWidth: 820,
   /** The player's Audio & Subtitles strip: fixed rows in view, so its height never depends on the file. */
