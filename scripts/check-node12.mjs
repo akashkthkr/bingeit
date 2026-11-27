@@ -1,7 +1,9 @@
 // Proves the built service runs on the TV's runtime: parses as ES2019 (no
-// newer syntax), then starts it under Node 12.16.3, asks for health, stops it.
+// newer syntax), then starts it under Node 12.16.3, asks for health, stops it;
+// then streams a torrent end to end on Node 12 (worker threads, cache, wire).
 // Run `npm run build` first; scripts/fetch-node12.sh provides the runtime.
 import { parse } from 'acorn';
+import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,3 +33,16 @@ const out = execFileSync(node, ['-e', smoke], { encoding: 'utf8', stdio: ['ignor
 const health = JSON.parse(out);
 if (health.app !== 'bingeit' || !health.runtime.startsWith('node v12.16.3')) throw new Error(`unexpected health: ${out}`);
 console.log(`service bundle ok on ${health.runtime}`);
+
+const download = join(mkdtempSync(join(tmpdir(), 'bingeit-node12-')), 'download.cjs');
+await build({
+  entryPoints: ['src/service/torrent/testing/node12-download.ts'],
+  outfile: download,
+  bundle: true,
+  platform: 'node',
+  target: 'node12.16',
+  external: ['utp-native', 'bufferutil', 'utf-8-validate'],
+  logLevel: 'warning',
+});
+const result = JSON.parse(execFileSync(node, [download], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
+console.log(`torrent streamed on ${result.runtime}: ${result.verifiedPieces} pieces verified, ${result.evictedPieces} evicted`);
