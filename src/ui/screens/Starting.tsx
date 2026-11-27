@@ -5,6 +5,8 @@ import type { EngineClient } from '../service-client';
 import { LoadingPanel, type LoadingInfo } from './LoadingPanel';
 
 const POLL_MS = 500;
+/** Metadata comes from the first peer that connects: none by now means nobody is reachable. */
+const NOBODY_MS = 25_000;
 /** Opened before this much of the film is here, the TV's player gives up waiting (PLAYER_ERROR_CONNECTION_FAILED). */
 export const PREBUFFER_BYTES = 8 * 1048576;
 
@@ -23,15 +25,30 @@ export function Starting(props: StartingProps) {
   const [problem, setProblem] = createSignal<string | undefined>(undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
+  const startedAt = Date.now();
 
   function judge(status: EngineStatus): boolean {
     if (status.phase === 'idle') return false;
+    if (status.phase === 'racing') {
+      // The candidate furthest along: metadata, then peers, then speed.
+      const best = [...status.candidates].sort((a, b) => Number(b.metadata) - Number(a.metadata) || b.peers - a.peers || b.downloadBps - a.downloadBps)[0];
+      const n = status.candidates.length;
+      setInfo({
+        label: n === 1 ? 'Connecting to peers…' : `Checking ${n} versions…`,
+        ...(best ? { peers: best.peers, downloadBps: best.downloadBps, note: `Best so far: ${best.label}` } : {}),
+      });
+      return false;
+    }
     const live = status.stats ? { peers: status.stats.peers, discovered: status.stats.discovered, downloadBps: status.stats.downloadBps } : {};
     if (status.phase === 'failed') {
       setProblem(status.error);
       return true;
     }
     if (status.phase === 'finding') {
+      if (Date.now() - startedAt >= NOBODY_MS && (status.stats?.peers ?? 0) === 0) {
+        setProblem('Nobody is sharing this version right now. Press Back to choose another.');
+        return true;
+      }
       setInfo({ label: 'Connecting to peers…', ...live });
       return false;
     }

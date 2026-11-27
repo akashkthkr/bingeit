@@ -16,7 +16,8 @@ describe('LoadingPanel', () => {
   });
 
   it('shows an indeterminate bar before there is a percentage, and a compact overlay over video', () => {
-    render(() => <LoadingPanel title="T" overlay info={{ label: 'Connecting to peers…', peers: 1 }} />);
+    render(() => <LoadingPanel title="T" overlay info={{ label: 'Connecting to peers…', peers: 1, note: 'Best so far: 1080p' }} />);
+    expect(screen.getByTestId('loading-note').textContent).toBe('Best so far: 1080p');
     expect(screen.queryByRole('heading')).toBeNull();
     expect(screen.getByTestId('loading-label').textContent).toBe('Connecting to peers…');
     expect(screen.getByTestId('loading-stats').textContent).toBe('1 peer connected');

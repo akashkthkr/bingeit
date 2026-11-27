@@ -28,6 +28,7 @@ function catalog(): Catalog {
 function engine(overrides: Partial<EngineClient> = {}): EngineClient {
   return {
     play: vi.fn(() => Promise.resolve('abc')),
+    race: vi.fn(() => Promise.resolve()),
     status: vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'abc', stats, files: [], fileIndex: 0, fileLength: 10, bufferedBytes: 10 })),
     stop: vi.fn(() => Promise.resolve()),
     streamUrl: (id) => `http://127.0.0.1:8642/stream/${id}`,

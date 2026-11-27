@@ -210,7 +210,7 @@ export function PlayerScreen(props: PlayerScreenProps) {
     if (!rolling() || buffering() || visible()) {
       try {
         const status = await (props.status as () => Promise<EngineStatus>)();
-        if (status.phase !== 'idle' && status.stats) {
+        if ('stats' in status && status.stats) {
           setLive({ peers: status.stats.peers, discovered: status.stats.discovered, downloadBps: status.stats.downloadBps });
           setCached(status.cached ?? []);
           // Bytes to time, assuming an even bitrate: close enough for "how much is ready".

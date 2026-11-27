@@ -9,6 +9,8 @@ export interface LoadingInfo {
   peers?: number;
   discovered?: number;
   downloadBps?: number;
+  /** A line of context, e.g. "Best so far: 1080p · 1.2 GB". */
+  note?: string;
 }
 
 /** What shows while a title gets ready: its artwork, how far along it is, and the swarm live. */
@@ -28,6 +30,13 @@ export function LoadingPanel(props: { title: string; subtitle?: string | undefin
             {props.info.percent === undefined ? '' : ` ${props.info.percent}%`}
           </span>
         </div>
+        <Show when={props.info.note}>
+          {(note) => (
+            <p class="loading-note" data-testid="loading-note">
+              {note()}
+            </p>
+          )}
+        </Show>
         <div class="loading-bar">
           <div class={props.info.percent === undefined ? 'loading-fill indeterminate' : 'loading-fill'} style={{ width: `${props.info.percent ?? 30}%` }} />
         </div>
