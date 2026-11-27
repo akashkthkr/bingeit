@@ -16,7 +16,7 @@ export function summarise(gaps: readonly number[]): { frames: number; p50: numbe
   const sorted = [...gaps].sort((a, b) => a - b);
   // Nearest rank: the smallest value with at least q of all frames at or below it.
   const at = (q: number) => Math.round(sorted[Math.max(0, Math.ceil(q * sorted.length) - 1)] as number);
-  return { frames: gaps.length, p50: at(0.5), p95: at(0.95), max: Math.round(sorted.at(-1) as number), slow: gaps.filter((g) => g > SLOW_MS).length };
+  return { frames: gaps.length, p50: at(0.5), p95: at(0.95), max: Math.round(sorted[sorted.length - 1] as number), slow: gaps.filter((g) => g > SLOW_MS).length };
 }
 
 /** `watchLongTasks` hands each main-thread task over 50 ms to the callback (PerformanceObserver 'longtask'). */
