@@ -6,8 +6,13 @@ import { KIND_LABEL } from './labels';
 
 const SPACE = 'space';
 const DELETE = 'delete';
-const KEYS = [[...'abcdefghijklm'], [...'nopqrstuvwxyz'], [...'0123456789', SPACE, DELETE]];
-const PER_ROW = 6;
+const CLEAR = 'clear';
+// Two compact rows, so the results get most of the screen.
+const KEYS = [[...'abcdefghijklmnopqrstuvwxyz'], [...'0123456789', SPACE, DELETE, CLEAR]];
+const PER_ROW = 7;
+/** A results row's height in px (styles.css), to keep the focused row in view. */
+const RESULT_ROW_STEP = 352;
+const KEY_LABEL: Record<string, string> = { [SPACE]: 'Space', [DELETE]: '⌫', [CLEAR]: 'Clear' };
 const DEBOUNCE_MS = 350;
 
 export interface SearchProps {
@@ -50,7 +55,7 @@ export function Search(props: SearchProps) {
   }
 
   function type(key: string): void {
-    const next = key === DELETE ? query().slice(0, -1) : query() + (key === SPACE ? ' ' : key);
+    const next = key === CLEAR ? '' : key === DELETE ? query().slice(0, -1) : query() + (key === SPACE ? ' ' : key);
     setQuery(next);
     clearTimeout(timer);
     if (next.trim() === '') {
@@ -76,8 +81,9 @@ export function Search(props: SearchProps) {
 
   return (
     <main class="search">
-      <div class="search-box" data-testid="query">
-        {query()}
+      <div class="search-box">
+        <span data-testid="query">{query()}</span>
+        <span class={focus().row < KEYS.length ? 'caret' : 'caret idle'} aria-hidden="true" />
       </div>
       <div class="keyboard">
         <For each={KEYS}>
@@ -86,7 +92,7 @@ export function Search(props: SearchProps) {
               <For each={keys}>
                 {(key, c) => (
                   <span class={`key${key.length > 1 ? ' wide' : ''}${focus().row === r() && at(r()) === c() ? ' focused' : ''}`}>
-                    {key === SPACE ? '␣' : key === DELETE ? '⌫' : key}
+                    {KEY_LABEL[key] ?? key}
                   </span>
                 )}
               </For>
@@ -108,7 +114,7 @@ export function Search(props: SearchProps) {
           <p role="status">Nothing found for “{query().trim()}”</p>
         </Match>
         <Match when={true}>
-          <div class="results">
+          <div class="results" style={{ transform: `translateY(-${Math.max(0, focus().row - KEYS.length - 1) * RESULT_ROW_STEP}px)` }}>
             <For each={resultRows()}>
               {(row, r) => (
                 <div class="result-row">

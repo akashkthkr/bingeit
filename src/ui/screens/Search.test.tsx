@@ -23,15 +23,15 @@ describe('Search', () => {
     press(RIGHT);
     press(OK); // b
     expect(query()).toBe('ab');
+    expect(document.querySelector('.caret')?.classList.contains('idle')).toBe(false);
     expect(search).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(400);
     expect(search).toHaveBeenCalledWith('ab');
     expect(screen.getAllByTestId('result').map((r) => r.textContent)).toEqual(['Movie', 'No posterSeries']);
   });
 
-  it('has space, delete and digits on the last row', async () => {
+  it('has digits, space, delete and clear on the second row', async () => {
     render(() => <Search catalog={{ search: vi.fn(() => Promise.resolve([])) }} onOpen={vi.fn()} onBack={vi.fn()} />);
-    press(DOWN);
     press(DOWN);
     press(OK); // 0
     for (let i = 0; i < 10; i++) press(RIGHT); // space
@@ -45,20 +45,31 @@ describe('Search', () => {
     press(OK);
     press(OK); // deleting nothing
     expect(query()).toBe('');
+    press(LEFT);
+    press(LEFT);
+    press(OK); // 9
+    press(RIGHT);
+    press(RIGHT);
+    press(RIGHT);
+    press(OK); // clear
+    expect(query()).toBe('');
   });
 
   it('moves down from the keyboard into the results and opens one', async () => {
     const onOpen = vi.fn();
-    const results = [card('1'), card('2'), card('3'), card('4'), card('5'), card('6'), card('7')];
+    const results = [card('1'), card('2'), card('3'), card('4'), card('5'), card('6'), card('7'), card('8'), card('9'), card('10'), card('11'), card('12'), card('13'), card('14'), card('15')];
     render(() => <Search catalog={{ search: vi.fn(() => Promise.resolve(results)) }} onOpen={onOpen} onBack={vi.fn()} />);
+    (onOpen as ReturnType<typeof vi.fn>).mockClear();
     press(OK);
     await vi.advanceTimersByTimeAsync(400);
-    press(DOWN);
-    press(DOWN);
+    press(DOWN); // digits
     press(DOWN); // first row of results
+    expect(document.querySelector('.results')?.getAttribute('style')).toContain('translateY(-0px)');
     press(DOWN); // second row
     press(OK);
-    expect(onOpen).toHaveBeenCalledWith(results[6]);
+    expect(onOpen).toHaveBeenCalledWith(results[7]);
+    press(DOWN); // third row: the grid scrolls up a row
+    expect(document.querySelector('.results')?.getAttribute('style')).toContain('translateY(-352px)');
     press(UP);
     press(LEFT);
     expect(screen.getAllByTestId('result').filter((r) => r.classList.contains('focused'))).toHaveLength(1);
