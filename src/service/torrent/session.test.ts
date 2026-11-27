@@ -390,6 +390,22 @@ describe('openSession', () => {
     stream.destroy();
   });
 
+  it('fetches the end of a file first (the index seeking needs), then from a seek target onward', async () => {
+    const t = await makeTorrent([{ name: 'film.mkv', data: randomData(10 * PIECE, 28) }], PIECE);
+    const session = open({ source: { torrent: t.torrent }, maxPendingBytes: PIECE });
+    const film = (await session.ready()).files[0]!;
+    const seeder = new Seeder(t.info, t.data);
+    seeders.push(seeder);
+    session.prefetch(film, 6 * PIECE + 100);
+    session.addPeer(await seeder.start());
+    for (let i = 0; i < 200 && session.stats().verifiedPieces < 4; i++) await new Promise((r) => setTimeout(r, 10));
+    expect(seeder.served.slice(0, 2)).toEqual([9, 9]); // the last piece, both blocks, before anything else
+    expect(seeder.served.slice(2, 4)).toEqual([6, 6]); // then the seek target
+    expect(session.stats().playhead).toBe(6);
+    session.prefetch(film, -5); // a target before the start: the start
+    expect(session.stats().playhead).toBe(0);
+  });
+
   it('drops a peer that sends garbage', async () => {
     const t = await makeTorrent([{ name: 'film.mp4', data: randomData(PIECE, 13) }], PIECE);
     const session = open({ source: { torrent: t.torrent } });

@@ -74,8 +74,12 @@ export interface Session {
   ready(): Promise<TorrentInfo>;
   addPeer(address: string): void;
   createReadStream(file: TorrentFileEntry, range?: { start?: number; end?: number }): Readable;
-  /** Starts downloading a file from its beginning before the player asks, so playback starts sooner. */
-  prefetch(file: TorrentFileEntry): void;
+  /**
+   * Starts downloading a file before the player asks, so playback starts
+   * sooner: from `atByte` within it (a seek target) or its beginning. Its last
+   * piece comes first too: MKV keeps the index seeking needs at the end.
+   */
+  prefetch(file: TorrentFileEntry, atByte?: number): void;
   /** Bytes from the start of the file that are downloaded and verified, in one run. */
   buffered(file: TorrentFileEntry): number;
   /** The file's downloaded parts, as [start, end) byte ranges within the file. */
@@ -152,9 +156,14 @@ export function openSession(options: SessionOptions): Session {
 
   const has = (piece: number) => (store as PieceStore).has(piece) || verifying.has(piece);
 
+  /** Pieces fetched before the streaming order, such as a file's index at its end. */
+  let first: number[] = [];
+
   function order(): number[] {
     if (focusLast < 0) return [];
-    return streamingOrder({ playhead, lastPiece: focusLast, have: has, window });
+    const stream = streamingOrder({ playhead, lastPiece: focusLast, have: has, window });
+    first = first.filter((p) => !has(p));
+    return [...first, ...stream.filter((p) => !first.includes(p))];
   }
 
   function fill(peer: Peer): void {
@@ -404,8 +413,10 @@ export function openSession(options: SessionOptions): Session {
       if (closed) throw new Error('session closed');
       return Readable.from(read(file, range.start ?? 0, range.end ?? file.length - 1));
     },
-    prefetch(file) {
-      focusOn(firstPiece(file), lastPieceOf(file));
+    prefetch(file, atByte = 0) {
+      first = [lastPieceOf(file)];
+      const at = Math.min(Math.max(0, atByte), file.length - 1);
+      focusOn(Math.floor((file.offset + at) / (info as TorrentInfo).pieceLength), lastPieceOf(file));
     },
     buffered(file) {
       const s = store as PieceStore;
