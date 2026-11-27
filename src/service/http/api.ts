@@ -85,6 +85,18 @@ function stream(req: http.IncomingMessage, res: http.ServerResponse, engine: Eng
   pipeline(session.createReadStream(file, { start: range.start, end: range.end }), res, () => {});
 }
 
+async function seekHint(req: http.IncomingMessage, res: http.ServerResponse, engine: Engine): Promise<void> {
+  let fraction = NaN;
+  try {
+    fraction = Number((JSON.parse(String(await readBody(req))) as { fraction?: unknown }).fraction);
+  } catch {
+    // not JSON (or too large): answered below
+  }
+  if (!Number.isFinite(fraction)) return send(res, 400, { error: 'fraction is required' });
+  engine.seekHint(fraction);
+  send(res, 204);
+}
+
 async function log(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   const text = await readBody(req);
   if (text === undefined) return send(res, 413, { error: 'request too large' });
@@ -116,6 +128,7 @@ export async function handleEngineRoute(req: http.IncomingMessage, res: http.Ser
   if (method === 'GET' && path === '/api/status') send(res, 200, engine.status());
   else if (method === 'POST' && path === '/api/play') await play(req, res, engine);
   else if (method === 'POST' && path === '/api/stop') send(res, 204, await engine.stop());
+  else if (method === 'POST' && path === '/api/seek') await seekHint(req, res, engine);
   else if (method === 'POST' && path === '/api/log') await log(req, res);
   else if (method === 'GET' && path === '/api/log') send(res, 200, uiLog);
   else if ((method === 'GET' || method === 'HEAD') && path.startsWith('/stream/')) stream(req, res, engine, path.slice(8));

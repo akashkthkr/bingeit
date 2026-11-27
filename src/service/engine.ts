@@ -55,6 +55,8 @@ export interface Engine {
   start(): Promise<CleanupResult>;
   play(source: Source): Promise<{ id: string }>;
   status(): EngineStatus;
+  /** The player is about to seek to `fraction` (0-1) of the film: start fetching there now. */
+  seekHint(fraction: number): void;
   /** The session and file to stream, once the title `id` is ready to play. */
   open(id: string): { session: Session; file: TorrentFileEntry } | undefined;
   stop(): Promise<void>;
@@ -169,6 +171,11 @@ export function createEngine(options: EngineOptions): Engine {
           : fileStatus(current.session, info.files[fileIndex] as TorrentFileEntry, fileIndex)),
         ...(error === undefined ? {} : { error }),
       };
+    },
+    seekHint(fraction) {
+      if (current?.info === undefined || current.fileIndex === undefined) return;
+      const file = current.info.files[current.fileIndex] as TorrentFileEntry;
+      current.session.prefetch(file, Math.round(Math.min(1, Math.max(0, fraction)) * file.length));
     },
     open(id) {
       if (current?.id !== id || current.info === undefined || current.fileIndex === undefined) return undefined;

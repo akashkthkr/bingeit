@@ -39,6 +39,8 @@ export interface EngineClient {
   status(): Promise<EngineStatus>;
   stop(): Promise<void>;
   streamUrl(id: string): string;
+  /** Tells the engine where the player is about to seek, as a fraction of the film (best effort). */
+  seekHint(fraction: number): void;
   /** Reports what the screens see to the engine's log (best effort). */
   log(message: string): void;
 }
@@ -56,6 +58,9 @@ export function engineClient(deps: Pick<ClientDeps, 'fetch'>): EngineClient {
       await deps.fetch(`${ENGINE}/api/stop`, { method: 'POST' });
     },
     streamUrl: (id) => `${ENGINE}/stream/${id}`,
+    seekHint(fraction) {
+      deps.fetch(`${ENGINE}/api/seek`, { method: 'POST', body: JSON.stringify({ fraction }) }).catch(() => {});
+    },
     log(message) {
       deps.fetch(`${ENGINE}/api/log`, { method: 'POST', body: message }).catch(() => {});
     },

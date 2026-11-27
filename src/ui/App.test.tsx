@@ -32,6 +32,7 @@ function engine(overrides: Partial<EngineClient> = {}): EngineClient {
     stop: vi.fn(() => Promise.resolve()),
     streamUrl: (id) => `http://127.0.0.1:8642/stream/${id}`,
     log: vi.fn(),
+    seekHint: vi.fn(),
     ...overrides,
   };
 }

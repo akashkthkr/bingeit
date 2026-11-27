@@ -87,6 +87,15 @@ describe('engine API', () => {
     expect(json(await call('GET', '/api/status')).fileIndex).toBe(0);
   });
 
+  it('takes a hint of where the player is about to seek', async () => {
+    await playReady();
+    expect((await call('POST', '/api/seek', JSON.stringify({ fraction: 0.5 }))).status).toBe(204);
+    expect((json(await call('GET', '/api/status')).stats as { playhead: number }).playhead).toBe(2);
+    expect((await call('POST', '/api/seek', JSON.stringify({}))).status).toBe(400);
+    expect((await call('POST', '/api/seek', '')).status).toBe(400);
+    expect((await call('POST', '/api/seek', 'not json')).status).toBe(400);
+  });
+
   it('streams the whole film, a range, a suffix, and answers HEAD', async () => {
     const id = await playReady();
     const whole = await call('GET', `/stream/${id}`);

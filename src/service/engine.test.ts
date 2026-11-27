@@ -109,6 +109,20 @@ describe('createEngine', () => {
     expect(playing(e).stats?.verifiedPieces).toBeGreaterThan(0);
   });
 
+  it('starts fetching where the player is about to seek', async () => {
+    const t = await seeded([{ name: 'film.mkv', data: randomData(8 * PIECE, 30) }]);
+    peers = [t.address];
+    const e = make();
+    e.seekHint(0.5); // nothing playing: ignored
+    await e.play({ torrent: t.torrent });
+    e.seekHint(0.5); // not ready yet: ignored
+    await untilReady(e);
+    e.seekHint(0.75);
+    expect(playing(e).stats?.playhead).toBe(6);
+    e.seekHint(7); // clamped to the end
+    expect(playing(e).stats?.playhead).toBe(7);
+  });
+
   it('keeps the same title when asked to play it again, and closes the old one for a new title', async () => {
     const a = await seeded([{ name: 'a.mp4', data: randomData(2 * PIECE, 3) }]);
     const b = await seeded([{ name: 'b.mp4', data: randomData(2 * PIECE, 4) }]);

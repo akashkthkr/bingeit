@@ -102,6 +102,13 @@ describe('engineClient', () => {
     expect(client.streamUrl('abc')).toBe(`http://127.0.0.1:${SERVICE_PORT}/stream/abc`);
   });
 
+  it('sends seek hints and ignores a failure to do so', async () => {
+    const fetch = vi.fn(() => Promise.reject(new Error('down')));
+    engineClient({ fetch }).seekHint(0.25);
+    expect(fetch).toHaveBeenCalledWith(`http://127.0.0.1:${SERVICE_PORT}/api/seek`, { method: 'POST', body: '{"fraction":0.25}' });
+    await Promise.resolve();
+  });
+
   it('reports to the engine log and ignores a failure to do so', async () => {
     const fetch = vi.fn(() => Promise.reject(new Error('down')));
     engineClient({ fetch }).log('player: opened');

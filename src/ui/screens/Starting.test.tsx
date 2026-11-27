@@ -13,6 +13,7 @@ function client(statuses: EngineStatus[]): EngineClient {
     stop: vi.fn(() => Promise.resolve()),
     streamUrl: (id) => `u/${id}`,
     log: vi.fn(),
+    seekHint: vi.fn(),
     status: vi.fn(() => Promise.resolve(statuses.length > 1 ? (statuses.shift() as EngineStatus) : (statuses[0] as EngineStatus))),
   };
 }
