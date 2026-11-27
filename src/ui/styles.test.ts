@@ -1,0 +1,33 @@
+// The TV runs Chromium 85: the stylesheets must not use what it lacks. esbuild
+// lowers `inset: 0` for it, but not `inset` with any other value.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// Comments may name what is avoided; only the rules count.
+const rules = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+// Tests run from the repository root.
+const SHEETS = ['styles.css', 'legacy.css'].map((name) => ({ name, css: rules(readFileSync(resolve('src/ui', name), 'utf8')) }));
+
+/** What Chromium 85 does not support, and the version that brought it. */
+const UNSUPPORTED: Array<[RegExp, string]> = [
+  [/\binset:(?!\s*0\s*;)/, 'inset other than 0 (Chrome 87; write top/right/bottom/left)'],
+  [/aspect-ratio\s*:/, 'aspect-ratio (Chrome 88)'],
+  [/:is\(|:where\(/, ':is() / :where() (Chrome 88)'],
+  [/:has\(/, ':has() (Chrome 105)'],
+  [/@container|container-type/, 'container queries (Chrome 105)'],
+  [/color-mix\(/, 'color-mix() (Chrome 111)'],
+  [/@layer/, 'cascade layers (Chrome 99)'],
+  [/:focus-visible/, ':focus-visible (Chrome 86)'],
+  [/overflow:\s*clip/, 'overflow: clip (Chrome 90)'],
+  [/\b(dvh|svh|lvh)\b/, 'dynamic viewport units (Chrome 108)'],
+];
+
+describe('stylesheets on Chromium 85', () => {
+  for (const { name, css } of SHEETS) {
+    it(`${name} uses nothing Chromium 85 lacks`, () => {
+      const found = UNSUPPORTED.filter(([pattern]) => pattern.test(css)).map(([, what]) => what);
+      expect(found).toEqual([]);
+    });
+  }
+});
