@@ -1,30 +1,60 @@
 // Entry point of the Tizen background service (bundled for the TV's Node 12).
 // The platform calls these lifecycle functions; see tizen/config.xml.
+import path from 'path';
 import { SERVICE_PORT } from '../shared/protocol';
+import { CONFIG } from './config';
+import { createEngine } from './engine';
+import { createHashPool } from './hashing/hash-pool';
 import { createService } from './service';
+import { connectTo } from './torrent/connect';
+import { createDiscovery } from './torrent/discovery';
 
-const service = createService({
-  port: SERVICE_PORT,
-  // Loopback only, so the engine is not reachable from the network. A
-  // development build sets BINGEIT_LISTEN=0.0.0.0 to test from the laptop.
-  host: process.env.BINGEIT_LISTEN ?? '127.0.0.1',
-  version: process.env.BINGEIT_VERSION ?? '0.0.0-dev',
-  runtime: `node ${process.version}`,
-  uptimeSeconds: () => process.uptime(),
-});
+let stopAll: (() => Promise<void>) | undefined;
 
-export function onStart(): Promise<number> {
-  return service.start();
+export async function onStart(): Promise<number> {
+  const hashPool = createHashPool({ workers: CONFIG.hashWorkers });
+  const engine = createEngine({
+    cacheRoot: path.join(process.env.BINGEIT_DATA ?? CONFIG.dataDir, 'cache'),
+    titleCacheBytes: CONFIG.titleCacheBytes,
+    cacheBudgetBytes: CONFIG.cacheBudgetBytes,
+    maxAgeMs: CONFIG.maxAgeMs,
+    hashPool,
+    port: CONFIG.peerPort,
+    trackers: CONFIG.trackers,
+    connect: connectTo,
+    discover: createDiscovery,
+  });
+  const service = createService({
+    port: SERVICE_PORT,
+    // Loopback only, so the engine is not reachable from the network. A
+    // development build sets BINGEIT_LISTEN=0.0.0.0 to test from the laptop.
+    host: process.env.BINGEIT_LISTEN ?? '127.0.0.1',
+    version: process.env.BINGEIT_VERSION ?? '0.0.0-dev',
+    runtime: `node ${process.version}`,
+    uptimeSeconds: () => process.uptime(),
+    engine,
+  });
+  stopAll = async () => {
+    stopAll = undefined;
+    await service.stop();
+    await engine.stop();
+    await hashPool.close();
+  };
+  const port = await service.start();
+  try {
+    await engine.start(); // clean the cache: old titles, leftovers of a killed run
+  } catch {
+    // An unreadable cache must not stop playback; sessions report their own errors.
+  }
+  return port;
 }
 
 export function onRequest(): void {
   // Launch requests while running need no action: the server is already up.
 }
 
-export function onStop(): Promise<void> {
-  return service.stop();
+export async function onStop(): Promise<void> {
+  await stopAll?.();
 }
 
-export function onExit(): Promise<void> {
-  return service.stop();
-}
+export const onExit = onStop;

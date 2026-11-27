@@ -29,7 +29,8 @@ const smoke = `
   });
   setTimeout(() => { console.error('timed out'); process.exit(1); }, 10000);
 `;
-const out = execFileSync(node, ['-e', smoke], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+const env = { ...process.env, BINGEIT_DATA: mkdtempSync(join(tmpdir(), 'bingeit-data-')) };
+const out = execFileSync(node, ['-e', smoke], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], env });
 const health = JSON.parse(out);
 if (health.app !== 'bingeit' || !health.runtime.startsWith('node v12.16.3')) throw new Error(`unexpected health: ${out}`);
 console.log(`service bundle ok on ${health.runtime}`);
