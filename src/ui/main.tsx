@@ -12,6 +12,9 @@ const deps = browserDeps(tv.tizen);
 registerMediaKeys(tv.tizen);
 
 const engine = engineClient(deps);
+// Nobody can open developer tools on the TV: send script errors to the engine's log.
+window.addEventListener('error', (event) => engine.log(`ui error: ${event.message}`));
+window.addEventListener('unhandledrejection', (event) => engine.log(`ui rejection: ${String((event as PromiseRejectionEvent).reason)}`));
 const catalog = createCatalog(jsonFetcher(deps.fetch));
 const createPlayer = choosePlayer.bind(null, tv.webapis, document);
 const start = () => connect(deps);
