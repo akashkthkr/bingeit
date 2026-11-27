@@ -36,8 +36,11 @@ p { margin: 0; font-size: 32px; color: var(--muted); }
 }
 .player-overlay.hidden { opacity: 0; }
 .player-title { font-size: 48px; margin: 120px 0 28px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6); }
-.player-bar { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
-.player-played { height: 100%; background: var(--accent); }
+.player-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+/* Downloaded parts, like a video site's buffer bar. */
+.player-cached { position: absolute; top: 0; bottom: 0; background: rgba(255, 255, 255, 0.4); }
+.player-played { position: relative; height: 100%; background: var(--accent); }
+.player-live { margin: 14px 0 0; font-size: 24px; color: #b8b8c6; font-variant-numeric: tabular-nums; }
 .player-footer { display: flex; justify-content: space-between; align-items: baseline; margin-top: 18px; }
 .player-hints { display: flex; gap: 32px; font-size: 24px; color: #b8b8c6; }
 .player-time {  font-size: 30px; font-variant-numeric: tabular-nums; color: #dcdce6; }

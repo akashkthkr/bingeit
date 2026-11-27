@@ -48,9 +48,10 @@ describe('PlayerScreen while the picture is not moving', () => {
     player.emit({ type: 'time', ms: 40 });
     expect(screen.queryByTestId('loading-label')).toBeNull();
     expect(screen.getByTestId('overlay').classList.contains('hidden')).toBe(false);
+    await vi.advanceTimersByTimeAsync(4500); // the bar fades
     const before = status.mock.calls.length;
     await vi.advanceTimersByTimeAsync(3000);
-    expect(status.mock.calls.length).toBe(before); // not polled while playing smoothly
+    expect(status.mock.calls.length).toBe(before); // not polled while playing smoothly with the bar hidden
     player.emit({ type: 'buffering', on: true });
     await vi.advanceTimersByTimeAsync(1000);
     expect(screen.getByTestId('loading-label').textContent).toBe('Buffering');
@@ -72,6 +73,32 @@ describe('PlayerScreen while the picture is not moving', () => {
     answer({ phase: 'idle' });
     await vi.advanceTimersByTimeAsync(5000);
     expect(status).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows on the bar what is downloaded, and the swarm, while the bar is up', async () => {
+    const player = fakePlayer(600_000);
+    const status = vi.fn(() =>
+      Promise.resolve({ phase: 'ready' as const, id: 'x', stats, fileIndex: 0, fileLength: 1000, aheadBytes: 100, cached: [[0, 0.25], [0.5, 0.75]] as Array<[number, number]> }),
+    );
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} status={status} />);
+    await flush();
+    player.emit({ type: 'time', ms: 1000 });
+    press(13); // pause: the bar stays up
+    await vi.advanceTimersByTimeAsync(1000);
+    const segments = screen.getAllByTestId('cached').map((c) => [(c as HTMLElement).style.left, (c as HTMLElement).style.width]);
+    expect(segments).toEqual([['0%', '25%'], ['50%', '25%']]);
+    expect(screen.getByTestId('live').textContent).toBe('4 peers · 3.0 MB/s · 1:00 ready ahead');
+  });
+
+  it('leaves out the time ready ahead when the engine does not know it', async () => {
+    const status = vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'x', stats }));
+    const player = fakePlayer();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} status={status} />);
+    await flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    player.emit({ type: 'time', ms: 1 });
+    expect(screen.getByTestId('live').textContent).toBe('4 peers · 3.0 MB/s');
+    expect(screen.queryAllByTestId('cached')).toHaveLength(0);
   });
 
   it('keeps going when the engine is briefly unreachable or idle', async () => {

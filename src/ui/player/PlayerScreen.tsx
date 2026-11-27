@@ -1,9 +1,9 @@
-import { Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
 import type { EngineStatus } from '../../service/engine';
 import { cueAt, type Cue } from '../../shared/subtitles/cues';
 import { LoadingPanel, type LoadingInfo } from '../screens/LoadingPanel';
 import { actionFor } from '../remote/keys';
-import { formatTime } from './format';
+import { formatSpeed, formatTime } from './format';
 import type { VideoPlayer } from './video-player';
 
 const SKIP_MS = 10_000;
@@ -58,6 +58,8 @@ export function PlayerScreen(props: PlayerScreenProps) {
   // The picture is moving: the first position report after opening.
   const [rolling, setRolling] = createSignal(false);
   const [live, setLive] = createSignal<Omit<LoadingInfo, 'label'>>({});
+  const [cached, setCached] = createSignal<Array<[number, number]>>([]);
+  const [ahead, setAhead] = createSignal<number | undefined>(undefined);
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
   let gone = false;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -144,10 +146,16 @@ export function PlayerScreen(props: PlayerScreenProps) {
   }
 
   async function watchEngine(): Promise<void> {
-    if (!rolling() || buffering()) {
+    // Polled while anything shows it: loading, buffering, or the bar (paused, seeking, a key pressed).
+    if (!rolling() || buffering() || visible()) {
       try {
         const status = await (props.status as () => Promise<EngineStatus>)();
-        if (status.phase !== 'idle' && status.stats) setLive({ peers: status.stats.peers, discovered: status.stats.discovered, downloadBps: status.stats.downloadBps });
+        if (status.phase !== 'idle' && status.stats) {
+          setLive({ peers: status.stats.peers, discovered: status.stats.discovered, downloadBps: status.stats.downloadBps });
+          setCached(status.cached ?? []);
+          // Bytes to time, assuming an even bitrate: close enough for "how much is ready".
+          setAhead(status.aheadBytes !== undefined && status.fileLength ? (status.aheadBytes / status.fileLength) * duration() : undefined);
+        }
       } catch {
         // the engine is busy: ask again
       }
@@ -249,8 +257,17 @@ export function PlayerScreen(props: PlayerScreenProps) {
       <div class={`player-overlay${visible() && rolling() ? '' : ' hidden'}`} data-testid="overlay">
         <h1 class="player-title">{props.title}</h1>
         <div class="player-bar">
+          <For each={cached()}>
+            {([from, to]) => <div class="player-cached" data-testid="cached" style={{ left: `${from * 100}%`, width: `${(to - from) * 100}%` }} />}
+          </For>
           <div class="player-played" data-testid="played" style={{ width: `${played()}%` }} />
         </div>
+        <Show when={live().peers !== undefined}>
+          <p class="player-live" data-testid="live">
+            {live().peers} peers · {formatSpeed(live().downloadBps as number)}
+            {ahead() === undefined ? '' : ` · ${formatTime(ahead() as number)} ready ahead`}
+          </p>
+        </Show>
         <div class="player-footer">
           <div class="player-time" data-testid="time">
             {formatTime(shown())} / {formatTime(duration())}
