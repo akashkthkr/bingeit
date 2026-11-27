@@ -35,12 +35,22 @@ describe('createCatalog', () => {
       [`${CM}/catalog/series/top/search=the%20office.json`]: { metas: [meta('tt0386676', 'The Office')] },
       [`${KITSU}/catalog/anime/kitsu-anime-list/search=the%20office.json`]: { metas: [] },
     });
-    const results = await createCatalog(fetchJson).search('  the office ');
+    const errors: string[] = [];
+    const results = await createCatalog(fetchJson, (source, e) => errors.push(`${source}: ${e.message}`)).search('  the office ');
+    expect(errors).toEqual([]);
     expect(results.map((r) => [r.name, r.kind])).toEqual([
       ['The Office', 'series'],
       ['Office Space', 'movie'],
     ]);
     expect(await createCatalog(fetchJson).search('  ')).toEqual([]);
+  });
+
+  it('reports a search source that fails, and still answers with the others', async () => {
+    const errors: string[] = [];
+    const fetchJson = fake({ [`${CM}/catalog/movie/top/search=x.json`]: { metas: [meta('tt9', 'X')] } });
+    expect((await createCatalog(fetchJson, (source, e) => errors.push(`${source}: ${e.message}`)).search('x')).map((c) => c.name)).toEqual(['X']);
+    expect(errors).toEqual([`series: no route ${CM}/catalog/series/top/search=x.json`, `anime: no route ${KITSU}/catalog/anime/kitsu-anime-list/search=x.json`]);
+    expect(await createCatalog(fetchJson).search('x')).toHaveLength(1); // without a listener too
   });
 
   it('reads a film\'s details', async () => {

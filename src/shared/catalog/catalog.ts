@@ -121,10 +121,11 @@ function episodes(meta: Meta): Episode[] {
   return list.sort((a, b) => order(a) - order(b) || a.episode - b.episode);
 }
 
-const settled = async <T>(promise: Promise<T>, fallback: T): Promise<T> => {
+const settled = async <T>(promise: Promise<T>, fallback: T, onError?: (error: Error) => void): Promise<T> => {
   try {
     return await promise;
-  } catch {
+  } catch (error) {
+    onError?.(error as Error);
     return fallback;
   }
 };
@@ -144,7 +145,7 @@ export function mergeSearch(query: string, lists: TitleCard[][]): TitleCard[] {
   return turns.map((c, i) => ({ c, i, s: score(c) })).sort((a, b) => a.s - b.s || a.i - b.i).map((x) => x.c);
 }
 
-export function createCatalog(fetchJson: FetchJson) {
+export function createCatalog(fetchJson: FetchJson, onSourceError: (source: string, error: Error) => void = () => {}) {
   const metas = async (url: string, kind: Kind) => ((await fetchJson(url)) as { metas: Meta[] }).metas.map((m) => card(m, kind));
 
   return {
@@ -159,10 +160,11 @@ export function createCatalog(fetchJson: FetchJson) {
       const q = query.trim();
       if (!q) return [];
       const term = encodeURIComponent(q);
+      const report = (source: string) => (error: Error) => onSourceError(source, error);
       const lists = await Promise.all([
-        settled(metas(`${CINEMETA}/catalog/movie/top/search=${term}.json`, 'movie'), []),
-        settled(metas(`${CINEMETA}/catalog/series/top/search=${term}.json`, 'series'), []),
-        settled(metas(`${KITSU}/catalog/anime/kitsu-anime-list/search=${term}.json`, 'anime'), []),
+        settled(metas(`${CINEMETA}/catalog/movie/top/search=${term}.json`, 'movie'), [], report('films')),
+        settled(metas(`${CINEMETA}/catalog/series/top/search=${term}.json`, 'series'), [], report('series')),
+        settled(metas(`${KITSU}/catalog/anime/kitsu-anime-list/search=${term}.json`, 'anime'), [], report('anime')),
       ]);
       return mergeSearch(q, lists);
     },

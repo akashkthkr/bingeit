@@ -24,3 +24,6 @@ export function reportingCatalog(catalog: Catalog, log: (message: string) => voi
     free: wrap('free', catalog.free, count),
   };
 }
+
+/** For createCatalog: one search source failing is logged, the rest still answer. */
+export const sourceErrorLogger = (log: (message: string) => void) => (source: string, error: Error) => log(`catalog ${source} failed: ${error.message}`);

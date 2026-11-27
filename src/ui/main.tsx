@@ -4,7 +4,7 @@ import { createCatalog } from '../shared/catalog/catalog';
 import { App } from './App';
 import { createHistory } from './history/history';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
-import { reportingCatalog } from './reporting';
+import { reportingCatalog, sourceErrorLogger } from './reporting';
 import { startDevRemote } from './remote/dev-remote';
 import { registerMediaKeys, type TizenInput } from './remote/keys';
 import { browserDeps, connect, engineClient, jsonFetcher, textFetcher, type TizenApi } from './service-client';
@@ -18,7 +18,10 @@ const engine = engineClient(deps);
 // Nobody can open developer tools on the TV: send script errors to the engine's log.
 window.addEventListener('error', (event) => engine.log(`ui error: ${event.message}`));
 window.addEventListener('unhandledrejection', (event) => engine.log(`ui rejection: ${String((event as PromiseRejectionEvent).reason)}`));
-const catalog = reportingCatalog(createCatalog(jsonFetcher(deps.fetch)), engine.log);
+const catalog = reportingCatalog(
+  createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(engine.log)),
+  engine.log,
+);
 const createPlayer = choosePlayer.bind(null, tv.webapis, document);
 const start = () => connect(deps);
 const fetchText = textFetcher(deps.fetch);
