@@ -11,6 +11,7 @@ describe('the WebGL build\'s entry point', () => {
     // What loaded before its script is timed too.
     vi.spyOn(performance, 'getEntriesByType').mockImplementation((type: string) => (type === 'resource' ? [{ name: 'file:///app/webapis/webapis.js', responseEnd: 300 }] : type === 'paint' ? [{ name: 'first-contentful-paint', startTime: 120 }] : [{ name: '', responseEnd: 50 }]) as never);
     vi.stubGlobal('webapis', { avplay: {} }); // the TV's player API, loaded before
+    vi.stubGlobal('bootFrame', 140); // when the page's launch screen was first on the screen
     await import('./main.gl');
     await vi.waitFor(() => expect(boot).toHaveBeenCalledWith(surface, expect.objectContaining({ mark: expect.any(Function) })));
     expect(startSurface).toHaveBeenCalledWith(window, false, expect.objectContaining({ report: expect.any(Function) }));

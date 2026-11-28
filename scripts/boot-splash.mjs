@@ -34,7 +34,8 @@ export async function withBootSplash(html, assetsDir) {
   const sources = scripts.map((m) => m[1]);
   let page = html;
   for (const m of scripts) page = page.replace(m[0], '');
-  const loader = `<script>requestAnimationFrame(function(){setTimeout(function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});},0);});</script>`;
+  // It notes when that frame came (window.bootFrame): the app's starting steps include it (main.gl.tsx).
+  const loader = `<script>requestAnimationFrame(function(t){window.bootFrame=performance.now();setTimeout(function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});},0);});</script>`;
   return page
     .replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">${splash}</div>`)

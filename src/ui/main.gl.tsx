@@ -11,5 +11,7 @@ for (const file of loaded) startup.mark(file.name.slice(file.name.lastIndexOf('/
 // And when the launch screen the page holds was first painted; and whether Samsung's player API had loaded.
 for (const paint of performance.getEntriesByType('paint')) startup.mark(paint.name, paint.startTime);
 if ((window as { webapis?: { avplay?: unknown } }).webapis?.avplay) startup.mark('avplay');
+const bootFrame = (window as { bootFrame?: number }).bootFrame;
+if (bootFrame !== undefined) startup.mark('launch screen shown', bootFrame);
 startup.mark('script');
 void startSurface(window, import.meta.env.BINGEIT_DEV === true, startup).then((surface) => boot(surface, startup));
