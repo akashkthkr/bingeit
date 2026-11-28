@@ -45,8 +45,28 @@ const { packFiles } = await tsModule("export { packFiles } from './src/tv/fonts/
 const sdf = 'src/tv/fonts/sdf';
 const atlasFiles = readdirSync(sdf).filter((f) => /\.(png|json)$/.test(f)).sort();
 writeFileSync(`${out}/assets/atlases.pack`, packFiles(atlasFiles.map((f) => [f, readFileSync(`${sdf}/${f}`)])));
+// The WebGL build: the worker is started by the page itself at its first frame, before the app's script is
+// read (src/host/bootstrap.ts), with the files as built.
+let boot = '';
+if (gl) {
+  const assets = readdirSync(`${out}/assets`);
+  const one = (pattern, what) => {
+    const found = assets.filter((f) => pattern.test(f));
+    if (found.length !== 1) throw new Error(`build: expected one ${what}, found ${found.join(', ') || 'none'}`);
+    return `./assets/${found[0]}`;
+  };
+  const { FONT } = await tsModule("export { FONT } from './src/ui/design/tokens';");
+  const files = {
+    worker: one(/^main-[\w-]+\.js$/, 'worker script'),
+    fonts: { [FONT.body]: one(/^Manrope-[\w-]+\.woff2$/, 'Manrope'), [FONT.display]: one(/^BricolageGrotesque-[\w-]+\.woff2$/, 'Bricolage'), [FONT.logo]: one(/^Fraunces-(?!Italic)[\w-]+\.woff2$/, 'Fraunces'), [FONT.logoItalic]: one(/^Fraunces-Italic-[\w-]+\.woff2$/, 'Fraunces Italic') },
+    pack: './assets/atlases.pack',
+    dev,
+  };
+  const bundled = await esbuild({ stdin: { contents: `import { bootstrap } from './src/host/bootstrap'; window.bootSurface = bootstrap(window, ${JSON.stringify(files)});`, resolveDir: '.', loader: 'ts' }, bundle: true, write: false, format: 'iife', target: 'chrome85', minify: true, logLevel: 'warning' });
+  boot = bundled.outputFiles[0].text.trim();
+}
 // The launch screen drawn by the page itself, at its first paint (scripts/boot-splash.mjs).
-writeFileSync(htmlPath, await withBootSplash(readFileSync(htmlPath, 'utf8'), `${out}/assets`));
+writeFileSync(htmlPath, await withBootSplash(readFileSync(htmlPath, 'utf8'), `${out}/assets`, boot));
 
 await esbuild({
   entryPoints: ['src/service/main.ts'],

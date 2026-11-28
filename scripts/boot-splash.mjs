@@ -11,7 +11,8 @@ import { tsModule } from './ts-module.mjs';
 /** The design tokens and the stylesheet's unit conversion, as the app has them. */
 const design = () => tsModule("export { designProperties } from './src/ui/design/tokens'; export { toUnits } from './src/ui/design/units';");
 
-export async function withBootSplash(html, assetsDir) {
+/** `boot`: script run at that first frame, before the scripts are asked for (the WebGL build's worker). */
+export async function withBootSplash(html, assetsDir, boot = '') {
   const { designProperties, toUnits } = await design();
   const assets = readdirSync(assetsDir);
   const css = readFileSync('src/ui/styles.css', 'utf8')
@@ -32,7 +33,7 @@ export async function withBootSplash(html, assetsDir) {
   let page = html;
   for (const m of scripts) page = page.replace(m[0], '');
   // It notes when that frame came (window.bootFrame): the app's starting steps include it (main.gl.tsx).
-  const loader = `<script>requestAnimationFrame(function(t){window.bootFrame=performance.now();setTimeout(function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});},0);});</script>`;
+  const loader = `<script>requestAnimationFrame(function(t){window.bootFrame=performance.now();${boot}setTimeout(function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});},0);});</script>`;
   return page
     .replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">${splash}</div>`)

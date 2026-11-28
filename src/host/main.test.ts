@@ -1,65 +1,44 @@
-import { describe, expect, it, vi } from 'vitest';
-import type { ToWorker } from '../shared/host-protocol';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Booted } from './bootstrap';
 
-const posted: ToWorker[] = [];
-vi.mock('./worker', () => ({
-  AppWorker: class {
-    postMessage(message: ToWorker) {
-      posted.push(message);
-    }
-    addEventListener() {}
-  },
-}));
+const bootstrap = vi.fn();
+vi.mock('./worker', () => ({ APP_WORKER_URL: './assets/main.js' }));
+vi.mock('./bootstrap', async (load) => ({ ...(await load<typeof import('./bootstrap')>()), bootstrap }));
 
-/** The body font reads; the others fail (the worker then gets their file URLs). */
-class FakeXhr {
-  url = '';
-  responseType = '';
-  response: Blob | null = null;
-  onload: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  open(_method: string, url: string) {
-    this.url = url;
-  }
-  send() {
-    if (this.url.includes('Manrope') || (this.url.includes('atlases.pack') && FakeXhr.packReads)) {
-      this.response = new Blob([this.url]);
-      this.onload?.();
-    } else this.onerror?.();
-  }
-  static packReads = true;
-}
+afterEach(() => {
+  delete (window as { bootSurface?: unknown }).bootSurface;
+  bootstrap.mockReset();
+});
 
-function page() {
-  document.body.innerHTML = '<canvas id="screen"></canvas>';
-  const canvas = document.getElementById('screen') as HTMLCanvasElement & { transferControlToOffscreen(): OffscreenCanvas };
-  canvas.transferControlToOffscreen = () => ({}) as OffscreenCanvas;
-  vi.stubGlobal('XMLHttpRequest', FakeXhr);
-  URL.createObjectURL = () => 'blob:manrope';
+function booted(): Booted {
+  const posted: unknown[] = [];
+  return { worker: { postMessage: (m: unknown) => void posted.push(m), addEventListener: () => {}, removeEventListener: () => {} }, storage: '{}', release: () => [] };
 }
 
 describe('the canvas under the page', () => {
-  it('reads the fonts and text atlases and hands the canvas to the worker', async () => {
-    page();
+  it('takes the worker the page\'s HTML started', async () => {
+    document.body.innerHTML = '<canvas id="screen"></canvas>';
+    const started = booted();
+    (window as { bootSurface?: Promise<Booted> }).bootSurface = Promise.resolve(started);
+    const mark = vi.fn();
     const { startSurface } = await import('./main');
-    const surface = await startSurface(window, true);
-    expect(posted[0]).toMatchObject({ type: 'init', screen: { width: window.innerWidth, height: window.innerHeight }, imagesThroughEngine: true, dev: true });
-    const fonts = (posted[0] as { fonts: Record<string, string> }).fonts;
-    expect(Object.keys(fonts)).toEqual(['Manrope', 'Bricolage Grotesque', 'Fraunces', 'Fraunces Italic']); // the logo's italics are a file of their own
-    expect(fonts.Manrope).toBe('blob:manrope');
-    // The atlases, in the one file they are packed in, handed over as it is.
-    const pack = (posted[0] as { atlasPack?: Blob }).atlasPack as Blob;
-    expect(pack.size).toBe('./assets/atlases.pack'.length);
+    const surface = await startSurface(window, true, { mark, report: vi.fn() });
+    expect(bootstrap).not.toHaveBeenCalled();
+    expect(mark).toHaveBeenCalledWith('files (read from the start)');
+    const sent = vi.spyOn(started.worker, 'postMessage');
     surface.show({ kind: 'tabs' }, true);
-    expect(posted[1]).toMatchObject({ type: 'show', screen: { kind: 'tabs' }, keys: true });
-    // On the TV the worker reads images itself.
-    posted.length = 0;
-    page();
-    vi.stubGlobal('tizen', {});
-    FakeXhr.packReads = false; // and should the pack be unreadable, the worker draws without atlases
-    await startSurface(window, false);
-    expect(posted[0]).toMatchObject({ imagesThroughEngine: false, dev: false, atlases: {} });
-    expect('atlasPack' in (posted[0] as object)).toBe(false);
-    vi.unstubAllGlobals();
+    expect(sent).toHaveBeenCalledWith({ type: 'show', screen: { kind: 'tabs' }, keys: true });
+    expect((document.getElementById('screen') as HTMLCanvasElement).style.visibility).toBe('visible');
+  });
+
+  it('starts the worker itself on a page that did not', async () => {
+    document.body.innerHTML = '<canvas id="screen"></canvas>';
+    bootstrap.mockResolvedValue(booted());
+    const { ATLAS_PACK, FONT_FILES, startSurface } = await import('./main');
+    const mark = vi.fn();
+    await startSurface(window, false, { mark, report: vi.fn() });
+    expect(mark).toHaveBeenCalledWith('files');
+    expect(bootstrap).toHaveBeenCalledWith(window, { worker: './assets/main.js', fonts: FONT_FILES, pack: ATLAS_PACK, dev: false });
+    expect(Object.keys(FONT_FILES)).toEqual(['Manrope', 'Bricolage Grotesque', 'Fraunces', 'Fraunces Italic']); // the logo's italics are a file of their own
   });
 });
