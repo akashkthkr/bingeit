@@ -3,6 +3,7 @@ import { Config, type ElementNode } from '@solidtv/solid';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FilmStatus, PersonScreen, StackedScreen, SurfaceEvent, TitleScreen } from '../shared/host-protocol';
+import { PREVIEW_REST_MS } from '../ui/design/motion';
 import { COLOR, SIZE } from '../ui/design/tokens';
 import { TvApp } from './App';
 import { Keys, createKeyHub } from './keys';
@@ -147,7 +148,7 @@ describe('TvApp', () => {
     press(RIGHT, DOWN);
     expect([selectedTab(), focusedTab()]).toEqual([['Home'], []]);
     // Where a preview plays: the selected tab's, once focus has rested there; none while the page covers the canvas.
-    await vi.waitFor(() => expect(all[all.length - 1]).toMatchObject({ type: 'preview', spot: { card: { kind: 'movie' }, x: expect.any(Number) } }), { timeout: 3000 });
+    await vi.waitFor(() => expect(all[all.length - 1]).toMatchObject({ type: 'preview', spot: { card: { kind: 'movie' }, x: expect.any(Number) } }), { timeout: PREVIEW_REST_MS + 1500 });
     setShown({ screen: null, keys: false });
     expect(all[all.length - 1]).toEqual({ type: 'preview' });
     expect(bar().parent?.alpha).toBe(0);
@@ -189,7 +190,7 @@ describe('TvApp', () => {
     keys.press(13, false);
     expect(sent.list[sent.list.length - 1]).toEqual({ type: 'person', person: { name: 'Zendaya', role: 'Actor' } });
     keys.press(40, false); // More like this
-    await vi.waitFor(() => expect(all[all.length - 1]).toMatchObject({ type: 'preview', spot: { card: { id: 'tt7' } } }), { timeout: 3000 });
+    await vi.waitFor(() => expect(all[all.length - 1]).toMatchObject({ type: 'preview', spot: { card: { id: 'tt7' } } }), { timeout: PREVIEW_REST_MS + 1500 });
     keys.press(13, false);
     expect(sent.list[sent.list.length - 1]).toMatchObject({ type: 'open', card: { id: 'tt7' } });
     keys.press(10009, false);
@@ -235,7 +236,7 @@ describe('TvApp', () => {
     // The page's storage, sent anew, is read anew.
     setStorage(stored({ 'bingeit.library': JSON.stringify({ searches: ['severance', 'a'] }) }));
     await vi.waitFor(() => expect(screenText()).toContain('severance'));
-  });
+  }, 4 * PREVIEW_REST_MS + 5000); // real time: it waits twice for a preview's rest
 
   it('draws the player\'s interface over the film the page plays, and sends back what it asks of it', async () => {
     const videos = [{ id: 'tt5:1:1', season: 1, episode: 1, name: 'One' }, { id: 'tt5:1:2', season: 1, episode: 2, name: 'Two' }];

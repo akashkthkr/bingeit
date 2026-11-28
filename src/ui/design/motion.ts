@@ -6,8 +6,12 @@
  * (measured 2026-11-27 from the product owner's own browsing: 340 ms a key on average), so at 500 ms
  * nearly every stop froze the next key. At this length it loads while a title is being read, not
  * between two presses. To come back down once one player is kept and reused (docs/loading.md).
+ * 2026-11-28, the WebGL screens on the TV: with one player kept, each preview's load still holds the
+ * page's thread (where the remote's keys arrive) for 100-370 ms, and the TV's frames stall up to 575 ms
+ * as its video starts; with previews off, no stall over 74 ms. At 2.5 s a preview starts only once the
+ * viewer has stopped to look, never between the presses of a browse.
  */
-export const PREVIEW_REST_MS = 1200;
+export const PREVIEW_REST_MS = 2500;
 /**
  * The top section follows focus once it rests this long: skimming along a row then changes only the
  * tiles, as smooth TV interfaces do. (The focused tile itself widens from the key.)

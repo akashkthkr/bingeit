@@ -32,7 +32,7 @@ export interface TitleStateProps {
 }
 
 /** Resting this long on the info starts the trailer behind it. */
-export const BACKDROP_TRAILER_REST_MS = 1200;
+export const BACKDROP_TRAILER_REST_MS = 2500; // as PREVIEW_REST_MS: its load stalls the TV
 export const SECTION_HEIGHT: Record<Exclude<Section, 'info'>, number> = {
   seasons: SIZE.seasonsHeight,
   episodes: SIZE.episodesHeight,

@@ -6,6 +6,7 @@ import { STORE_KEY, createTrailerAvailability } from './trailer/availability';
 import type { SurfaceEvent } from '../shared/host-protocol';
 import { App, DEFAULT_BANDWIDTH_BPS, SPLASH_MAX_MS, SPLASH_MS, badgeTarget } from './App';
 import { progressOf } from './history/progress';
+import { BACKDROP_TRAILER_REST_MS } from './title/title-state';
 import type { VideoPlayer } from './player/video-player';
 import { createHistory } from './history/history';
 import { createLibrary } from './library/library';
@@ -521,14 +522,14 @@ describe('App', () => {
     await vi.advanceTimersByTimeAsync(600);
     expect(document.querySelectorAll('iframe')).toHaveLength(1); // Home's preview
     press(OK); // the title page covers Home
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(BACKDROP_TRAILER_REST_MS + 300);
     const frames = () => [...document.querySelectorAll('iframe')].map((f) => f.closest('.layer') === visible());
     expect(frames()).toEqual([true]); // only the title page's backdrop trailer, on top
     press(OK); // Play: the race covers the title page
     await tick();
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
     press(BACK); // back on the title page: its trailer comes back
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(BACKDROP_TRAILER_REST_MS + 300);
     expect(frames()).toEqual([true]);
     press(BACK); // Home again; then leave the tab
     await vi.advanceTimersByTimeAsync(600);
@@ -547,7 +548,7 @@ describe('App', () => {
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} trailers={trailers} />);
     await start();
     press(OK); // the title page; its backdrop trailer starts after a rest
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(BACKDROP_TRAILER_REST_MS + 300);
     const buttons = () => [...(visible()?.querySelectorAll('.actions .btn, .btns .btn') ?? [])].map((b) => b.textContent);
     expect(buttons()).toContain('Trailer');
     const frame = visible()?.querySelector('iframe') as HTMLIFrameElement;

@@ -14,7 +14,12 @@ source scripts/app.sh
 
 # GL=1: the WebGL screens drawn from a worker (docs/tv-rendering.md).
 node scripts/build.mjs --dev ${GL:+--gl} --app "$APP"
-"$SDB" connect "$TV" >/dev/null 2>&1 || true
+# The debug bridge can drop the TV (or its server can stop): connect until the TV is listed.
+for i in $(seq 1 5); do
+  "$SDB" connect "$TV" >/dev/null 2>&1 || true
+  "$SDB" devices | grep -q "^$TV" && break
+  sleep 1
+done
 # A running service keeps the old code even after a reinstall: stop the app first (this app only).
 "$SDB" shell "0 kill $PACKAGE" >/dev/null 2>&1 || true
 (cd dist/app && "$TIZEN" package -t wgt -s bingeit -- . >/dev/null)
