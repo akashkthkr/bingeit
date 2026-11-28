@@ -1,13 +1,13 @@
 /** @jsxImportSource @solidtv/solid */
-// The WebGL screens, under the page (docs/tv-rendering.md): the browse tabs, and the title pages stacked
-// over them. The page says which is on screen and whether focus is in it; what happens here that the page
-// acts on goes back to it. A tab is made when first shown and kept, so coming back finds it where it was
-// left; a title's page is kept until the page drops it.
+// The WebGL screens, under the page (docs/tv-rendering.md): the tabs, and the screens stacked over them (a
+// title's page, a person's titles). The page says which is on screen and whether focus is in it; what
+// happens here that the page acts on goes back to it. A tab is made when first shown and kept, so coming
+// back finds it where it was left; a stacked screen is kept until the page drops it.
 import { For, View } from '@solidtv/solid';
 import { createEffect, createMemo, createSignal, type JSX } from 'solid-js';
 import { createCatalog, type Kind, type TitleCard } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
-import { screenId, type BrowseTabId, type PreviewSpot, type TitleScreen } from '../shared/host-protocol';
+import { screenId, type BrowseTabId, type PersonScreen, type PreviewSpot, type TitleScreen } from '../shared/host-protocol';
 import { createHistory } from '../ui/history/history';
 import { progressOf } from '../ui/history/progress';
 import { createLibrary } from '../ui/library/library';
@@ -18,7 +18,9 @@ import { badgeLookup } from './browse/badges';
 import { Empty, KindTab } from './browse/KindTab';
 import { Home } from './home/Home';
 import { Rows } from './home/Rows';
+import { Search } from './search/Search';
 import type { AppDeps } from './start';
+import { PersonPage } from './title/PersonPage';
 import { TitlePage } from './title/TitlePage';
 
 /** As it crosses to the page: a plain copy (the rows hold their titles in a store). */
@@ -49,6 +51,9 @@ export function TvApp(deps: AppDeps) {
     return entry ? progressOf(entry) : undefined;
   };
   const listed = () => mine().library.myList();
+  // Recent searches change here, when one leads somewhere: read anew then, and whenever the page sends its storage.
+  const [searched, setSearched] = createSignal(0);
+  const recent = () => (searched(), mine().library.recentSearches());
   // Each screen says where its preview would play; the page hears of the shown one's (none while covered).
   const [spots, setSpots] = createSignal<Record<string, PreviewSpot | undefined>>({});
   createEffect(() => {
@@ -65,6 +70,13 @@ export function TvApp(deps: AppDeps) {
       onOpen: (card: TitleCard) => deps.send({ type: 'open', card: plain(card) }),
       onPreview: (spot: PreviewSpot | undefined) => setSpots((was) => ({ ...was, [id]: spot })),
     };
+    if (id === 'search') {
+      const remember = (query: string) => {
+        mine().library.addSearch(query); // written through the worker's storage, so the page saves it
+        setSearched(searched() + 1);
+      };
+      return <Search catalog={catalog} recent={recent} image={deps.image} enabled={here.enabled} shown={() => on(id)} onSearched={remember} onOpen={here.onOpen} onUp={here.onUp} />;
+    }
     const kind = KIND[id];
     if (kind) return <KindTab {...here} catalog={catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} ask={deps.ask} />;
     if (id === 'mylist') {
@@ -101,10 +113,24 @@ export function TvApp(deps: AppDeps) {
     );
   }
 
+  /** A person's titles: one chosen, or Back, goes to the page, which keeps the stack. */
+  function personPage(screen: PersonScreen): JSX.Element {
+    return (
+      <PersonPage
+        catalog={catalog}
+        person={screen.person}
+        image={deps.image}
+        enabled={() => on(screen.key) && deps.shown().keys}
+        onOpen={(card) => deps.send({ type: 'open', card: plain(card) })}
+        onBack={() => deps.send({ type: 'back' })}
+      />
+    );
+  }
+
   return (
     <>
       <For each={visited()}>{(id) => <View alpha={on(id) ? 1 : 0}>{tab(id)}</View>}</For>
-      <For each={deps.stacked()}>{(screen) => <View alpha={on(screen.key) ? 1 : 0}>{titlePage(screen)}</View>}</For>
+      <For each={deps.stacked()}>{(screen) => <View alpha={on(screen.key) ? 1 : 0}>{screen.kind === 'title' ? titlePage(screen) : personPage(screen)}</View>}</For>
     </>
   );
 }

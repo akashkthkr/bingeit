@@ -2,7 +2,7 @@
 // The worker's start: the renderer on the page's canvas, the fonts, storage, the remote, then the app.
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
-import type { InitMessage, ScreenAsk, SheetAnswer, SheetAsk, SurfaceEvent, TitleScreen, ToHost } from '../shared/host-protocol';
+import type { InitMessage, ScreenAsk, SheetAnswer, SheetAsk, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
 import { CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, sdfFace, type SdfFace } from '../ui/design/tokens';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { registerFonts, type MakeFace } from './fonts';
@@ -42,7 +42,7 @@ export interface Shown {
 export interface PageLink {
   shown(): Shown;
   /** The screens stacked over the tabs, oldest first. */
-  stacked(): TitleScreen[];
+  stacked(): StackedScreen[];
   /** Whether the trailer preview asked for is playing now. */
   previewing(): boolean;
   /** The page's storage, each time the page sends it anew. */
@@ -56,7 +56,7 @@ export interface AppDeps {
   /** The page's storage as last sent: what is watched, kept and liked. */
   storage(): Storage;
   shown(): Shown;
-  stacked(): TitleScreen[];
+  stacked(): StackedScreen[];
   previewing(): boolean;
   /** Tells the page what happened in a screen. */
   send(event: SurfaceEvent): void;

@@ -31,3 +31,7 @@ export const EASE = 'cubic-bezier(0.2, 0.7, 0.2, 1)';
 export const SLIDE_MS = 320;
 /** A tile widening, and the tiles after it moving aside. */
 export const WIDEN_MS = 260;
+/** A grid of posters with names (search results, a person's titles) sliding to the next line. */
+export const GRID_SLIDE_MS = 300;
+/** The search field's cursor: there for half of this, gone for the other half. */
+export const CURSOR_BLINK_MS = 1000;

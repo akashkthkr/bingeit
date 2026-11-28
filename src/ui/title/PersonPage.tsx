@@ -1,33 +1,16 @@
-import { For, Show, createSignal, onMount } from 'solid-js';
-import type { Catalog, TitleCard } from '../../shared/catalog/catalog';
+import { For, Show } from 'solid-js';
 import { Tile } from '../browse/Tile';
 import { LAYOUT, u } from '../design/tokens';
 import { useKeys } from '../remote/use-keys';
 import { faceColour, initials } from './faces';
-import type { Person } from './model';
+import { createPersonState, type PersonStateProps } from './person-state';
 
 export { faceColour, initials };
 
-const COLUMNS = 5;
-
 /** A person: their initials, role and name, and their films and series five across. */
-export function PersonPage(props: { catalog: Pick<Catalog, 'person'>; person: Person; onOpen(card: TitleCard): void; onBack(): void }) {
-  const [titles, setTitles] = createSignal<TitleCard[] | undefined>(undefined);
-  const [at, setAt] = createSignal(0);
-  onMount(() => {
-    props.catalog.person(props.person.name).then(setTitles, () => setTitles([]));
-  });
-  useKeys((action) => {
-    const n = titles()?.length ?? 0;
-    const i = at();
-    if (action === 'back') props.onBack();
-    else if (action === 'left' && i % COLUMNS > 0) setAt(i - 1);
-    else if (action === 'right' && i % COLUMNS < COLUMNS - 1 && i < n - 1) setAt(i + 1);
-    else if (action === 'up' && i >= COLUMNS) setAt(i - COLUMNS);
-    else if (action === 'down' && i + COLUMNS < n) setAt(i + COLUMNS);
-    else if (action === 'select' && n > 0) props.onOpen((titles() as TitleCard[])[i] as TitleCard);
-  });
-  const line = () => Math.floor(at() / COLUMNS);
+export function PersonPage(props: PersonStateProps) {
+  const state = createPersonState(props);
+  useKeys(state.key);
   return (
     <div class="page">
       <div class="person-head">
@@ -37,16 +20,16 @@ export function PersonPage(props: { catalog: Pick<Catalog, 'person'>; person: Pe
         <div>
           <div class="kind">{props.person.role}</div>
           <h1>{props.person.name}</h1>
-          <p>{titles() ? `${(titles() as TitleCard[]).length} ${(titles() as TitleCard[]).length === 1 ? 'title' : 'titles'}` : 'Finding titles…'}</p>
+          <p>{state.count()}</p>
         </div>
       </div>
       <div class="person-grid">
-        <Show when={titles()?.length !== 0} fallback={<p class="empty">No films or series found for {props.person.name}.</p>}>
-          <div class="grid g5b" style={{ transform: `translateY(${u(-Math.max(0, line() - 1) * LAYOUT.personGridStep)})` }}>
-            <For each={titles() ?? []}>
+        <Show when={!state.none()} fallback={<p class="empty">{state.none()}</p>}>
+          <div class="grid g5b" style={{ transform: `translateY(${u(-Math.max(0, state.line() - 1) * LAYOUT.personGridStep)})` }}>
+            <For each={state.titles() ?? []}>
               {(card, i) => (
-                <div class="cell" classList={{ focused: at() === i() }} data-testid="title">
-                  <Tile card={card} focused={at() === i()} kindChip />
+                <div class="cell" classList={{ focused: state.titleAt() === i() }} data-testid="title">
+                  <Tile card={card} focused={state.titleAt() === i()} kindChip />
                   <div class="name">{card.name}</div>
                 </div>
               )}

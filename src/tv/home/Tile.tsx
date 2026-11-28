@@ -38,23 +38,12 @@ export function Tile(props: TileProps) {
       <View x={left} w={w()} h={SIZE.tileHeight} color={COLOR.surface} borderRadius={R} transition={{ w: widen }} />
       <Show
         when={props.card.poster}
-        fallback={
-          <View x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} colorTop={COLOR.surface2} colorBottom={COLOR.surface} borderRadius={R}>
-            <Text x={14} y={SIZE.tileHeight - 14} mountY={1} maxWidth={SIZE.tileWidth - 28} color={COLOR.text} {...textStyle(TYPE.fallback, props.card.name)}>
-              {props.card.name}
-            </Text>
-          </View>
-        }
+        fallback={<NoPoster name={props.card.name} x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} />}
       >
         {(poster) => <View x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} src={props.image(poster())} borderRadius={R} />}
       </Show>
-      <Show when={props.kindChip && props.card.kind !== 'movie'}>
-        {/* Aligned, so the layout heeds the text's top margin; CSS's letter spacing also follows the last letter. */}
-        <View x={left + SIZE.chipInset} y={SIZE.chipInset} display="flex" alignItems="flexStart" color={COLOR.chipGround} borderRadius={SIZE.badgeRadius} alpha={props.wide ? 0 : 1}>
-          <Text marginTop={SIZE.chipPadY} marginBottom={SIZE.chipPadY} marginLeft={SIZE.chipPadX} marginRight={SIZE.chipPadX + TYPE.chip.spacing} color={COLOR.text} {...textStyle(TYPE.chip)}>
-            {KIND_NAME[props.card.kind].toUpperCase()}
-          </Text>
-        </View>
+      <Show when={props.kindChip}>
+        <KindChip card={props.card} x={left} hidden={props.wide} />
       </Show>
       <Show when={props.progress}>
         {(p) => (
@@ -64,5 +53,30 @@ export function Tile(props: TileProps) {
         )}
       </Show>
     </View>
+  );
+}
+
+/** A poster's place when the title has no image: its name, at the foot of a shaded ground. */
+export function NoPoster(props: { name: string; x: number; w: number; h: number }) {
+  return (
+    <View x={props.x} w={props.w} h={props.h} colorTop={COLOR.surface2} colorBottom={COLOR.surface} borderRadius={R}>
+      <Text x={14} y={props.h - 14} mountY={1} maxWidth={props.w - 28} color={COLOR.text} {...textStyle(TYPE.fallback, props.name)}>
+        {props.name}
+      </Text>
+    </View>
+  );
+}
+
+/** SERIES or ANIME on a poster, where kinds mix (a film has none); `x` is the poster's left edge. */
+export function KindChip(props: { card: TitleCard; x: number; hidden?: boolean }) {
+  return (
+    <Show when={props.card.kind !== 'movie'}>
+      {/* Aligned, so the layout heeds the text's top margin; CSS's letter spacing also follows the last letter. */}
+      <View x={props.x + SIZE.chipInset} y={SIZE.chipInset} display="flex" alignItems="flexStart" color={COLOR.chipGround} borderRadius={SIZE.badgeRadius} alpha={props.hidden ? 0 : 1}>
+        <Text marginTop={SIZE.chipPadY} marginBottom={SIZE.chipPadY} marginLeft={SIZE.chipPadX} marginRight={SIZE.chipPadX + TYPE.chip.spacing} color={COLOR.text} {...textStyle(TYPE.chip)}>
+          {KIND_NAME[props.card.kind].toUpperCase()}
+        </Text>
+      </View>
+    </Show>
   );
 }

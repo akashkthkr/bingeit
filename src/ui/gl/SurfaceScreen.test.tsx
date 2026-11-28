@@ -132,6 +132,23 @@ describe('SurfaceScreen', () => {
     expect(calls.slice(-3)).toEqual(['stopped', 'hide title-1', 'drop title-1']);
   });
 
+  it('for a person\'s titles: passes on the title chosen and Back, and drops it when it leaves the stack', () => {
+    const { it: s, calls, say } = surface();
+    const heard = { onOpen: vi.fn(), onBack: vi.fn() };
+    const card = { id: 'tt1', kind: 'movie' as const, name: 'Dune' };
+    const { unmount } = render(() => (
+      <KeysActive.Provider value={() => true}>
+        <SurfaceScreen screen={{ kind: 'person', key: 'person-1', person: { name: 'Zendaya', role: 'Actor' } }} surface={s} {...heard} />
+      </KeysActive.Provider>
+    ));
+    expect(calls).toEqual(['show person-1 true']);
+    say({ type: 'open', card });
+    say({ type: 'back' });
+    expect([heard.onOpen.mock.calls, heard.onBack.mock.calls]).toEqual([[[card]], [[]]]);
+    unmount();
+    expect(calls.slice(-3)).toEqual(['stopped', 'hide person-1', 'drop person-1']);
+  });
+
   it('for a screen that hears of nothing but titles opened: ignores the rest', () => {
     const { it: s, say } = surface();
     const onOpen = vi.fn();

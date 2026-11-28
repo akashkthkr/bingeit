@@ -178,6 +178,53 @@ describe('Search', () => {
     expect(query()).toBe('');
   });
 
+  it('searches nothing anew when only a space comes or goes, except to try a failed search again', async () => {
+    const search = vi.fn().mockResolvedValueOnce([card('x')]).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([card('y')]);
+    mount(search);
+    press(OK); // a
+    await vi.advanceTimersByTimeAsync(400);
+    times(6, DOWN); press(OK); // Space
+    expect(query()).toBe('a ');
+    expect(header()).toBe('Results for “a” · 1 title'); // the same search, already made
+    await vi.advanceTimersByTimeAsync(400);
+    expect(search).toHaveBeenCalledTimes(1);
+    times(6, UP); press(OK); // another word: a new search, which fails
+    await vi.advanceTimersByTimeAsync(400);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    times(6, DOWN); press(OK); // Space again
+    await vi.advanceTimersByTimeAsync(400);
+    expect(search).toHaveBeenCalledTimes(3);
+    expect(search).toHaveBeenLastCalledWith('a a');
+    expect(header()).toBe('Results for “a a” · 1 title');
+  });
+
+  it('keeps focus on a title when the results change under it, and returns it to the keyboard when none are left', async () => {
+    const many = (n: number) => Array.from({ length: n }, (_, i) => card(String(i)));
+    const search = vi.fn().mockResolvedValueOnce(many(12)).mockResolvedValueOnce(many(3)).mockResolvedValueOnce([]).mockResolvedValueOnce(many(4)).mockRejectedValueOnce(new Error('offline'));
+    const { onOpen } = mount(search);
+    press(OK);
+    await vi.advanceTimersByTimeAsync(400);
+    press(OK); // another letter, and into the first search's results while the second is on its way
+    times(6, RIGHT); press(DOWN); press(RIGHT);
+    expect(focusedResult()).toBe(6);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(focusedResult()).toBe(0); // the first of the new ones
+    press(LEFT); press(OK); press(RIGHT); // again, and this time nothing is found
+    await vi.advanceTimersByTimeAsync(400);
+    expect(screen.getByRole('status').textContent).toContain('Nothing found');
+    expect(focusedKey()).toBe('f');
+    press(OK);
+    await vi.advanceTimersByTimeAsync(400);
+    press(OK); press(RIGHT); // into those four while the next search fails
+    expect(focusedResult()).toBe(0);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(focusedKey()).toBe('f');
+    press(RIGHT); // no titles to go to: the last results are not on show
+    expect(focusedKey()).toBe('f');
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it('leaves for the tabs with Back or Up from the top row, and copes with popular titles failing to load', async () => {
     const onUp = vi.fn();
     render(() => <Search catalog={{ search: vi.fn(), list: vi.fn(() => Promise.reject(new Error('x'))) }} recent={() => []} onSearched={() => {}} onOpen={() => {}} onUp={onUp} />);

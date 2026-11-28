@@ -95,6 +95,22 @@ export const TYPE = {
   face: { family: FONT.display, size: 52, weight: 800, spacing: 0 },
   personName: { family: FONT.body, size: 21, weight: 700, spacing: 0 },
   personRole: { family: FONT.body, size: 18, weight: 400, spacing: 0 },
+  /** Search: what is typed, and the words in its place before; a key, and Space, Delete and Clear; a heading
+   * ("Recent searches", "Results for…") and the count after it, which the CSS leaves at the browser's
+   * `smaller` (the heading's size over 1.2); a recent search. */
+  searchQuery: { family: FONT.body, size: 40, weight: 600, spacing: 0 },
+  searchPlaceholder: { family: FONT.body, size: 30, weight: 600, spacing: 0 },
+  searchKey: { family: FONT.body, size: 34, weight: 700, spacing: 0 },
+  searchWideKey: { family: FONT.body, size: 24, weight: 700, spacing: 0 },
+  searchHeading: { family: FONT.body, size: 26, weight: 700, spacing: 0 },
+  searchCount: { family: FONT.body, size: 26 / 1.2, weight: 500, spacing: 0 },
+  recentChip: { family: FONT.body, size: 22, weight: 600, spacing: 0 },
+  /** A title's name under its poster, in a grid (search results, a person's titles): one line of 28. */
+  posterName: { family: FONT.body, size: 20, weight: 600, spacing: 0, lineHeight: 1.4 },
+  /** A person's page: the initials, the name, and how many titles. */
+  personHeadFace: { family: FONT.display, size: 64, weight: 800, spacing: 0 },
+  personHeadName: { family: FONT.display, size: 72, weight: 800, spacing: -2 },
+  personHeadCount: { family: FONT.body, size: 26, weight: 400, spacing: 0 },
   /** The outlined number beside a Top 10 poster; an episode's number on its still (both drawn on a canvas). */
   rank: { family: FONT.display, size: 420, weight: 800, spacing: -14, lineHeight: 1 },
   episodeNumber: { family: FONT.display, size: 40, weight: 800, spacing: 0 },
@@ -229,6 +245,36 @@ export const SIZE = {
   searchRowGap: 44,
   searchNameGap: 10,
   searchNameHeight: 28,
+  /** The Search tab: where its two sides start, how wide the left one is, where the right one begins. */
+  searchTop: 150,
+  searchLeftWidth: 520,
+  searchResultsLeft: 700,
+  /** Its field (the CSS's 80 high inside a 2 unit border), and the cursor after what is typed. */
+  searchFieldHeight: 80,
+  searchFieldPad: 24,
+  searchFieldBorder: 2,
+  searchFieldRadius: 14,
+  searchCursorWidth: 4,
+  searchCursorHeight: 44,
+  searchCursorGap: 4,
+  /** Its keyboard: the space above it, a key, between keys, a key's corners, its ring when focused. */
+  searchKeysTop: 26,
+  searchKey: 76,
+  searchKeyGap: 12,
+  searchKeyRadius: 12,
+  searchKeyRing: 4,
+  /** Recent searches: the space above them; under a heading (theirs, and the results'); one of them
+   * (the CSS's 52 high inside a filter chip's border). */
+  searchRecentTop: 30,
+  searchHeadingBottom: 16,
+  recentChipHeight: 52,
+  /** A person's page: its head (where it starts, the circle, the space to the words, the space above the
+   * count), and where the titles start. */
+  personHeadTop: 140,
+  personHeadFace: 180,
+  personHeadGap: 36,
+  personCountTop: 8,
+  personGridTop: 400,
   /** Title page: where its sections sit while scrolled, and their peek below the info before. */
   titleSectionsTop: 170,
   titleSectionsPeek: 880,
@@ -355,6 +401,11 @@ export const LAYOUT = {
   /** A section's content starts this far under its top. */
   sectionContentTop: 2 * SIZE.sectionTitleMargin + SIZE.sectionTitleHeight,
   searchRowStep: SIZE.searchTileHeight + SIZE.searchNameGap + SIZE.searchNameHeight + SIZE.searchRowGap,
+  /** From one search result to the next along a line. */
+  searchTileStep: SIZE.searchTileWidth + SIZE.searchColumnGap,
+  /** From one key of the search keyboard to the next; Space, Delete and Clear are each two keys wide. */
+  searchKeyStep: SIZE.searchKey + SIZE.searchKeyGap,
+  searchWideKey: 2 * SIZE.searchKey + SIZE.searchKeyGap,
   episodeStep: SIZE.episodeWidth + SIZE.episodeGap,
   personStep: SIZE.personWidth + SIZE.personGap,
   /** A person's titles: big posters with names, one line to the next. */

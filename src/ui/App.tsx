@@ -157,9 +157,9 @@ export function App(props: AppProps) {
 
   function tab(id: TabId, onUp: () => void): JSX.Element {
     const open = (card: TitleCard) => push({ kind: 'detail', card });
-    if (id === 'search') return <Search catalog={props.catalog} recent={recent} onSearched={(q) => props.library.addSearch(q)} onOpen={open} onUp={onUp} />;
-    // The WebGL build: the worker draws every browse tab on the canvas under the page.
+    // The WebGL build: the worker draws every tab on the canvas under the page (and remembers a search that led somewhere).
     if (props.surface) return <SurfaceScreen screen={{ kind: 'tab', tab: id }} surface={props.surface} onUp={onUp} onOpen={open} onResume={resume} onReady={id === 'home' ? () => setHomeReady(true) : undefined} />;
+    if (id === 'search') return <Search catalog={props.catalog} recent={recent} onSearched={(q) => props.library.addSearch(q)} onOpen={open} onUp={onUp} />;
     if (id === 'mylist') {
       const listed = () => kept().filter((c) => props.library.inList(c.id));
       const empty = (
@@ -302,8 +302,9 @@ export function App(props: AppProps) {
   }
   onCleanup(() => document.body.classList.remove('playing'));
 
-  /** Title pages opened so far: each one the worker draws is told apart by its number. */
+  /** Title pages opened so far, and people's: each one the worker draws is told apart by its number. */
   let titles = 0;
+  let people = 0;
 
   function screen(entry: Entry): JSX.Element {
     switch (entry.kind) {
@@ -344,6 +345,12 @@ export function App(props: AppProps) {
           />
         );
       case 'person':
+        // The WebGL build: the worker draws the person's titles too.
+        if (props.surface) {
+          // Made once, as a title's page is: the worker tells its stacked screens apart by this key.
+          const personScreen = { kind: 'person' as const, key: `person-${++people}`, person: entry.person };
+          return <SurfaceScreen screen={personScreen} surface={props.surface} onOpen={(card) => push({ kind: 'detail', card })} onBack={pop} />;
+        }
         return <PersonPage catalog={props.catalog} person={entry.person} onOpen={(card) => push({ kind: 'detail', card })} onBack={pop} />;
       case 'trailer':
         return (

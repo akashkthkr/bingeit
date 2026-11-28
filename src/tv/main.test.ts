@@ -38,6 +38,11 @@ describe('the worker entry', () => {
     send({ type: 'show', screen: title, keys: false }); // shown again: still one
     expect(link.stacked()).toEqual([title]);
     expect(link.shown()).toEqual({ screen: title, keys: false });
+    // So is a person's titles, over it.
+    const person = { kind: 'person', key: 'person-1', person: { name: 'Zendaya', role: 'Actor' } };
+    send({ type: 'show', screen: person, keys: true });
+    expect(link.stacked()).toEqual([title, person]);
+    send({ type: 'drop', key: 'person-1' });
     send({ type: 'drop', key: 'title-1' });
     expect(link.stacked()).toEqual([]);
     // Whether the trailer preview asked for is playing.

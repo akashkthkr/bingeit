@@ -155,7 +155,7 @@ const FACE_GROW = 1.05;
 const FACE = SIZE.faceSize;
 const NAMES_TOP = SIZE.faceTop + FACE + SIZE.faceBottom;
 /** "#5b3fd1" as the renderer's colour. */
-const rgba = (hex: string): number => Number.parseInt(`${hex.slice(1)}ff`, 16);
+export const rgba = (hex: string): number => Number.parseInt(`${hex.slice(1)}ff`, 16);
 
 export function Cast(props: { crew: Person[]; at: number; focused: boolean }) {
   return (
