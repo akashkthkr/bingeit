@@ -77,6 +77,14 @@ describe('startHost', () => {
     ]);
   });
 
+  it('sends a sheet\'s answer, or its closing, back to the worker', () => {
+    const { sent, worker } = fakeWorker();
+    const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    surface.answer({ picked: null });
+    surface.answer();
+    expect(sent.slice(1).map((s) => s.message)).toEqual([{ type: 'answer', answer: { picked: null } }, { type: 'answer' }]);
+  });
+
   it('passes on what happens in a tab to those listening', () => {
     const { worker, say } = fakeWorker();
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });

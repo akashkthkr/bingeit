@@ -30,5 +30,15 @@ describe('the worker entry', () => {
     expect([link.shown(), link.stored()]).toEqual([{ tab: 'home', keys: true }, undefined]);
     send({ type: 'show', tab: null, keys: false, storage: { a: '1' } });
     expect([link.shown(), link.stored()]).toEqual([{ tab: null, keys: false }, { a: '1' }]);
+    // A sheet of choices is asked of the page, and its answer (or its closing) comes back.
+    const sheet = { title: 'Genre', sub: '', options: [], current: null };
+    const first = link.ask(sheet);
+    expect(scope.postMessage).toHaveBeenCalledWith({ type: 'sheet', sheet });
+    send({ type: 'answer', answer: { picked: 'Drama' } });
+    expect(await first).toEqual({ picked: 'Drama' });
+    const second = link.ask(sheet);
+    send({ type: 'answer' });
+    expect(await second).toBeUndefined();
+    send({ type: 'answer' }); // none asked: ignored
   });
 });

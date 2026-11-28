@@ -2,7 +2,7 @@
 // The worker's start: the renderer on the page's canvas, the fonts, storage, the remote, then the app.
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
-import type { BrowseTabId, InitMessage, SurfaceEvent, ToHost } from '../shared/host-protocol';
+import type { BrowseTabId, InitMessage, SheetAnswer, SheetAsk, SurfaceEvent, ToHost } from '../shared/host-protocol';
 import { FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, sdfFace, type SdfFace } from '../ui/design/tokens';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { registerFonts, type MakeFace } from './fonts';
@@ -43,6 +43,8 @@ export interface PageLink {
   shown(): Shown;
   /** The page's storage, each time the page sends it anew. */
   stored(): Record<string, string> | undefined;
+  /** Offers choices in a sheet on the page; resolves with the one picked, or nothing when it was closed. */
+  ask(sheet: SheetAsk): Promise<SheetAnswer | undefined>;
 }
 
 export interface AppDeps {
@@ -51,6 +53,7 @@ export interface AppDeps {
   shown(): Shown;
   /** Tells the page what happened in a tab. */
   send(event: SurfaceEvent): void;
+  ask(sheet: SheetAsk): Promise<SheetAnswer | undefined>;
   /** Where to read an image from (see InitMessage.imagesThroughEngine), at the size it is shown. */
   image(url: string, hint?: Hint): string;
   /** Readies images ahead: decoded and on the GPU while the screen rests (images/prepare.ts). */
@@ -99,7 +102,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const send = (message: ToHost) => scope.postMessage(message);
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
-    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, send, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, send, ask: link.ask, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
   });
   return keys;
 }

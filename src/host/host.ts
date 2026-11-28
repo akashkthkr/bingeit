@@ -1,7 +1,7 @@
 // The page's side of the canvas (docs/tv-rendering.md): it hands the canvas to the worker that draws the
 // browse tabs, tells it which tab is on screen and whether it has the remote, forwards the remote while
 // it has, keeps localStorage for it, and passes on what happens there.
-import type { BrowseTabId, SurfaceEvent, ToHost, ToWorker } from '../shared/host-protocol';
+import type { BrowseTabId, SheetAnswer, SurfaceEvent, ToHost, ToWorker } from '../shared/host-protocol';
 import { actionFor } from '../ui/remote/keys';
 
 export interface WorkerLike {
@@ -29,6 +29,8 @@ export interface Surface {
   /** This tab left the screen: nothing is drawn unless another has been shown since. */
   hide(tab: BrowseTabId): void;
   on(listener: (event: SurfaceEvent) => void): () => void;
+  /** The sheet a tab asked for was answered, or closed without a choice. */
+  answer(answer?: SheetAnswer): void;
 }
 
 function snapshot(storage: Storage): Record<string, string> {
@@ -88,5 +90,6 @@ export function startHost(deps: HostDeps): Surface {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    answer: (answer) => deps.worker.postMessage({ type: 'answer', ...(answer ? { answer } : {}) }),
   };
 }

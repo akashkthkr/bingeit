@@ -157,6 +157,8 @@ export function App(props: AppProps) {
   function tab(id: TabId, onUp: () => void): JSX.Element {
     const open = (card: TitleCard) => push({ kind: 'detail', card });
     if (id === 'search') return <Search catalog={props.catalog} recent={recent} onSearched={(q) => props.library.addSearch(q)} onOpen={open} onUp={onUp} />;
+    // The WebGL build: the worker draws every browse tab on the canvas under the page.
+    if (props.surface) return <SurfaceTab id={id} surface={props.surface} onUp={onUp} onOpen={open} onResume={resume} onReady={id === 'home' ? () => setHomeReady(true) : undefined} />;
     if (id === 'mylist') {
       const listed = () => kept().filter((c) => props.library.inList(c.id));
       const empty = (
@@ -168,7 +170,6 @@ export function App(props: AppProps) {
       );
       return <BrowseTab rows={() => [{ id: 'mylist', title: `My List · ${listed().length} ${listed().length === 1 ? 'title' : 'titles'}`, type: 'grid', items: listed() }]} kindChips empty={empty} onOpen={open} onUp={onUp} />;
     }
-    if (props.surface && id === 'home') return <SurfaceTab id={id} surface={props.surface} onUp={onUp} onOpen={open} onResume={resume} onReady={() => setHomeReady(true)} />;
     const kind = TAB_KIND[id];
     if (kind) return <FilterTab catalog={props.catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} preview={preview} onOpen={open} onUp={onUp} />;
     return (

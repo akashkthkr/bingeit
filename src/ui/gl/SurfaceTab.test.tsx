@@ -16,6 +16,7 @@ function surface() {
     show: (tab, keys) => void calls.push(`show ${tab} ${keys}`),
     hide: (tab) => void calls.push(`hide ${tab}`),
     on: (l) => ((listener = l), () => void calls.push('stopped')),
+    answer: (answer) => void calls.push(`answer ${JSON.stringify(answer)}`),
   };
   return { it, calls, say: (event: SurfaceEvent) => listener(event) };
 }
@@ -40,6 +41,27 @@ describe('SurfaceTab', () => {
     expect(calls).toEqual(['show home false', 'show home true', 'show home false', 'hide home']);
     unmount();
     expect(calls.slice(4)).toEqual(['stopped', 'hide home']);
+  });
+
+  it('offers a chip\'s choices in a sheet, which has the remote until it is answered or closed', () => {
+    const { it: s, calls, say } = surface();
+    render(() => (
+      <KeysActive.Provider value={() => true}>
+        <SurfaceTab id="movies" surface={s} onUp={() => {}} onOpen={() => {}} onResume={() => {}} />
+      </KeysActive.Provider>
+    ));
+    const sheet = { title: 'Genre', sub: 'Pick one.', options: [{ value: null, label: 'All genres' }, { value: 'Drama', label: 'Drama' }], current: null };
+    const press = (keyCode: number) => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode, cancelable: true }));
+    say({ type: 'sheet', sheet });
+    expect(document.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Genre');
+    expect(calls[calls.length - 1]).toBe('show movies false'); // the worker's tab waits
+    press(40);
+    press(13);
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    expect(calls.slice(-2)).toEqual(['answer {"picked":"Drama"}', 'show movies true']);
+    say({ type: 'sheet', sheet });
+    press(10009); // Back: closed without a choice
+    expect(calls.slice(-2)).toEqual(['answer undefined', 'show movies true']);
   });
 
   it('acts on what happens in its tab, while it is the one on screen', () => {

@@ -15,6 +15,11 @@ const ATLAS_WIDTH = 1024;
 /** Kerning smaller than this (design pixels) is left out. */
 const KERN_MIN = 0.25;
 
+const STACK: Record<string, string> = {
+  Manrope: '"Manrope", system-ui, sans-serif',
+  'Bricolage Grotesque': '"Bricolage Grotesque", "Manrope", system-ui, sans-serif',
+};
+
 const log = (line: string) => ((document.getElementById('log') as HTMLElement).textContent += `\n${line}`);
 
 async function save(file: string, body: Blob | string): Promise<void> {
@@ -25,7 +30,9 @@ async function save(file: string, body: Blob | string): Promise<void> {
 async function atlas(face: SdfFace): Promise<void> {
   const drawSize = face.opsz ?? DESIGN;
   const s = DESIGN / drawSize;
-  const font = `${face.weight} ${drawSize}px "${face.family}"`;
+  // With the page's own fallbacks (styles.css: --body, --display): a character the family lacks (a star,
+  // a small arrow) is then drawn from the font the page would fall back to.
+  const font = `${face.weight} ${drawSize}px ${STACK[face.family] ?? `"${face.family}"`}`;
   await document.fonts.load(font, CHARSET.join(''));
   const measure = (document.createElement('canvas').getContext('2d') as CanvasRenderingContext2D);
   measure.font = font;

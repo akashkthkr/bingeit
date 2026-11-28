@@ -26,6 +26,8 @@ export const COLOR = {
   bad: 0xff7a7aff,
   /** The hero's description; the outline of a Top 10 rank. */
   descText: 0xd6d4e2ff,
+  /** Text on a focused chip (white ground). */
+  onLight: 0x111111ff,
   rankStroke: 0x5a586dff,
   /** Shades over images: a widened tile's foot, Continue watching's, a chip's ground, the progress track. */
   wideShade: 0x000000c7,
@@ -67,6 +69,12 @@ export const TYPE = {
   chip: { family: FONT.body, size: 15, weight: 800, spacing: 1 },
   progress: { family: FONT.body, size: 21, weight: 700, spacing: 0 },
   fallback: { family: FONT.body, size: 20, weight: 700, spacing: 0, lineHeight: 1.2 },
+  /** A filter chip above the rows, and the small arrow after its label. */
+  filterChip: { family: FONT.body, size: 24, weight: 600, spacing: 0 },
+  chipCaret: { family: FONT.body, size: 18, weight: 600, spacing: 0 },
+  /** "Nothing matches these filters", and the line under it. */
+  emptyStrong: { family: FONT.body, size: 30, weight: 700, spacing: 0, lineHeight: 1.5 },
+  empty: { family: FONT.body, size: 30, weight: 400, spacing: 0, lineHeight: 1.5 },
   /** The outlined number beside a Top 10 poster. */
   rank: { family: FONT.display, size: 420, weight: 800, spacing: -14, lineHeight: 1 },
 } as const;
@@ -147,8 +155,18 @@ export const SIZE = {
   rowHeight: 548,
   /** Between lines of a grid. */
   gridGap: 40,
-  /** The filter chips above the rows. */
+  /** The filter chips above the rows: the strip's height, where the chips start, and one chip (the CSS's
+   * 60 high inside a 2 unit border). */
   chipsHeight: 104,
+  chipsTop: 18,
+  chipsGap: 14,
+  filterChipHeight: 60,
+  filterChipPad: 26,
+  filterChipBorder: 2,
+  filterChipCaretGap: 10,
+  /** The empty state's inset and width. */
+  emptyPad: 40,
+  emptyWidth: 1000,
   /** One option in a side sheet, and how many show before it scrolls. */
   sheetOptionHeight: 68,
   sheetVisibleOptions: 9,

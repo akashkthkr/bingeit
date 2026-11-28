@@ -32,7 +32,10 @@ const heading = (line: Line) => `${line.spec.type}|${line.spec.title}|${line.spe
 /** Whether two lines with the same key would be drawn the same. */
 const sameLine = (a: Line, b: Line) => heading(a) === heading(b) && sameTitles(a.items, b.items);
 
-export type BrowseStateProps = Pick<BrowseTabProps, 'rows' | 'header' | 'badgesOf' | 'onOpen' | 'onResume' | 'onUp'>;
+export type BrowseStateProps = Pick<BrowseTabProps, 'rows' | 'badgesOf' | 'onOpen' | 'onResume' | 'onUp'> & {
+  /** Something above the rows that takes the keys while focused (the filter chips). */
+  header?: Pick<NonNullable<BrowseTabProps['header']>, 'height' | 'key'> | undefined;
+};
 
 export function createBrowseState(props: BrowseStateProps) {
   const [loaded, setLoaded] = createStore<Record<string, TitleCard[] | undefined>>({});

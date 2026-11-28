@@ -3,12 +3,12 @@
 // lists and likes.
 import { createMemo } from 'solid-js';
 import type { Catalog, TitleCard } from '../../shared/catalog/catalog';
-import { badgeTarget, badgesFrom } from '../../ui/browse/describe';
 import { homeRows } from '../../ui/browse/rows';
 import type { History } from '../../ui/history/history';
 import { progressOf } from '../../ui/history/progress';
 import type { Library } from '../../ui/library/library';
 import type { Hint } from '../images/hint';
+import { badgeLookup } from '../browse/badges';
 import { Rows } from './Rows';
 
 export interface HomeProps {
@@ -29,16 +29,7 @@ export interface HomeProps {
 export function Home(props: HomeProps) {
   const watching = createMemo(() => props.history().continueWatching());
   const kept = createMemo(() => [...props.library().myList(), ...props.library().likes()]);
-  // Quality badges: one version lookup per title for the session.
-  const badges = new Map<string, Promise<string[]>>();
-  const badgesOf = (card: TitleCard): Promise<string[]> => {
-    let found = badges.get(card.id);
-    if (!found) {
-      found = props.catalog.streams(badgeTarget(card)).then(badgesFrom);
-      badges.set(card.id, found);
-    }
-    return found;
-  };
+  const badgesOf = badgeLookup(props.catalog);
   const progress = (card: TitleCard) => {
     const entry = watching().find((e) => e.card.id === card.id);
     return entry ? progressOf(entry) : undefined;

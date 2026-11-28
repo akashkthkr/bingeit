@@ -44,7 +44,27 @@ export interface ShowMessage {
   storage?: Record<string, string>;
 }
 
-export type ToWorker = InitMessage | KeyMessage | ShowMessage;
+/** A list of choices the worker asks the page to offer in a sheet (a filter chip's). */
+export interface SheetAsk {
+  title: string;
+  sub: string;
+  options: Array<{ value: string | number | null; label: string; right?: string }>;
+  /** The choice ticked now. */
+  current: string | number | null;
+}
+
+/** The choice picked in the sheet (which may itself be "none": null). */
+export interface SheetAnswer {
+  picked: string | number | null;
+}
+
+/** The sheet the worker asked for was answered, or closed without a choice. */
+export interface AnswerMessage {
+  type: 'answer';
+  answer?: SheetAnswer;
+}
+
+export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage;
 
 /** The worker wrote to storage; the page writes it to localStorage. `null` removes the key. */
 export interface StorageMessage {
@@ -53,7 +73,8 @@ export interface StorageMessage {
   value: string | null;
 }
 
-/** What happens in a tab that the page acts on: focus leaving upwards, a title chosen, Home having its first row. */
-export type SurfaceEvent = { type: 'up' } | { type: 'open'; card: TitleCard } | { type: 'resume'; card: TitleCard } | { type: 'ready' };
+/** What happens in a tab that the page acts on: focus leaving upwards, a title chosen, Home having its first
+ * row, a chip's choices to offer. */
+export type SurfaceEvent = { type: 'up' } | { type: 'open'; card: TitleCard } | { type: 'resume'; card: TitleCard } | { type: 'ready' } | { type: 'sheet'; sheet: SheetAsk };
 
 export type ToHost = StorageMessage | SurfaceEvent;

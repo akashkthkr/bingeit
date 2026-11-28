@@ -3,7 +3,7 @@
 // browse-state): the focused title fixed at the top, rows of posters sliding beneath it under one still
 // focus ring.
 import { For, Show, Text, View } from '@solidtv/solid';
-import { createEffect, createMemo, on } from 'solid-js';
+import { createEffect, createMemo, on, type JSX } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { BrowseTabProps } from '../../ui/browse/BrowseTab';
 import { SMALL_REACH, createBrowseState, type Line } from '../../ui/browse/browse-state';
@@ -29,7 +29,18 @@ const NOTE_GAP = 16;
 /** The note sits on the title's baseline (CSS's align-items: baseline): lower by the difference of their ascents. */
 const NOTE_DROP = ascent(TYPE.rowTitle) - ascent(TYPE.rowNote);
 
+/** Something above the rows that scrolls with them (the filter chips): it gets the keys while focused. */
+export interface RowsHeader {
+  height: number;
+  element: (focused: () => boolean) => JSX.Element;
+  /** A key while the header is focused; false when it does not use it (Down leaves it). */
+  key(action: string): boolean;
+}
+
 export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty' | 'preload'> & {
+  header?: RowsHeader | undefined;
+  /** Shown when there are no rows at all. */
+  empty?: JSX.Element;
   image(url: string, hint?: Hint): string;
   /** Readies images ahead (images/prepare.ts). */
   prepare?: ((srcs: string[]) => void) | undefined;
@@ -59,6 +70,16 @@ export function Rows(props: RowsProps) {
       </View>
       <View y={SIZE.rowsTop} w={CANVAS.width} h={CANVAS.height - SIZE.rowsTop} clipping>
         <View y={-state.offset()} transition={{ y: slide }}>
+          <Show when={props.header}>
+            {(header) => (
+              <View alpha={state.r() >= 0 ? 0 : 1} transition={{ alpha: fade }}>
+                {header().element(() => state.r() < 0)}
+              </View>
+            )}
+          </Show>
+          <Show when={state.rows().length === 0 && props.empty}>
+            <View y={props.header ? props.header.height : 0}>{props.empty}</View>
+          </Show>
           <For each={state.rows()}>{(line, i) => <Row line={line} i={i} state={state} props={props} />}</For>
         </View>
       </View>
