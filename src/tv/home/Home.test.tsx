@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { WatchEntry } from '../../ui/history/history';
-import { AIM_MS, BADGES_REST_MS, CALM_MS, REST_MS } from '../../ui/design/motion';
+import { AIM_MS, BADGES_REST_MS, CALM_MS, REST_MS, WIDEN_MS } from '../../ui/design/motion';
 import { withHint } from '../images/hint';
 import { Keys, createKeyHub } from '../keys';
 import { renderTv, screenText } from '../testing/render';
@@ -142,15 +142,33 @@ describe('Home on the WebGL screens', () => {
 
   it('draws the poster again over a widened tile, to dissolve into its picture', async () => {
     const { keys } = mount({}, { 'movie/top': [card('1'), { id: '2', kind: 'movie', name: 'No poster' }] });
-    await vi.advanceTimersByTimeAsync(REST_MS);
+    await vi.advanceTimersByTimeAsync(0);
     const posters = () => [...document.querySelectorAll('#app *')].filter((el) => /img:p\/1/.test(el.outerHTML.slice(0, el.outerHTML.indexOf('>')))).length;
-    expect(posters()).toBe(2); // the tile's, and the widened view's over it
+    expect(posters()).toBe(3); // the tile's, and over it the row's two widened views', one of them shut
     keys.press(RIGHT, false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(posters()).toBe(2); // one view has gone to the next title, which has no poster to dissolve
+    keys.press(LEFT, false);
+    await vi.advanceTimersByTimeAsync(WIDEN_MS);
+    expect(posters()).toBe(2);
+  });
+
+  it('widens the focused tile from the key that lands on it, the top section following at the rest', async () => {
+    const { keys } = mount({}, { 'movie/top': [card('1', { name: 'One' }), card('2', { name: 'Two' }), card('3', { name: 'Three' })] });
+    await vi.advanceTimersByTimeAsync(0);
+    const count = (name: string) => screenText().split(name).length - 1;
+    expect(count('One')).toBe(3); // the top section, the widened view (no logo: its name) and the row's other view, shut
+    keys.press(RIGHT, false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(count('Two')).toBe(1); // wide at once; the top section still shows the first
+    expect(count('One')).toBe(2); // which closes where it was, its view staying on it
     await vi.advanceTimersByTimeAsync(REST_MS);
-    expect(posters()).toBe(1); // a title without a poster has none to dissolve
+    expect(count('Two')).toBe(2);
+    keys.press(RIGHT, false);
+    keys.press(LEFT, false);
     keys.press(LEFT, false);
     await vi.advanceTimersByTimeAsync(REST_MS);
-    expect(posters()).toBe(2);
+    expect(count('One')).toBe(2);
   });
 
   it('widens one tile of a long row, the tiles far off the screen simply placed', async () => {

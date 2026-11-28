@@ -1,13 +1,13 @@
 /** @jsxImportSource @solidtv/solid */
-// What a tile shows widened to 16:9 at rest: the backdrop, a shade at its foot, the logo or name. One per
-// row, made once and moved to the tile that widens: tiles themselves stay posters, so a row is a third
+// What a tile shows widened to 16:9: the backdrop, a shade at its foot, the logo or name. Two per row
+// (slots.ts), made once and moved to the tile that widens: tiles themselves stay posters, so a row is a third
 // of the nodes, and nothing is made at a rest. The widening is a reveal on the GPU: the backdrop is drawn
 // at its own scale and more of it is shown as the tile grows (cover, anchored left), never stretched; its
 // rounded corner travels with the edge. The tile opens on its picture: a backdrop that is ready is whole
 // from the first frame, and the poster, drawn again on top, dissolves into it. Fading a ready picture in
 // showed an empty widened tile first, which reads as loading.
 import { Show, Text, View, type ElementNode } from '@solidtv/solid';
-import { createEffect, createSignal, on } from 'solid-js';
+import { createEffect, createRenderEffect, createSignal, on, untrack } from 'solid-js';
 import { smallBackdrop } from '../../shared/catalog/backdrop';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { Progress } from '../../ui/browse/Tile';
@@ -78,10 +78,12 @@ function Picture(props: { src: string | undefined; open: boolean; w: number }) {
 }
 
 export interface WideProps {
-  /** The title last widened in this row: it stays while the tile closes. */
+  /** The title of the tile this view is on: it stays while the tile closes. */
   card: TitleCard;
-  /** Where its tile's poster sits in the row (design units). */
+  /** Where its tile's poster sits in the row now (design units): the view travels there with the tile. */
   x: number;
+  /** Where that tile was when the view took it. */
+  from: number;
   open: boolean;
   progress?: Progress | undefined;
   image: Image;
@@ -90,7 +92,21 @@ export interface WideProps {
 export function Wide(props: WideProps) {
   const w = () => (props.open ? SIZE.tileWideWidth : SIZE.tileWidth);
   const images = () => wideImages(props.card, props.image);
+  let root: ElementNode | undefined;
   let poster: ElementNode | undefined;
+  // On another tile: the view starts where that tile is and travels with it, as its own tile does when it
+  // stands aside. Set by hand: the place it leaves is not where it starts from.
+  createRenderEffect(
+    on(
+      () => [props.card.id, props.x] as const,
+      ([id, x], was) => {
+        if (!was) return; // made at its place
+        const view = root as ElementNode;
+        if (was[0] !== id) (view.lng as { x: number }).x = props.from;
+        view.x = x;
+      },
+    ),
+  );
   createEffect(
     on(
       () => props.open,
@@ -105,7 +121,7 @@ export function Wide(props: WideProps) {
     ),
   );
   return (
-    <View x={props.x} h={SIZE.tileHeight}>
+    <View ref={(node) => (root = node)} x={untrack(() => props.x)} h={SIZE.tileHeight} transition={{ x: widen }}>
       {/* The small backdrop, fetched ahead, under the full one: a widened tile is never part empty. */}
       <Picture src={images().small} open={props.open} w={w()} />
       <Picture src={images().backdrop} open={props.open} w={w()} />

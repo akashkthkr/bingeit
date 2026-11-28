@@ -14,6 +14,7 @@ import type { Hint } from '../images/hint';
 import { textStyle } from '../text';
 import { Hero, heroImages } from './Hero';
 import { Tile } from './Tile';
+import { NO_SLOTS, nextSlots, type Slots } from './slots';
 import { Wide, wideImages } from './Wide';
 
 const slide = { duration: SLIDE_MS, easing: EASE };
@@ -65,11 +66,12 @@ export function Rows(props: RowsProps) {
 function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBrowseState>; props: RowsProps }) {
   const { line, i, state, props } = p;
   const step = state.stepOf(line);
-  const wide = state.restedIn(line, i);
+  const wide = state.wideIn(line, i);
   const top10 = line.spec.type === 'top10';
-  /** The tile last widened in this row (the first until then): the row's Wide stays on it while it closes. */
-  const last = createMemo<number>((before) => (wide() >= 0 ? wide() : before), 0);
-  const lastCard = () => (line.grid ? undefined : line.items?.[last()]);
+  /** Where a tile sits in the row: past the wide one, it stands aside. */
+  const place = (c: number, aside: boolean) => c * step + (aside ? LAYOUT.wideExtra : 0);
+  /** The row's two widened views: one opens on the focused tile as the other closes on the tile focus left. */
+  const views = createMemo<Slots>((was) => nextSlots(was, wide()), NO_SLOTS);
   return (
     <View y={state.tops()[i()] as number} w={CANVAS.width} h={SIZE.rowHeight} alpha={i() < state.r() ? 0 : 1} transition={{ alpha: fade }}>
       <Show when={line.title}>
@@ -94,7 +96,7 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
                 {(card, c) => (
                   <Tile
                     card={card}
-                    x={c() * step + (wide() >= 0 && c() > wide() ? LAYOUT.wideExtra : 0)}
+                    x={place(c(), wide() >= 0 && c() > wide())}
                     wide={wide() === c()}
                     near={Math.abs(c() - state.col(line)) <= NEAR_TILES}
                     rank={top10 ? c() + 1 : undefined}
@@ -106,8 +108,27 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
               </For>
             )}
           </Show>
-          {/* Over the tiles: the row's one widened view, on the tile that rests. */}
-          <Show when={lastCard()}>{(card) => <Wide card={card()} x={last() * step + (top10 ? SIZE.rankWidth : 0)} open={wide() >= 0} progress={props.progressOf?.(card())} image={props.image} />}</Show>
+          {/* Over the tiles: what the focused tile shows wide, and what the one before it showed, closing. */}
+          <For each={[0, 1] as const}>
+            {(k) => {
+              const slot = () => views().slots[k];
+              const rank = top10 ? SIZE.rankWidth : 0;
+              return (
+                <Show when={line.grid ? undefined : line.items?.[slot().col]}>
+                  {(card) => (
+                    <Wide
+                      card={card()}
+                      x={rank + place(slot().col, wide() >= 0 && slot().col > wide())}
+                      from={rank + place(slot().col, slot().aside)}
+                      open={slot().open}
+                      progress={props.progressOf?.(card())}
+                      image={props.image}
+                    />
+                  )}
+                </Show>
+              );
+            }}
+          </For>
         </View>
         {/* The focus ring, drawn once and still: the focused tile always sits here (the strip slides under it). */}
         <Show when={state.isFocusedRow(i())}>

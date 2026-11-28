@@ -194,14 +194,6 @@ export function createBrowseState(props: BrowseStateProps) {
    * owner: "as soon as I press right and left the select should zoom"). The tiles after it stand aside. */
   const wideIn = (line: Line, i: () => number) => createMemo(() => (!line.grid && r() === i() && line.items?.length ? col(line) : -1));
 
-  /** The same, but only once focus has rested there (the WebGL rows, until their widened view can follow
-   * every key). Changes when focus settles or leaves, so the tiles' positions do not follow every key. */
-  const restedIn = (line: Line, i: () => number) =>
-    createMemo(() => {
-      const at = settled().at;
-      return !line.grid && at !== undefined && at === where() && at.startsWith(`${i()}:`) ? Number(at.slice(at.indexOf(':') + 1)) : -1;
-    });
-
   /** The titles one key away from where focus rested: each side, and where Up and Down would land. */
   const neighbours = (): TitleCard[] => {
     const at = settled().at;
@@ -233,5 +225,5 @@ export function createBrowseState(props: BrowseStateProps) {
   const offset = () => (r() < 0 ? 0 : (tops()[r()] as number));
   const stepOf = (line: Line) => (line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep);
 
-  return { rows, tops, r, col, where, settled, aimed, calm, settledBadges, neighbours, inReach, isFocused, isFocusedRow, resting, wideIn, restedIn, offset, stepOf, key };
+  return { rows, tops, r, col, where, settled, aimed, calm, settledBadges, neighbours, inReach, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
 }
