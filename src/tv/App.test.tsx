@@ -24,7 +24,22 @@ afterEach(() => {
 });
 
 describe('TvApp', () => {
-  it('asks the page for no preview while trailers do not play by themselves (AUTOPLAY_TRAILERS)', async () => {
+  it('asks the page for no preview while trailers do not play by themselves (AUTOPLAY_TRAILERS, HOME_PREVIEWS off)', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn((url: string) => (url.includes('/catalog/movie/top') ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt7', name: 'Tenet', trailers: [{ source: 'yt7' }] }] }))) : Promise.reject(new Error('offline'))));
+    const all: SurfaceEvent[] = [];
+    dispose = renderTv(() => (
+      <Keys.Provider value={createKeyHub(() => 0)}>
+        <TvApp homePreviews={false} storage={() => ({ getItem: () => null }) as never} shown={() => ({ screen: { kind: 'tabs' }, keys: true })} stacked={() => []} film={() => ({})} previewing={() => false} said={() => undefined} send={(event) => all.push(event)} request={vi.fn()} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
+      </Keys.Provider>
+    ));
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS + 1000);
+    expect(screenText()).toContain('Tenet');
+    expect(all.filter((event) => event.type === 'preview' && event.spot)).toEqual([]);
+    vi.useRealTimers();
+  });
+
+  it("asks for Home's previews alone when only they play by themselves (HOME_PREVIEWS)", async () => {
     vi.useFakeTimers();
     const fetch = vi.fn((url: string) => (url.includes('/catalog/movie/top') ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt7', name: 'Tenet', trailers: [{ source: 'yt7' }] }] }))) : Promise.reject(new Error('offline'))));
     const all: SurfaceEvent[] = [];
@@ -35,7 +50,7 @@ describe('TvApp', () => {
     ));
     await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS + 1000);
     expect(screenText()).toContain('Tenet');
-    expect(all.filter((event) => event.type === 'preview' && event.spot)).toEqual([]);
+    expect(all.filter((event) => event.type === 'preview' && event.spot)).toContainEqual(expect.objectContaining({ spot: expect.objectContaining({ card: expect.objectContaining({ id: 'tt7' }) }) }));
     vi.useRealTimers();
   });
 

@@ -22,6 +22,14 @@ export const PREVIEW_REST_MS = 2500;
  */
 export const AUTOPLAY_TRAILERS = false;
 /**
+ * Home's tiles play their trailers by themselves all the same (2026-11-28, the product owner: Home "WITH
+ * PREVIEWS"). Measured on the TV that day, frame by frame: only loading a new trailer costs (the page's
+ * thread held 1.1-1.6 s in blocks of up to ~300 ms, and one frame gap of ~200 ms as the TV starts its
+ * video); hiding, pausing, moving and resuming one cost nothing (under 50 ms). So a trailer loads only
+ * once focus has rested (PREVIEW_REST_MS), hidden until it plays, and moving on only pauses and hides it.
+ */
+export const HOME_PREVIEWS = true;
+/**
  * The top section follows focus once it rests this long: skimming along a row then changes only the
  * tiles, as smooth TV interfaces do. (The focused tile itself widens from the key.)
  */

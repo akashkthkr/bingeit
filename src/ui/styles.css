@@ -142,8 +142,9 @@ img.fade.still { transition: none; }
 .wide-logo { position: absolute; left: 28px; bottom: 26px; max-width: 380px; max-height: 110px; object-fit: contain; object-position: left bottom; }
 .wide-name { position: absolute; left: 28px; right: 28px; bottom: 24px; font-family: var(--display); font-weight: 800; font-size: 48px; line-height: 1; }
 .wide-tag { position: absolute; right: 14px; top: 14px; padding: 4px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.6); font-size: 16px; font-weight: 700; letter-spacing: 1px; }
-.yt { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 600ms ease-out; }
-.yt.on { opacity: 1; }
+/* Hidden (not only transparent) until it plays: YouTube's player starts with less work when nothing of it is drawn (measured on the TV, 2026-11-28). */
+.yt { position: absolute; inset: 0; overflow: hidden; opacity: 0; visibility: hidden; transition: opacity 600ms ease-out, visibility 0s 600ms; }
+.yt.on { opacity: 1; visibility: visible; transition: opacity 600ms ease-out, visibility 0s; }
 /* A little larger than the box: letterboxed trailers (2.39:1) fill the 16:9 tile. */
 /* Exactly the box, never bigger or transformed: the TV draws the video on its own layer, ignoring clipping. */
 .yt iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }

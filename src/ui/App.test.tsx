@@ -125,7 +125,7 @@ describe('App', () => {
     await vi.advanceTimersByTimeAsync(600);
     expect(screen.queryByTestId('splash')).toBeNull();
     await vi.advanceTimersByTimeAsync(PLAYER_QUIET_MS);
-    expect(screen.getByTestId('preview-spot').querySelector('iframe')).toBeNull(); // trailers do not play by themselves: no player until one is asked for
+    expect(screen.getByTestId('preview-spot').querySelector('iframe')).not.toBeNull(); // Home's trailers play by themselves (HOME_PREVIEWS): the player loads once the app is up and still
     // The tabs and their top bar are the worker's: one screen to the page, which draws nothing for them and
     // does not know which tab is selected. The remote is theirs once the launch screen has gone.
     // It is told once of each change: not again when the launch screen, already fading, is gone.
