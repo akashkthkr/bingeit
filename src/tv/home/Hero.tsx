@@ -3,7 +3,7 @@
 // the GPU: the backdrop, faded into the page by quads with corner colours (blended like CSS gradients,
 // and batched, unlike a gradient shader), then the text.
 import { For, Show, Text, View, type ElementNode } from '@solidtv/solid';
-import { createEffect, createMemo, on } from 'solid-js';
+import { createEffect, createMemo, createSignal, on } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import { KIND_NAME, runtimeText } from '../../ui/browse/describe';
 import { EASE } from '../../ui/design/motion';
@@ -41,37 +41,68 @@ export function heroImages(card: TitleCard, image: Image): { art: string[]; logo
 }
 
 /** Made once, then follows the title: a new title changes its text and images in place (making a hero
- * anew at each rest cost the TV 60-90 ms), fading its backdrop in and its text up. */
+ * anew at each rest cost the TV 60-90 ms), dissolving its backdrop from the last one and fading its text
+ * up. A ready picture never fades in from nothing (the product owner reads that as loading): the
+ * backdrop has two layers, the new title's drawn over the last one's, which goes once it is covered. */
 export function Hero(props: { card: TitleCard; badges?: string[] | undefined; image: Image }) {
   const artX = CANVAS.width - SIZE.heroArtWidth;
   const images = createMemo(() => heroImages(props.card, props.image));
-  let art: ElementNode | undefined;
+  // The backdrop's two layers: the title each shows. The first shows the hero's first title.
+  const [first, setFirst] = createSignal<TitleCard | undefined>(props.card);
+  const [second, setSecond] = createSignal<TitleCard | undefined>(undefined);
+  const shows = [first, second] as const;
+  const layers: ElementNode[] = [];
+  /** Each layer's running fade, stopped when the layer's part changes. */
+  const fades: Array<{ stop(): unknown } | undefined> = [undefined, undefined];
+  let front = 0;
   let info: ElementNode | undefined;
   const rise = (node: ElementNode) => node.animate({ alpha: 1, y: SIZE.heroInfoTop }, { duration: RISE.duration, easing: EASE }).start();
-  const fadeIn = (node: ElementNode) => node.animate({ alpha: ALPHA.heroArt }, { duration: ART_FADE_MS }).start();
+  const fadeIn = (node: ElementNode) => node.animate({ alpha: 1 }, { duration: ART_FADE_MS }).start();
   createEffect(
     on(
       () => props.card.id,
       () => {
-        // Both exist by now: the effect waits for the first change, after the hero is made.
-        const [text, backdrop] = [info as ElementNode, art as ElementNode];
+        // All exist by now: the effect waits for the first change, after the hero is made.
+        const text = info as ElementNode;
         text.alpha = 0;
         text.y = SIZE.heroInfoTop + RISE.distance;
         rise(text);
-        backdrop.alpha = 0;
-        fadeIn(backdrop);
+        const back = 1 - front;
+        const [incoming, outgoing] = [layers[back] as ElementNode, layers[front] as ElementNode];
+        fades[back]?.stop();
+        fades[front]?.stop();
+        (back === 0 ? setFirst : setSecond)(props.card);
+        incoming.zIndex = 1;
+        outgoing.zIndex = 0;
+        incoming.alpha = 0;
+        fades[back] = incoming.animate({ alpha: 1 }, { duration: ART_FADE_MS }).start();
+        // Once covered, the last title's layer is not drawn at all.
+        fades[front] = outgoing.animate({ alpha: 0 }, { duration: 1, delay: ART_FADE_MS }).start();
+        front = back;
       },
       { defer: true },
     ),
   );
   return (
     <View w={CANVAS.width} h={SIZE.heroArtHeight}>
-      {/* In pieces, decoded at the size shown: each is copied to the GPU well within a frame. */}
-      <View ref={(node) => (art = node)} alpha={0} onCreate={fadeIn}>
-        <For each={PIECES}>
-          {([i, j], k) => <View x={artX + i * PIECE_W} y={j * PIECE_H} w={PIECE_W} h={PIECE_H} src={images().art[k()] ?? ''} />}
+      {/* In pieces, decoded at the size shown: each is copied to the GPU well within a frame. Drawn whole,
+          under the page's colour at the rest of the backdrop's alpha: the same pixels as the backdrop drawn
+          at its alpha, and two of them dissolve into each other without a dip. */}
+      <View alpha={0} onCreate={fadeIn}>
+        <For each={[0, 1] as const}>
+          {(layer) => (
+            <View ref={(node) => (layers[layer] = node)} alpha={layer === 0 ? 1 : 0}>
+              <Show when={shows[layer]()}>
+                {(card) => {
+                  const art = createMemo(() => heroImages(card(), props.image).art);
+                  return <For each={PIECES}>{([i, j], k) => <View x={artX + i * PIECE_W} y={j * PIECE_H} w={PIECE_W} h={PIECE_H} src={art()[k()] ?? ''} />}</For>;
+                }}
+              </Show>
+            </View>
+          )}
         </For>
       </View>
+      <View x={artX} w={SIZE.heroArtWidth} h={SIZE.heroArtHeight} color={COLOR.bg} alpha={1 - ALPHA.heroArt} />
       <View x={artX} w={SIZE.heroArtWidth * FADE_LEFT} h={SIZE.heroArtHeight} colorLeft={COLOR.bg} colorRight={clear(COLOR.bg)} />
       <View
         x={artX}
