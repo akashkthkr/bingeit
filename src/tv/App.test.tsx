@@ -24,6 +24,21 @@ afterEach(() => {
 });
 
 describe('TvApp', () => {
+  it('asks the page for no tile\'s preview while tiles play none (TILE_PREVIEWS)', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn((url: string) => (url.includes('/catalog/movie/top') ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt7', name: 'Tenet', trailers: [{ source: 'yt7' }] }] }))) : Promise.reject(new Error('offline'))));
+    const all: SurfaceEvent[] = [];
+    dispose = renderTv(() => (
+      <Keys.Provider value={createKeyHub(() => 0)}>
+        <TvApp storage={() => ({ getItem: () => null }) as never} shown={() => ({ screen: { kind: 'tabs' }, keys: true })} stacked={() => []} film={() => ({})} previewing={() => false} said={() => undefined} send={(event) => all.push(event)} request={vi.fn()} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
+      </Keys.Provider>
+    ));
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS + 1000);
+    expect(screenText()).toContain('Tenet');
+    expect(all.filter((event) => event.type === 'preview' && event.spot)).toEqual([]);
+    vi.useRealTimers();
+  });
+
   it('draws the tabs under their top bar while the page shows them, keeps which is selected and where focus is, and tells the page what happens; a screen\'s sheet and its messages are drawn here too', async () => {
     const fetch = vi.fn((url: string) =>
       url.includes('/catalog/movie/top')
@@ -55,7 +70,7 @@ describe('TvApp', () => {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} said={() => undefined} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} now={() => new Date(2026, 10, 27, 14, 5)} />
+        <TvApp tilePreviews storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} said={() => undefined} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} now={() => new Date(2026, 10, 27, 14, 5)} />
       </Keys.Provider>
     ));
     const press = (...codes: number[]) => codes.forEach((code) => keys.press(code, false));

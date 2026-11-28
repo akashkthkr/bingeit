@@ -13,6 +13,13 @@
  */
 export const PREVIEW_REST_MS = 2500;
 /**
+ * Whether a tile that focus rests on plays its trailer (Home, the kind tabs, a title page's More like this).
+ * Off since 2026-11-28: on the TV every preview's start stalled the screen 0.2-1 s (YouTube's player on the
+ * page's thread, its video starting under the canvas), and the next keys of a browse ran into it: press to
+ * frame up to 975 ms with previews, under 70 ms without. A title page's trailer behind its info still plays.
+ */
+export const TILE_PREVIEWS = false;
+/**
  * The top section follows focus once it rests this long: skimming along a row then changes only the
  * tiles, as smooth TV interfaces do. (The focused tile itself widens from the key.)
  */

@@ -34,6 +34,7 @@ import { createRemoteFilm } from './player/remote-film';
 import { TopBar } from './shell/TopBar';
 import { Problem } from './Problem';
 import type { AppDeps } from './start';
+import { TILE_PREVIEWS } from '../ui/design/motion';
 import { Starting } from './starting/Starting';
 import { PersonPage } from './title/PersonPage';
 import { TitlePage } from './title/TitlePage';
@@ -45,6 +46,7 @@ const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
 
 export function TvApp(deps: AppDeps) {
+  const tilePreviews = () => deps.tilePreviews ?? TILE_PREVIEWS;
   const catalog = deps.catalog ?? rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(deps.engine.log)), deps.engine.log));
   // The page's screens write what is watched, kept and liked: read anew each time the page sends its storage.
   const mine = createMemo(() => ({ history: createHistory(deps.storage()), library: createLibrary(deps.storage()) }));
@@ -83,7 +85,9 @@ export function TvApp(deps: AppDeps) {
   // Each screen says where its preview would play; the page hears of the shown one's (none while covered).
   const [spots, setSpots] = createSignal<Record<string, PreviewSpot | undefined>>({});
   createEffect(() => {
-    const spot = spots()[shown() as string];
+    const asked = spots()[shown() as string];
+    // A tile's preview only where tiles play them (TILE_PREVIEWS); a title page's backdrop trailer always.
+    const spot = asked && (asked.backdrop || tilePreviews()) ? asked : undefined;
     deps.send({ type: 'preview', ...(spot ? { spot: { ...spot, card: plain(spot.card) } } : {}) });
   });
 
