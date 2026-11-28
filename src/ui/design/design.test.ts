@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS, COLOR, LAYOUT, SIZE, applyDesign, cssColor, designProperties, u } from './tokens';
+import { CANVAS, CANVAS_FACES, COLOR, LAYOUT, SIZE, TYPE, applyDesign, canvasFace, canvasFont, cssColor, designProperties, u } from './tokens';
 import { designUnits, toUnits } from './units';
 
 describe('design tokens', () => {
@@ -55,5 +55,14 @@ describe('design units in the stylesheet', () => {
     plugin.Declaration(plain);
     expect(plain.value).toBe('opacity 300ms');
     expect(designUnits.postcss).toBe(true);
+  });
+
+  it('names the faces the worker draws with on a canvas: a family with optical sizes at the size drawn', () => {
+    expect(canvasFace(TYPE.episodeNumber)).toEqual({ family: 'Bricolage Grotesque', name: 'Bricolage Grotesque opsz 40', opsz: 40 });
+    expect(canvasFace(TYPE.rank)?.opsz).toBe(96); // no further than the font goes
+    expect(canvasFace(TYPE.meta)).toBeUndefined(); // a family without them
+    expect(canvasFont(TYPE.episodeNumber)).toBe('800 40px "Bricolage Grotesque opsz 40"');
+    expect(canvasFont(TYPE.meta)).toBe('400 26px "Manrope"');
+    expect(CANVAS_FACES.map((face) => face.name)).toEqual(['Bricolage Grotesque opsz 96', 'Bricolage Grotesque opsz 40']);
   });
 });

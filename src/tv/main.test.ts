@@ -25,18 +25,32 @@ describe('the worker entry', () => {
     ]);
     // What the page shows, and its storage when it has changed, reach the app as they come.
     const link = vi.mocked(startApp).mock.calls[0]?.[3] as PageLink;
-    expect([link.shown(), link.stored()]).toEqual([{ tab: null, keys: false }, undefined]);
-    send({ type: 'show', tab: 'home', keys: true });
-    expect([link.shown(), link.stored()]).toEqual([{ tab: 'home', keys: true }, undefined]);
-    send({ type: 'show', tab: null, keys: false, storage: { a: '1' } });
-    expect([link.shown(), link.stored()]).toEqual([{ tab: null, keys: false }, { a: '1' }]);
-    // A sheet of choices is asked of the page, and its answer (or its closing) comes back.
+    const home = { kind: 'tab', tab: 'home' };
+    expect([link.shown(), link.stored()]).toEqual([{ screen: null, keys: false }, undefined]);
+    send({ type: 'show', screen: home, keys: true });
+    expect([link.shown(), link.stored()]).toEqual([{ screen: home, keys: true }, undefined]);
+    send({ type: 'show', screen: null, keys: false, storage: { a: '1' } });
+    expect([link.shown(), link.stored()]).toEqual([{ screen: null, keys: false }, { a: '1' }]);
+    // A title's page is stacked from when the page first shows it until it drops it.
+    const title = { kind: 'title', key: 'title-1', card: { id: 'tt1', kind: 'movie', name: 'Dune' }, bandwidthBps: 1 };
+    expect(link.stacked()).toEqual([]);
+    send({ type: 'show', screen: title, keys: true });
+    send({ type: 'show', screen: title, keys: false }); // shown again: still one
+    expect(link.stacked()).toEqual([title]);
+    expect(link.shown()).toEqual({ screen: title, keys: false });
+    send({ type: 'drop', key: 'title-1' });
+    expect(link.stacked()).toEqual([]);
+    // Whether the trailer preview asked for is playing.
+    expect(link.previewing()).toBe(false);
+    send({ type: 'previewing', on: true });
+    expect(link.previewing()).toBe(true);
+    // Something is asked of the page (a sheet of choices), and its answer (or its closing) comes back.
     const sheet = { title: 'Genre', sub: '', options: [], current: null };
-    const first = link.ask(sheet);
+    const first = link.request({ type: 'sheet', sheet });
     expect(scope.postMessage).toHaveBeenCalledWith({ type: 'sheet', sheet });
     send({ type: 'answer', answer: { picked: 'Drama' } });
     expect(await first).toEqual({ picked: 'Drama' });
-    const second = link.ask(sheet);
+    const second = link.request({ type: 'sheet', sheet });
     send({ type: 'answer' });
     expect(await second).toBeUndefined();
     send({ type: 'answer' }); // none asked: ignored

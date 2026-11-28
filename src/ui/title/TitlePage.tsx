@@ -6,8 +6,8 @@ import { LAYOUT, SIZE, u } from '../design/tokens';
 import { progressOf } from '../history/progress';
 import { useKeys } from '../remote/use-keys';
 import { Trailers } from '../trailer/availability';
-import { Sheet } from '../shell/Sheet';
-import { seasonName, watched, type VersionChoice, type VersionOption } from './model';
+import { Sheet, versionRight } from '../shell/Sheet';
+import { seasonName, watched, type VersionChoice } from './model';
 import { faceColour, initials } from './PersonPage';
 import { VERSIONS_SUB, createTitleState, versionsTitle, type TitleStateProps } from './title-state';
 
@@ -16,26 +16,6 @@ export { BACKDROP_TRAILER_REST_MS } from './title-state';
 export interface TitlePageProps extends TitleStateProps {
   /** The trailer, muted, behind the info after a rest. */
   preview?: ((card: TitleCard, active?: () => boolean) => JSX.Element) | undefined;
-}
-
-/** What a version shows on the right of its line: its size and sharing, and dots for how well it is shared. */
-export function versionRight(o: Pick<VersionOption, 'detail' | 'dots'>): JSX.Element {
-  if (!o.detail) return undefined;
-  return (
-    <>
-      {o.detail}
-      <Show when={o.dots}>
-        <br />
-      </Show>
-      <Show when={o.dots}>
-        {(dots) => (
-          <span class="dots">
-            <For each={[1, 2, 3, 4]}>{(n) => <i classList={{ on: n <= dots() }} />}</For>
-          </span>
-        )}
-      </Show>
-    </>
-  );
 }
 
 /** A title's page: backdrop and info, then seasons and episodes, cast and crew, and more like it. */

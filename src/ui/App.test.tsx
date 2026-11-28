@@ -4,7 +4,7 @@ import type { Catalog } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
 import { STORE_KEY, createTrailerAvailability } from './trailer/availability';
 import type { SurfaceEvent } from '../shared/host-protocol';
-import { App, SPLASH_MAX_MS, SPLASH_MS, badgeTarget } from './App';
+import { App, DEFAULT_BANDWIDTH_BPS, SPLASH_MAX_MS, SPLASH_MS, badgeTarget } from './App';
 import { progressOf } from './history/progress';
 import type { VideoPlayer } from './player/video-player';
 import { createHistory } from './history/history';
@@ -100,7 +100,7 @@ describe('App', () => {
   it('in the WebGL build, leaves Home to the canvas under the page and acts on what happens there', async () => {
     const listeners: Array<(event: SurfaceEvent) => void> = [];
     const say = (event: SurfaceEvent) => listeners.forEach((listener) => listener(event));
-    const surface = { show: vi.fn(), hide: vi.fn(), answer: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => {})) };
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => {})) };
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} />);
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false); // until the worker has Home's first row
@@ -109,17 +109,42 @@ describe('App', () => {
     say({ type: 'ready' });
     await vi.advanceTimersByTimeAsync(600);
     expect(screen.queryByTestId('splash')).toBeNull();
-    expect(surface.show).toHaveBeenLastCalledWith('home', true);
+    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'home' }, true);
     say({ type: 'up' }); // focus to the top bar
-    expect(surface.show).toHaveBeenLastCalledWith('home', false);
+    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'home' }, false);
     expect(document.querySelector('.tab.focused')?.textContent).toBe('Home');
     press(RIGHT); // along the top bar: Movies is the worker's too
-    expect(surface.show).toHaveBeenLastCalledWith('movies', false);
+    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'movies' }, false);
     press(LEFT);
     say({ type: 'open', card });
     await tick();
-    expect(surface.hide).toHaveBeenCalledWith('home'); // the title's page covers the canvas
-    expect(visible()?.textContent).toContain('Inception');
+    // The title's page is the worker's too: stacked over the tab, told apart by its key.
+    expect(surface.hide).toHaveBeenCalledWith({ kind: 'tab', tab: 'home' });
+    const title = { kind: 'title', key: 'title-1', card, bandwidthBps: DEFAULT_BANDWIDTH_BPS };
+    expect(surface.show).toHaveBeenLastCalledWith(title, true);
+    expect(visible()?.textContent).toBe(''); // the page draws nothing for it
+    // What it asks for is done by the page: a message, a person's titles, another title, the trailer, playing.
+    say({ type: 'toast', message: 'Added Inception to My List' });
+    expect(document.querySelector('.toast')?.textContent).toBe('Added Inception to My List');
+    say({ type: 'person', person: { name: 'Elliot Page', role: 'Actor' } });
+    await tick();
+    expect(visible()?.textContent).toContain('Elliot Page');
+    press(BACK);
+    say({ type: 'open', card: { ...card, id: 'tt2', name: 'Tenet' } });
+    expect(surface.show).toHaveBeenLastCalledWith({ ...title, key: 'title-2', card: { ...card, id: 'tt2', name: 'Tenet' } }, true);
+    say({ type: 'back' });
+    expect(surface.drop).toHaveBeenLastCalledWith('title-2');
+    expect(surface.show).toHaveBeenLastCalledWith(title, true);
+    say({ type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [], trailers: ['yt1'] }, playLabel: 'Play the film' });
+    await tick();
+    expect(visible()?.querySelector('.trailer-page')).not.toBeNull();
+    press(DOWN); // from the bar to the buttons
+    press(DOWN);
+    press(OK); // its Play button: the title's page is told to play
+    expect(surface.answer).toHaveBeenLastCalledWith({ picked: 'play' });
+    say({ type: 'play', request: { card, playKey: card.id, title: card.name, magnet: 'magnet:?xt=urn:btih:abc', release: 'r', subtitles: { kind: 'movie', id: card.id } } });
+    await tick();
+    expect(visible()?.querySelector('.starting')).not.toBeNull();
   });
 
   it('shows the failure when the engine does not start', async () => {

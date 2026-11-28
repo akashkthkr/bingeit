@@ -29,7 +29,7 @@ import type { TabId } from './shell/Nav';
 import { Shell } from './shell/Shell';
 import type { Surface } from '../host/host';
 import { PreviewLayer } from './gl/PreviewLayer';
-import { SurfaceTab } from './gl/SurfaceTab';
+import { SurfaceScreen } from './gl/SurfaceScreen';
 import { Splash } from './shell/Splash';
 import { Toast, createToasts } from './shell/Toast';
 
@@ -159,7 +159,7 @@ export function App(props: AppProps) {
     const open = (card: TitleCard) => push({ kind: 'detail', card });
     if (id === 'search') return <Search catalog={props.catalog} recent={recent} onSearched={(q) => props.library.addSearch(q)} onOpen={open} onUp={onUp} />;
     // The WebGL build: the worker draws every browse tab on the canvas under the page.
-    if (props.surface) return <SurfaceTab id={id} surface={props.surface} onUp={onUp} onOpen={open} onResume={resume} onReady={id === 'home' ? () => setHomeReady(true) : undefined} />;
+    if (props.surface) return <SurfaceScreen screen={{ kind: 'tab', tab: id }} surface={props.surface} onUp={onUp} onOpen={open} onResume={resume} onReady={id === 'home' ? () => setHomeReady(true) : undefined} />;
     if (id === 'mylist') {
       const listed = () => kept().filter((c) => props.library.inList(c.id));
       const empty = (
@@ -302,22 +302,36 @@ export function App(props: AppProps) {
   }
   onCleanup(() => document.body.classList.remove('playing'));
 
+  /** Title pages opened so far: each one the worker draws is told apart by its number. */
+  let titles = 0;
+
   function screen(entry: Entry): JSX.Element {
     switch (entry.kind) {
       case 'shell':
-        return (
-          <>
-            <Shell content={tab} now={props.now} />
-            {/* The WebGL build: trailer previews play in one kept player, over the tile the worker draws. */}
-            <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} />}</Show>
-          </>
-        );
+        return <Shell content={tab} now={props.now} />;
       case 'detail':
+        // The WebGL build: the worker draws the title's page; what it asks for is done here.
+        if (props.surface) {
+          // Made once: the worker tells its title pages apart by this key.
+          const titleScreen = { kind: 'title' as const, key: `title-${++titles}`, card: entry.card, bandwidthBps: bandwidth() };
+          return (
+            <SurfaceScreen
+              screen={titleScreen}
+              surface={props.surface}
+              onOpen={(card) => push({ kind: 'detail', card })}
+              onBack={pop}
+              onPlay={play}
+              onPerson={(person) => push({ kind: 'person', person })}
+              onToast={toasts.show}
+              onTrailer={(title, playLabel, playTitle) => push({ kind: 'trailer', title, playLabel, play: playTitle })}
+            />
+          );
+        }
         return (
           <TitlePage
             catalog={props.catalog}
             card={entry.card}
-            bandwidthBps={props.bandwidthBps ?? DEFAULT_BANDWIDTH_BPS}
+            bandwidthBps={bandwidth()}
             watching={watching().find((e) => e.card.id === entry.card.id)}
             library={props.library}
             toast={toasts.show}
@@ -405,6 +419,8 @@ export function App(props: AppProps) {
           )}
         </Match>
         <Match when={!health.loading}>
+          {/* The WebGL build: trailer previews play in one kept player, over or under what the worker draws. */}
+          <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} />}</Show>
           <For each={stack()}>
             {(entry, i) => {
               const top = () => i() === stack().length - 1 && splash() !== 'on';

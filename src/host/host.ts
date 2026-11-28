@@ -1,7 +1,7 @@
-// The page's side of the canvas (docs/tv-rendering.md): it hands the canvas to the worker that draws the
-// browse tabs, tells it which tab is on screen and whether it has the remote, forwards the remote while
+// The page's side of the canvas (docs/tv-rendering.md): it hands the canvas to the worker that draws on
+// it, tells it which of its screens is on top and whether it has the remote, forwards the remote while
 // it has, keeps localStorage for it, and passes on what happens there.
-import type { BrowseTabId, SheetAnswer, SurfaceEvent, ToHost, ToWorker } from '../shared/host-protocol';
+import { screenId, type ScreenAsk, type SheetAnswer, type SurfaceEvent, type ToHost, type ToWorker } from '../shared/host-protocol';
 import { actionFor } from '../ui/remote/keys';
 
 export interface WorkerLike {
@@ -24,13 +24,17 @@ export interface HostDeps {
 
 /** The canvas under the page, as the page's screens use it. */
 export interface Surface {
-  /** This tab is on screen; `keys` when focus is in it. */
-  show(tab: BrowseTabId, keys: boolean): void;
-  /** This tab left the screen: nothing is drawn unless another has been shown since. */
-  hide(tab: BrowseTabId): void;
+  /** This screen is on top; `keys` when focus is in it. */
+  show(screen: ScreenAsk, keys: boolean): void;
+  /** This screen left the top: nothing is drawn unless another has been shown since. */
+  hide(screen: ScreenAsk): void;
+  /** A stacked screen is gone for good (Back from it). */
+  drop(key: string): void;
   on(listener: (event: SurfaceEvent) => void): () => void;
-  /** The sheet a tab asked for was answered, or closed without a choice. */
+  /** What a screen asked for (a sheet, the full trailer) was answered, or closed without a choice. */
   answer(answer?: SheetAnswer): void;
+  /** Whether the trailer preview a screen asked for is playing now. */
+  previewing(on: boolean): void;
 }
 
 function snapshot(storage: Storage): Record<string, string> {
@@ -46,7 +50,7 @@ export function startHost(deps: HostDeps): Surface {
   const canvas = deps.canvas.transferControlToOffscreen();
   const first = snapshot(deps.storage);
   let sent = JSON.stringify(first);
-  let shown: BrowseTabId | undefined;
+  let shown: ScreenAsk | undefined;
   let keys = false;
   deps.canvas.style.visibility = 'hidden';
   deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: first, fonts: deps.fonts, atlases: deps.atlases, imagesThroughEngine: deps.imagesThroughEngine, dev: deps.dev }, [canvas]);
@@ -71,17 +75,17 @@ export function startHost(deps: HostDeps): Surface {
     const items = snapshot(deps.storage);
     const now = JSON.stringify(items);
     const storage = shown !== undefined && now !== sent ? ((sent = now), { storage: items }) : {};
-    deps.worker.postMessage({ type: 'show', tab: shown ?? null, keys, ...storage });
+    deps.worker.postMessage({ type: 'show', screen: shown ?? null, keys, ...storage });
     deps.canvas.style.visibility = shown === undefined ? 'hidden' : 'visible';
   };
   return {
-    show(tab, hasKeys) {
-      shown = tab;
+    show(screen, hasKeys) {
+      shown = screen;
       keys = hasKeys;
       tell();
     },
-    hide(tab) {
-      if (shown !== tab) return;
+    hide(screen) {
+      if (!shown || screenId(shown) !== screenId(screen)) return;
       shown = undefined;
       keys = false;
       tell();
@@ -90,6 +94,8 @@ export function startHost(deps: HostDeps): Surface {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
+    drop: (key) => deps.worker.postMessage({ type: 'drop', key }),
     answer: (answer) => deps.worker.postMessage({ type: 'answer', ...(answer ? { answer } : {}) }),
+    previewing: (on) => deps.worker.postMessage({ type: 'previewing', on }),
   };
 }

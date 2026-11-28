@@ -2,8 +2,8 @@
 // The worker's start: the renderer on the page's canvas, the fonts, storage, the remote, then the app.
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
-import type { BrowseTabId, InitMessage, SheetAnswer, SheetAsk, SurfaceEvent, ToHost } from '../shared/host-protocol';
-import { FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, sdfFace, type SdfFace } from '../ui/design/tokens';
+import type { InitMessage, ScreenAsk, SheetAnswer, SheetAsk, SurfaceEvent, TitleScreen, ToHost } from '../shared/host-protocol';
+import { CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, sdfFace, type SdfFace } from '../ui/design/tokens';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { registerFonts, type MakeFace } from './fonts';
 import { tabularAtlasUrl } from './fonts/tabular';
@@ -32,28 +32,37 @@ export interface WorkerScope {
   fetch(url: string, init?: RequestInit): Promise<Response>;
 }
 
-/** Which tab the page shows (none while another screen covers the canvas), and whether it has the remote. */
+/** Which screen the page shows (none while one of its own covers the canvas), and whether it has the remote. */
 export interface Shown {
-  tab: BrowseTabId | null;
+  screen: ScreenAsk | null;
   keys: boolean;
 }
 
 /** What the page tells the worker as it goes. */
 export interface PageLink {
   shown(): Shown;
+  /** The screens stacked over the tabs, oldest first. */
+  stacked(): TitleScreen[];
+  /** Whether the trailer preview asked for is playing now. */
+  previewing(): boolean;
   /** The page's storage, each time the page sends it anew. */
   stored(): Record<string, string> | undefined;
-  /** Offers choices in a sheet on the page; resolves with the one picked, or nothing when it was closed. */
-  ask(sheet: SheetAsk): Promise<SheetAnswer | undefined>;
+  /** Asks the page for something it answers (a sheet's choice, the full trailer's Play): resolves with the
+   * answer, or nothing when it was closed. */
+  request(event: SurfaceEvent): Promise<SheetAnswer | undefined>;
 }
 
 export interface AppDeps {
   /** The page's storage as last sent: what is watched, kept and liked. */
   storage(): Storage;
   shown(): Shown;
-  /** Tells the page what happened in a tab. */
+  stacked(): TitleScreen[];
+  previewing(): boolean;
+  /** Tells the page what happened in a screen. */
   send(event: SurfaceEvent): void;
+  /** Offers choices in a sheet on the page; resolves with the one picked, or nothing when it was closed. */
   ask(sheet: SheetAsk): Promise<SheetAnswer | undefined>;
+  request(event: SurfaceEvent): Promise<SheetAnswer | undefined>;
   /** Where to read an image from (see InitMessage.imagesThroughEngine), at the size it is shown. */
   image(url: string, hint?: Hint): string;
   /** Readies images ahead: decoded and on the GPU while the screen rests (images/prepare.ts). */
@@ -84,7 +93,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
     probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
   }
-  await registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace);
+  await registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES);
   const canvasFonts = Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
   const faces = SDF_FACES.filter((face) => init.atlases[`${face.file}.png`] && init.atlases[`${face.file}.json`]);
@@ -102,7 +111,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const send = (message: ToHost) => scope.postMessage(message);
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
-    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, send, ask: link.ask, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, previewing: link.previewing, send, ask: (sheet) => link.request({ type: 'sheet', sheet }), request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
   });
   return keys;
 }

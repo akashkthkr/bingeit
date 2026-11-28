@@ -34,6 +34,10 @@ export const COLOR = {
   progressShade: 0x000000e6,
   chipGround: 0x000000b3,
   progressTrack: 0xffffff40,
+  /** A title page's button; the shade over its backdrop once it scrolls; a person's initials. */
+  button: 0xffffff24,
+  titleShade: 0x0a0a10db,
+  onFace: 0xffffffff,
 } as const;
 
 /** Opacities: the hero's backdrop, under its fades, and a widened tile's foot shade. */
@@ -75,9 +79,29 @@ export const TYPE = {
   /** "Nothing matches these filters", and the line under it. */
   emptyStrong: { family: FONT.body, size: 30, weight: 700, spacing: 0, lineHeight: 1.5 },
   empty: { family: FONT.body, size: 30, weight: 400, spacing: 0, lineHeight: 1.5 },
-  /** The outlined number beside a Top 10 poster. */
+  /** A title page: Director and Starring, their names; a button, and the smaller words in it. */
+  peopleStrong: { family: FONT.body, size: 22, weight: 600, spacing: 0 },
+  people: { family: FONT.body, size: 22, weight: 400, spacing: 0 },
+  button: { family: FONT.body, size: 26, weight: 700, spacing: 0 },
+  buttonSmall: { family: FONT.body, size: 22, weight: 500, spacing: 0 },
+  /** Its header once scrolled: the name when the title has no logo, and the year beside it. */
+  compactName: { family: FONT.body, size: 40, weight: 700, spacing: 0 },
+  compactMeta: { family: FONT.body, size: 24, weight: 400, spacing: 0 },
+  /** An episode: its name, what it is about, and WATCHED on its still. */
+  episodeName: { family: FONT.body, size: 24, weight: 700, spacing: 0 },
+  episodeText: { family: FONT.body, size: 19, weight: 400, spacing: 0, lineHeight: 1.4 },
+  watched: { family: FONT.body, size: 16, weight: 800, spacing: 0 },
+  /** A person: initials, name and role. */
+  face: { family: FONT.display, size: 52, weight: 800, spacing: 0 },
+  personName: { family: FONT.body, size: 21, weight: 700, spacing: 0 },
+  personRole: { family: FONT.body, size: 18, weight: 400, spacing: 0 },
+  /** The outlined number beside a Top 10 poster; an episode's number on its still (both drawn on a canvas). */
   rank: { family: FONT.display, size: 420, weight: 800, spacing: -14, lineHeight: 1 },
+  episodeNumber: { family: FONT.display, size: 40, weight: 800, spacing: 0 },
 } as const;
+
+/** Type drawn on a canvas, not from the atlases: outlined, or with a shadow. */
+const DRAWN: ReadonlySet<string> = new Set(['rank', 'episodeNumber']);
 
 /**
  * The fonts' vertical metrics, read from the files by scripts/font-metrics.mjs. Lightning's text engine
@@ -118,15 +142,43 @@ export function sdfFace(type: { family: string; size: number; weight: number }):
   return face;
 }
 
-/** Every face the type tokens use, except the Top 10 ranks (drawn once on a canvas, outlined). */
+/** Every face the type tokens use, except what is drawn on a canvas (DRAWN). */
 export const SDF_FACES: SdfFace[] = [
   ...new Map(
     Object.entries(TYPE)
-      .filter(([key]) => key !== 'rank')
+      .filter(([key]) => !DRAWN.has(key))
       .map(([, type]) => sdfFace(type))
       .map((face) => [face.name, face] as const),
   ).values(),
 ];
+
+/** A family at one optical size, as the worker registers it for drawing on a canvas. */
+export interface CanvasFace {
+  /** The family the font file is known by, and the name of this cut of it. */
+  family: string;
+  name: string;
+  opsz: number;
+}
+
+/**
+ * The face a canvas in the worker draws a type with: for a family with optical sizes, a face of its own
+ * set to the size's shapes, so they never depend on whether the TV's engine picks them for a canvas as it
+ * does for the page (a desktop Chromium does; the TV's is not known to).
+ */
+export function canvasFace(type: { family: string; size: number }): CanvasFace | undefined {
+  const range = FONT_OPSZ[type.family];
+  if (!range) return undefined;
+  const opsz = Math.min(range[1], Math.max(range[0], type.size));
+  return { family: type.family, name: `${type.family} opsz ${opsz}`, opsz };
+}
+
+/** The CSS font of a type drawn on a canvas in the worker. */
+export function canvasFont(type: { family: string; size: number; weight: number }): string {
+  return `${type.weight} ${type.size}px "${canvasFace(type)?.name ?? type.family}"`;
+}
+
+/** Every face the worker registers for its canvases. */
+export const CANVAS_FACES: CanvasFace[] = [...DRAWN].map((key) => canvasFace(TYPE[key as keyof typeof TYPE])).filter((face): face is CanvasFace => face !== undefined);
 
 /** The weights each font file covers (variable fonts): a face registered without them would be faked bold. */
 export const FONT_WEIGHTS: Record<string, string> = { [FONT.body]: '400 800', [FONT.display]: '600 800', [FONT.logo]: '900' };
@@ -184,10 +236,54 @@ export const SIZE = {
   episodesHeight: 470,
   castHeight: 330,
   moreHeight: 560,
+  /** Its info: where it starts and how wide it runs; how far it rises as it leaves; the space above the
+   * description, the credits and the buttons; a line of credits. */
+  titleInfoTop: 150,
+  titleInfoWidth: 900,
+  titleInfoRise: 40,
+  titleDescLines: 4,
+  titleBlockGap: 16,
+  titlePeopleLine: 33,
+  titleButtonsTop: 34,
+  /** A button: its height, padding and corners; between its mark, words and smaller words; between buttons. */
+  buttonHeight: 72,
+  buttonPad: 30,
+  buttonRadius: 14,
+  buttonGap: 12,
+  buttonsGap: 14,
+  buttonIcon: 30,
+  /** The header once scrolled: where it sits, its logo's largest box, the space to the year. */
+  compactTop: 56,
+  compactLogoMaxWidth: 300,
+  compactLogoMaxHeight: 64,
+  compactGap: 24,
+  /** A section's title: the space above it, its height, the space below (the CSS: an h3's margins). */
+  sectionTitleMargin: 30,
+  sectionTitleHeight: 50,
+  /** The season chips: the space above them and between them. */
+  seasonsPad: 4,
+  seasonsGap: 12,
   /** An episode: its still (16:9) and the space to the next. */
   episodeWidth: 400,
   episodeStillHeight: 225,
   episodeGap: 22,
+  episodeRadius: 12,
+  episodeRing: 4,
+  /** On its still: the number's corner; WATCHED's corner and padding; the progress bar's inset. */
+  episodeNumberLeft: 14,
+  episodeNumberTop: 10,
+  watchedInset: 12,
+  watchedPadX: 10,
+  watchedPadY: 3,
+  episodeBarInset: 12,
+  /** Under its still: the space above the name and under it. */
+  episodeNameTop: 14,
+  episodeNameBottom: 6,
+  /** A person's circle: its size, the space above and below it, its ring when focused. */
+  faceSize: 150,
+  faceTop: 6,
+  faceBottom: 12,
+  faceRing: 5,
   /** A person in Cast & crew, and how many show before the row scrolls. */
   personWidth: 170,
   personGap: 28,
@@ -254,6 +350,10 @@ export const LAYOUT = {
   gridFirstHeight: SIZE.rowTitleHeight + 2 * SIZE.rowTitleMargin + SIZE.trackInset + SIZE.tileHeight + SIZE.gridGap,
   gridLineHeight: SIZE.trackInset + SIZE.tileHeight + SIZE.gridGap,
   /** From one line of search results to the next. */
+  /** A title page's sections slide up by this much when focus leaves the info. */
+  titleSectionsDrop: SIZE.titleSectionsPeek - SIZE.titleSectionsTop,
+  /** A section's content starts this far under its top. */
+  sectionContentTop: 2 * SIZE.sectionTitleMargin + SIZE.sectionTitleHeight,
   searchRowStep: SIZE.searchTileHeight + SIZE.searchNameGap + SIZE.searchNameHeight + SIZE.searchRowGap,
   episodeStep: SIZE.episodeWidth + SIZE.episodeGap,
   personStep: SIZE.personWidth + SIZE.personGap,

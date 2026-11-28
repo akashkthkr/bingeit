@@ -35,4 +35,16 @@ describe('registerFonts', () => {
     vi.unstubAllGlobals();
     expect(add.mock.calls[0]?.[0]).toEqual(new FakeFace('Manrope', 'url(blob:m)', { weight: '400 800' }));
   });
+
+  it('adds the cuts at one optical size each, of the families it has', async () => {
+    const add = vi.fn();
+    const made: Array<[string, string, FontFaceDescriptors]> = [];
+    const make = (family: string, source: string, descriptors: FontFaceDescriptors) => (made.push([family, source, descriptors]), { load: () => Promise.resolve({ family } as FontFace) });
+    const sized = [{ family: 'Bricolage Grotesque', name: 'Bricolage Grotesque opsz 40', opsz: 40 }, { family: 'Plain', name: 'Plain opsz 9', opsz: 9 }, { family: 'Missing', name: 'Missing opsz 9', opsz: 9 }];
+    await registerFonts({ add }, { 'Bricolage Grotesque': 'blob:b', Plain: 'blob:p' }, { 'Bricolage Grotesque': '600 800' }, make, sized);
+    expect(made.slice(2)).toEqual([
+      ['Bricolage Grotesque opsz 40', 'url(blob:b)', { weight: '600 800', variationSettings: '"opsz" 40' }],
+      ['Plain opsz 9', 'url(blob:p)', { weight: 'normal', variationSettings: '"opsz" 9' }],
+    ]);
+  });
 });

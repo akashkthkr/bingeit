@@ -45,22 +45,67 @@ export function normalLineHeight(type: Pick<TypeToken, 'family' | 'size'>): numb
   return ascent(type) + Math.round((-font.descender / font.unitsPerEm) * type.size);
 }
 
+/** Chromium keeps lengths in 64ths of a pixel, cut off: a line of 37.7 is 37.6875 to it. */
+export const layoutUnit = (px: number): number => Math.floor(px * 64) / 64;
+
+/** The height of the lines `textStyle` gives a type: its own multiple of the size, or the font's normal. */
+export const drawnLineHeight = (type: TypeToken): number => (type.lineHeight === undefined ? normalLineHeight(type) : type.size * type.lineHeight);
+
 /**
- * Two lines of text at a fractional line height (the description: 1.45 of its size), placed as Chromium
- * draws them: it puts each line's baseline on a whole pixel row (the row it has reached, rounding down).
- * The renderer spaces lines evenly and draws between rows, so the two baselines are given as a whole line
- * height and a nudge to the text's top (`dy`). Exact for a text starting on a whole unit, up to two lines.
+ * The pixel row Chromium draws a line's baseline on, for a CSS line box starting at `top` (which may lie
+ * between rows: a block after lines of 37.7) and `css` tall: the top, the whole units of half the leading
+ * (it drops the fraction), the ascent; then the nearest row. Read off the page, line by line.
+ */
+export function baselineRow(type: TypeToken, top: number, css: number = drawnLineHeight(type)): number {
+  return Math.round(top + Math.floor((layoutUnit(css) - normalLineHeight(type)) / 2) + ascent(type));
+}
+
+/** How far under a text's own top the renderer draws its first baseline, at a line height: half the leading, then the ascent. */
+function drawnBaseline(type: TypeToken, lineHeight: number): number {
+  const font = FONT_METRICS[type.family] as { ascender: number; descender: number; unitsPerEm: number };
+  const bare = ((font.ascender - font.descender) / font.unitsPerEm) * type.size;
+  return (lineHeight - bare) / 2 + (font.ascender / font.unitsPerEm) * type.size;
+}
+
+/** Where to put a text so its first line's baseline falls on the row the page draws it on. `drawn` is the
+ * line height the renderer is given, when not the type's own. */
+export function lineY(type: TypeToken, top: number, css: number = drawnLineHeight(type), drawn: number = drawnLineHeight(type)): number {
+  return baselineRow(type, top, css) - drawnBaseline(type, drawn);
+}
+
+/**
+ * Two lines of text at a fractional line height (the description: 1.45 of its size), on the rows the page
+ * draws them on. The renderer spaces lines evenly, so the two baselines are given as a whole line height
+ * and a nudge to the text's top (`dy`). For a text starting on a whole unit.
  */
 export function twoLines(type: TypeToken & { lineHeight: number }): { lineHeight: number; dy: number } {
-  const font = FONT_METRICS[type.family] as { ascender: number; descender: number; unitsPerEm: number };
-  const line = type.size * type.lineHeight;
-  const first = (line - normalLineHeight(type)) / 2 + ascent(type);
-  const rows = [Math.floor(first), Math.floor(line + first)] as const;
+  const line = layoutUnit(type.size * type.lineHeight);
+  const rows = [baselineRow(type, 0, line), baselineRow(type, line, line)] as const;
   const lineHeight = rows[1] - rows[0];
-  // Where the renderer would put the first baseline at that line height: half the leading, then the ascent.
-  const bare = ((font.ascender - font.descender) / font.unitsPerEm) * type.size;
-  const own = (lineHeight - bare) / 2 + (font.ascender / font.unitsPerEm) * type.size;
-  return { lineHeight, dy: rows[0] - own };
+  return { lineHeight, dy: rows[0] - drawnBaseline(type, lineHeight) };
+}
+
+/**
+ * More lines than two at a fractional line height: the page's baselines are then not evenly spaced (at
+ * 37.7: 38, 37, 38 apart), and the renderer's are. The text is drawn once per run of lines that share a
+ * nudge, each copy shown only over its own lines (`from` to `to`), at a whole line height.
+ */
+export function lineRuns(type: TypeToken & { lineHeight: number }, top: number, lines: number): { lineHeight: number; runs: Array<{ y: number; from: number; to: number }> } {
+  const line = layoutUnit(type.size * type.lineHeight);
+  const lineHeight = Math.round(line);
+  const rows = Array.from({ length: Math.max(1, lines) }, (_, k) => baselineRow(type, top + k * line, line));
+  const first = rows[0] as number;
+  /** Between two lines: midway from the upper one's descent to the lower one's ascent. */
+  const between = (k: number) => ((rows[k] as number) + (normalLineHeight(type) - ascent(type)) + (rows[k + 1] as number) - ascent(type)) / 2;
+  const runs: Array<{ y: number; from: number; to: number; nudge: number }> = [];
+  rows.forEach((row, k) => {
+    const nudge = row - (first + k * lineHeight);
+    const last = runs[runs.length - 1];
+    const to = k === rows.length - 1 ? row + lineHeight : between(k);
+    if (last && last.nudge === nudge) last.to = to;
+    else runs.push({ y: first + nudge - drawnBaseline(type, lineHeight), from: k === 0 ? first - lineHeight : between(k - 1), to, nudge });
+  });
+  return { lineHeight, runs: runs.map(({ y, from, to }) => ({ y, from, to })) };
 }
 
 /** The style for `text` (by default, text the atlases hold: the app's own words). */

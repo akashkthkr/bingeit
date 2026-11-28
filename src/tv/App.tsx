@@ -1,37 +1,47 @@
 /** @jsxImportSource @solidtv/solid */
-// The browse tabs on the WebGL screens, under the page (docs/tv-rendering.md). The page says which tab is
-// on screen and whether focus is in it; what happens here that the page acts on goes back to it. A tab is
-// made when first shown and kept, so coming back finds it where it was left.
+// The WebGL screens, under the page (docs/tv-rendering.md): the browse tabs, and the title pages stacked
+// over them. The page says which is on screen and whether focus is in it; what happens here that the page
+// acts on goes back to it. A tab is made when first shown and kept, so coming back finds it where it was
+// left; a title's page is kept until the page drops it.
 import { For, View } from '@solidtv/solid';
 import { createEffect, createMemo, createSignal, type JSX } from 'solid-js';
 import { createCatalog, type Kind, type TitleCard } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
-import type { BrowseTabId, PreviewSpot } from '../shared/host-protocol';
+import { screenId, type BrowseTabId, type PreviewSpot, type TitleScreen } from '../shared/host-protocol';
 import { createHistory } from '../ui/history/history';
 import { progressOf } from '../ui/history/progress';
 import { createLibrary } from '../ui/library/library';
 import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
 import { jsonFetcher } from '../ui/service-client';
+import { createTrailerAvailability } from '../ui/trailer/availability';
 import { badgeLookup } from './browse/badges';
 import { Empty, KindTab } from './browse/KindTab';
 import { Home } from './home/Home';
 import { Rows } from './home/Rows';
 import type { AppDeps } from './start';
+import { TitlePage } from './title/TitlePage';
 
 /** As it crosses to the page: a plain copy (the rows hold their titles in a store). */
-const plain = (card: TitleCard): TitleCard => JSON.parse(JSON.stringify(card)) as TitleCard;
+const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const KIND: Partial<Record<BrowseTabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
 
 export function TvApp(deps: AppDeps) {
   const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(deps.engine.log)), deps.engine.log));
   // The page's screens write what is watched, kept and liked: read anew each time the page sends its storage.
   const mine = createMemo(() => ({ history: createHistory(deps.storage()), library: createLibrary(deps.storage()) }));
-  const on = (tab: BrowseTabId) => deps.shown().tab === tab;
+  /** The screen on top, by what tells it apart: a tab's name, a stacked screen's key. */
+  const shown = createMemo(() => {
+    const screen = deps.shown().screen;
+    return screen ? screenId(screen) : undefined;
+  });
+  const on = (id: string) => shown() === id;
+  // Trailers found not to play on this TV, as the page remembers them.
+  const trailers = createMemo(() => createTrailerAvailability(deps.storage()));
   const [visited, setVisited] = createSignal<BrowseTabId[]>(['home']);
   // Before anything draws it: a tab is there from the moment the page first shows it.
   createMemo(() => {
-    const tab = deps.shown().tab;
-    if (tab && !visited().includes(tab)) setVisited([...visited(), tab]);
+    const screen = deps.shown().screen;
+    if (screen?.kind === 'tab' && !visited().includes(screen.tab)) setVisited([...visited(), screen.tab]);
   });
   const badgesOf = badgeLookup(catalog);
   const progress = (card: TitleCard) => {
@@ -39,10 +49,10 @@ export function TvApp(deps: AppDeps) {
     return entry ? progressOf(entry) : undefined;
   };
   const listed = () => mine().library.myList();
-  // Each tab says where its preview would play; the page hears of the shown tab's (none while covered).
-  const [spots, setSpots] = createSignal<Partial<Record<BrowseTabId, PreviewSpot>>>({});
+  // Each screen says where its preview would play; the page hears of the shown one's (none while covered).
+  const [spots, setSpots] = createSignal<Record<string, PreviewSpot | undefined>>({});
   createEffect(() => {
-    const spot = spots()[deps.shown().tab as BrowseTabId];
+    const spot = spots()[shown() as string];
     deps.send({ type: 'preview', ...(spot ? { spot: { ...spot, card: plain(spot.card) } } : {}) });
   });
 
@@ -53,7 +63,7 @@ export function TvApp(deps: AppDeps) {
       enabled: () => on(id) && deps.shown().keys,
       onUp: () => deps.send({ type: 'up' }),
       onOpen: (card: TitleCard) => deps.send({ type: 'open', card: plain(card) }),
-      onPreview: (spot: PreviewSpot | undefined) => setSpots({ ...spots(), [id]: spot }),
+      onPreview: (spot: PreviewSpot | undefined) => setSpots((was) => ({ ...was, [id]: spot })),
     };
     const kind = KIND[id];
     if (kind) return <KindTab {...here} catalog={catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} ask={deps.ask} />;
@@ -64,5 +74,37 @@ export function TvApp(deps: AppDeps) {
     return <Home {...here} catalog={catalog} history={() => mine().history} library={() => mine().library} onReady={() => deps.send({ type: 'ready' })} onResume={(card) => deps.send({ type: 'resume', card: plain(card) })} />;
   }
 
-  return <For each={visited()}>{(id) => <View alpha={on(id) ? 1 : 0}>{tab(id)}</View>}</For>;
+  /** A title's page: what it asks of the app goes to the page, which plays, shows messages and keeps the stack. */
+  function titlePage(screen: TitleScreen): JSX.Element {
+    return (
+      <TitlePage
+        catalog={catalog}
+        card={screen.card}
+        bandwidthBps={screen.bandwidthBps}
+        watching={mine().history.continueWatching().find((e) => e.card.id === screen.card.id)}
+        library={mine().library}
+        trailers={trailers()}
+        image={deps.image}
+        prepare={deps.prepare}
+        enabled={() => on(screen.key) && deps.shown().keys}
+        previewing={deps.previewing}
+        ask={deps.ask}
+        progressOf={progress}
+        toast={(message) => deps.send({ type: 'toast', message })}
+        onPreview={(spot) => setSpots((was) => ({ ...was, [screen.key]: spot }))}
+        onPlay={(request) => deps.send({ type: 'play', request: plain(request) })}
+        onTrailer={(title, playLabel, play) => void deps.request({ type: 'trailer', title: plain(title), playLabel }).then((answer) => answer && play())}
+        onPerson={(person) => deps.send({ type: 'person', person })}
+        onOpen={(card) => deps.send({ type: 'open', card: plain(card) })}
+        onBack={() => deps.send({ type: 'back' })}
+      />
+    );
+  }
+
+  return (
+    <>
+      <For each={visited()}>{(id) => <View alpha={on(id) ? 1 : 0}>{tab(id)}</View>}</For>
+      <For each={deps.stacked()}>{(screen) => <View alpha={on(screen.key) ? 1 : 0}>{titlePage(screen)}</View>}</For>
+    </>
+  );
 }

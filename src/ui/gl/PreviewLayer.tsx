@@ -2,6 +2,8 @@
 // widened tile the worker draws. A new player for every preview blocked the page for about a second on
 // the TV; this one only changes its video. Over the video, the tile's foot shade, its logo or name and its
 // time left are drawn again by the page, as the DOM tile draws them, in step with the video's own fade.
+// A title page's trailer fills the screen under the canvas instead: the worker is told while it plays and
+// stops drawing its backdrop there, so the page's text and shades stay over the video.
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, useContext } from 'solid-js';
 import type { Surface } from '../../host/host';
 import type { PreviewSpot } from '../../shared/host-protocol';
@@ -42,15 +44,17 @@ export function PreviewLayer(props: { surface: Surface; engine: string }) {
   onMount(() => window.addEventListener('message', listener));
   onCleanup(() => window.removeEventListener('message', listener));
   const on_ = () => showing() !== undefined;
+  const under = () => !!spot()?.backdrop;
+  createEffect(on(on_, (playing) => props.surface.previewing(playing), { defer: true }));
   return (
-    <div class="tile expanded preview-spot" classList={{ cwatch: !!spot()?.progress }} style={{ display: wanted() ? 'block' : 'none', left: u(spot()?.x ?? 0), top: u(spot()?.y ?? 0) }} data-testid="preview-spot">
+    <div class="tile expanded preview-spot" classList={{ cwatch: !!spot()?.progress, under: under() }} style={{ display: wanted() ? 'block' : 'none', left: u(spot()?.x ?? 0), top: u(spot()?.y ?? 0) }} data-testid="preview-spot">
       <div class="art">
         <div class="pv">
           <div class="yt" classList={{ on: on_() }}>
             <iframe ref={(el) => (frame = el)} src={`${props.engine}/trailer.html?mode=kept`} allow="autoplay; encrypted-media" tabindex="-1" title="Trailer preview" />
           </div>
         </div>
-        <Show when={spot()}>
+        <Show when={under() ? undefined : spot()}>
           {(at) => (
             <>
               <div class="wide-top" classList={{ on: on_() }}>

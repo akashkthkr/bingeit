@@ -3,28 +3,23 @@
 // browse-state): the focused title fixed at the top, rows of posters sliding beneath it under one still
 // focus ring.
 import { For, Show, Text, View } from '@solidtv/solid';
-import { createEffect, createMemo, on, type JSX } from 'solid-js';
+import { createEffect, on, type JSX } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { PreviewSpot } from '../../shared/host-protocol';
 import type { BrowseTabProps } from '../../ui/browse/BrowseTab';
 import { SMALL_REACH, createBrowseState, type Line } from '../../ui/browse/browse-state';
-import { EASE, SLIDE_MS, WIDEN_MS } from '../../ui/design/motion';
+import { EASE, SLIDE_MS } from '../../ui/design/motion';
 import { CANVAS, COLOR, LAYOUT, SIZE, TYPE } from '../../ui/design/tokens';
 import { useKeys } from '../keys';
 import type { Hint } from '../images/hint';
 import { ascent, textStyle } from '../text';
 import { Hero, heroImages } from './Hero';
-import { Tile } from './Tile';
-import { NO_SLOTS, nextSlots, type Slots } from './slots';
-import { Wide, wideImages } from './Wide';
+import { Strip } from './Strip';
+import { wideImages } from './Wide';
 
 const slide = { duration: SLIDE_MS, easing: EASE };
-const widen = { duration: WIDEN_MS, easing: EASE };
 /** Rows above the focused one fade out under the hero (the CSS: 220 ms). */
 const fade = { duration: 220 };
-const SKELETONS = [0, 1, 2, 3, 4, 5];
-/** Tiles this close to the focused one are in or near the screen. */
-const NEAR_TILES = 7;
 /** Between a row's title and its note. */
 const NOTE_GAP = 16;
 /** The note sits on the title's baseline (CSS's align-items: baseline): lower by the difference of their ascents. */
@@ -116,10 +111,6 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
   const step = state.stepOf(line);
   const wide = state.wideIn(line, i);
   const top10 = line.spec.type === 'top10';
-  /** Where a tile sits in the row: past the wide one, it stands aside. */
-  const place = (c: number, aside: boolean) => c * step + (aside ? LAYOUT.wideExtra : 0);
-  /** The row's two widened views: one opens on the focused tile as the other closes on the tile focus left. */
-  const views = createMemo<Slots>((was) => nextSlots(was, wide()), NO_SLOTS);
   return (
     <View y={state.tops()[i()] as number} w={CANVAS.width} h={SIZE.rowHeight} alpha={i() < state.r() ? 0 : 1} transition={{ alpha: fade }}>
       <Show when={line.title}>
@@ -137,60 +128,18 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
         </View>
       </Show>
       <View y={line.title ? LAYOUT.rowTitleBlock : 0}>
-        <View x={SIZE.gutter - (line.grid ? 0 : state.col(line) * step)} y={SIZE.trackInset} transition={{ x: slide }}>
-          <Show when={line.items} fallback={<For each={SKELETONS}>{(k) => <View x={k * LAYOUT.tileStep} w={SIZE.tileWidth} h={SIZE.tileHeight} color={COLOR.surface} borderRadius={SIZE.tileRadius} />}</For>}>
-            {(list) => (
-              <For each={list()}>
-                {(card, c) => (
-                  <Tile
-                    card={card}
-                    x={place(c(), wide() >= 0 && c() > wide())}
-                    wide={wide() === c()}
-                    near={Math.abs(c() - state.col(line)) <= NEAR_TILES}
-                    rank={top10 ? c() + 1 : undefined}
-                    progress={props.progressOf?.(card)}
-                    kindChip={!!props.kindChips}
-                    image={props.image}
-                  />
-                )}
-              </For>
-            )}
-          </Show>
-          {/* Over the tiles: what the focused tile shows wide, and what the one before it showed, closing. */}
-          <For each={[0, 1] as const}>
-            {(k) => {
-              const slot = () => views().slots[k];
-              const rank = top10 ? SIZE.rankWidth : 0;
-              return (
-                <Show when={line.grid ? undefined : line.items?.[slot().col]}>
-                  {(card) => (
-                    <Wide
-                      card={card()}
-                      x={rank + place(slot().col, wide() >= 0 && slot().col > wide())}
-                      from={rank + place(slot().col, slot().aside)}
-                      open={slot().open}
-                      progress={props.progressOf?.(card())}
-                      image={props.image}
-                    />
-                  )}
-                </Show>
-              );
-            }}
-          </For>
-        </View>
-        {/* The focus ring, drawn once and still: the focused tile always sits here (the strip slides under it). */}
-        <Show when={state.isFocusedRow(i())}>
-          <View
-            x={SIZE.gutter - SIZE.ringOutset + (line.grid ? state.col(line) * step : 0) + (top10 ? SIZE.rankWidth : 0)}
-            y={SIZE.trackInset - SIZE.ringOutset}
-            w={(wide() >= 0 ? SIZE.tileWideWidth : SIZE.tileWidth) + 2 * SIZE.ringOutset}
-            h={SIZE.tileHeight + 2 * SIZE.ringOutset}
-            color={0}
-            border={{ width: SIZE.ringWidth, color: COLOR.text, align: 'inside' }}
-            borderRadius={SIZE.ringRadius}
-            transition={{ w: widen, x: slide }}
-          />
-        </Show>
+        <Strip
+          items={line.items}
+          col={state.col(line)}
+          wide={wide()}
+          focused={state.isFocusedRow(i())}
+          step={step}
+          grid={line.grid}
+          top10={top10}
+          kindChips={!!props.kindChips}
+          progressOf={props.progressOf}
+          image={props.image}
+        />
       </View>
     </View>
   );

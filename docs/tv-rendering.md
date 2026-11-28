@@ -190,14 +190,25 @@ whatever draws it: a key between rows making nodes (10-83 ms), the tree update a
 
 ## The app in two halves (since 2026-11-27)
 
-The page is no longer a thin host. It runs the app's shell, the DOM screens that are not yet moved: the top
-bar, search, the title page, the player, sheets, the launch screen. Under it lies the canvas, on which the
-worker draws the browse tabs, one more tab at each step of the migration.
+The page is no longer a thin host. It decides which screen is on top (its stack of screens) and still
+draws the ones not yet moved: the top bar, search, a person's titles, the full trailer, the player, sheets,
+messages, the launch screen. Under it lies the canvas, on which the worker draws the browse tabs and each
+title's page, one more screen at each step of the migration.
 
 - **Who has the remote:** the page, except while focus is in a tab the worker draws: then the page forwards
   every key (`startHost`). The worker tells the page when focus leaves upwards and when a title is chosen.
-- **Who draws:** a `SurfaceTab` stands where the page would draw a tab. It says which tab is on screen and
-  whether focus is in it; the canvas is hidden while another screen covers it.
+- **Who draws:** a `SurfaceScreen` stands where the page would draw a tab or a title's page. It says which
+  screen is on top and whether focus is in it; the canvas is hidden while one of the page's covers it.
+- **Stacked screens.** A title's page is told apart by a key the page gives it. The worker makes it when it
+  is first shown and keeps it, with where focus was, until the page drops it (Back). Title pages stack: one
+  opened from another's More like this, and back.
+- **What a worker screen asks of the page:** to play something, to show a message, a person's titles, the
+  full trailer (answered when its Play button is pressed), a sheet of choices (a filter's, a title's
+  versions). The page still owns playing, the stack, and what is saved.
+- **A trailer under the canvas.** A title page's trailer plays in the one kept player, placed under the
+  canvas over the whole screen. The page tells the worker while it plays, and the worker stops drawing its
+  backdrop there: its text and shades stay over the video. (The canvas is transparent where nothing is
+  drawn; the page's own ground is the document's, so nothing lies between.)
 - **What is watched and kept** is written by the page's screens. The page sends its storage along when a
   tab shows again and it has changed; the worker reads its lists anew.
 - **One build configuration:** `node scripts/build.mjs --gl` enters through `src/ui/gl.html`; the worker's
@@ -216,9 +227,23 @@ What it took, and holds for every screen to come:
 - **`line-height: normal` is whole units.** Chromium rounds the font's ascent and its descent each to a
   whole unit; a line is their sum (`normalLineHeight`, `ascent` in `src/tv/text.ts`). Unrounded, every line
   was a fraction short and what followed drifted. The same for the Top 10 ranks' canvas.
-- **Baselines fall on pixel rows.** At a fractional line height (the description's 1.45) Chromium still
-  draws each line on a whole row; the renderer draws between rows. `twoLines` gives the line height and
-  nudge that land two lines on the page's rows.
+- **Baselines fall on pixel rows, by Chromium's own arithmetic** (`baselineRow`, read off the page line by
+  line): lengths are kept in 64ths of a unit, cut off (37.7 is 37.6875); a line's baseline is its top, plus
+  the whole units of half its leading (the fraction is dropped), plus the ascent; and it is drawn on the
+  nearest row. Four lines at 37.7 so fall 38, 37 and 38 apart. The renderer spaces lines evenly: `twoLines`
+  gives the line height and nudge for two lines, and `Paragraph` draws longer texts once per run of lines
+  that share a nudge, each copy shown only over its own lines.
+- **A block after such lines starts between rows.** Boxes are then drawn at the nearest row and text by the
+  rule above, so a button's label can sit a row higher in its box than in the next title's. A screen with
+  such a block lays its parts out from one running, fractional position (`src/tv/title/layout.ts`), not
+  with the binding's flex.
+- **A logo held to its box's height is a hair short of it** in the page's layout (63.98 of 64: the width is
+  worked out, cut to a 64th, and the height worked back). What is centred on it lands a row higher.
+- **A box left to the binding is cut from its parent's as first placed**, and the renderer skips whatever
+  box lies outside the screen: a column that slides up needs its width and height stated, or it vanishes.
+- **A fade's `transition` comes before the `alpha` it governs** in the JSX: they are applied in that order.
+- **A hidden node loads nothing.** A picture shown only once all its pieces are there is readied through
+  `prepare`, which loads the textures themselves.
 - **`align-items: baseline`** is the difference of the two texts' ascents (a row's title and its note).
 - **Tabular digits** (`font-variant-numeric: tabular-nums`, which badges inherit too): a face's tabular
   twin is the same atlas with the digits re-spaced to the font's `tnum` advance (`src/tv/fonts/tabular.ts`).

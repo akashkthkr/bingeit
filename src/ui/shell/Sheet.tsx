@@ -28,6 +28,26 @@ export interface SheetProps<T> {
 }
 
 
+/** What a version shows on the right of its line: its size and sharing, and dots for how well it is shared. */
+export function versionRight(o: { detail?: string | undefined; dots?: number | undefined }): JSX.Element {
+  if (!o.detail) return undefined;
+  return (
+    <>
+      {o.detail}
+      <Show when={o.dots}>
+        <br />
+      </Show>
+      <Show when={o.dots}>
+        {(dots) => (
+          <span class="dots">
+            <For each={[1, 2, 3, 4]}>{(n) => <i classList={{ on: n <= dots() }} />}</For>
+          </span>
+        )}
+      </Show>
+    </>
+  );
+}
+
 /** A list in a sheet from the right: Up and Down move, OK picks, Back closes without changing anything. */
 export function Sheet<T>(props: SheetProps<T>) {
   const [i, setI] = createSignal(Math.max(0, props.options.findIndex((o) => o.value === props.current)));

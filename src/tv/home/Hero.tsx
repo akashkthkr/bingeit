@@ -117,10 +117,10 @@ export function Hero(props: { card: TitleCard; badges?: string[] | undefined; im
 }
 
 /** Rating, year, running time, genres and badges, leaving out what is unknown (the DOM's MetaLine). */
-export function MetaLine(props: { card: TitleCard; badges?: string[] | undefined }) {
+export function MetaLine(props: { card: TitleCard; badges?: string[] | undefined; /** After the badges: a series' seasons. */ extra?: string | undefined; y?: number }) {
   const parts = () => [props.card.year, runtimeText(props.card.runtime), (props.card.genres ?? []).slice(0, 3).join(' · ')].filter((p): p is string => !!p);
   return (
-    <View display="flex" gap={SIZE.metaGap} alignItems="center">
+    <View y={props.y ?? 0} display="flex" gap={SIZE.metaGap} alignItems="center">
       <Show when={props.card.rating}>
         {(rating) => (
           <View display="flex" alignItems="center">
@@ -153,6 +153,13 @@ export function MetaLine(props: { card: TitleCard; badges?: string[] | undefined
           </View>
         )}
       </For>
+      <Show when={props.extra}>
+        {(extra) => (
+          <Text color={COLOR.muted} {...textStyle(TYPE.meta, extra())}>
+            {extra()}
+          </Text>
+        )}
+      </Show>
     </View>
   );
 }

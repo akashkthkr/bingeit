@@ -49,8 +49,8 @@ describe('the canvas under the page', () => {
     const atlases = (posted[0] as { atlases: Record<string, string> }).atlases;
     expect(Object.keys(atlases)).toContain('manrope-700.json');
     expect(Object.keys(atlases)).toContain('bricolage-grotesque-800-80.png');
-    surface.show('home', true);
-    expect(posted[1]).toMatchObject({ type: 'show', tab: 'home', keys: true });
+    surface.show({ kind: 'tab', tab: 'home' }, true);
+    expect(posted[1]).toMatchObject({ type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true });
     // On the TV the worker reads images itself.
     posted.length = 0;
     page();

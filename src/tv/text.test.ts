@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TYPE } from '../ui/design/tokens';
-import { ascent, normalLineHeight, textStyle, twoLines } from './text';
+import { ascent, baselineRow, drawnLineHeight, layoutUnit, lineRuns, lineY, normalLineHeight, textStyle, twoLines } from './text';
 
 describe('textStyle', () => {
   it('draws from the atlas of the family, weight and optical size', () => {
@@ -29,5 +29,39 @@ describe('textStyle', () => {
     const first = (38 - (2732 / 2000) * 26) / 2 + (2132 / 2000) * 26; // where the renderer puts it at 38
     expect(first + dy).toBeCloseTo(28);
     expect(first + dy + lineHeight).toBeCloseTo(66);
+  });
+
+  it('finds the pixel row the page draws a baseline on: lengths in 64ths, half the leading without its fraction, then the nearest row', () => {
+    expect(layoutUnit(37.7)).toBe(37.6875);
+    expect([drawnLineHeight(TYPE.desc), drawnLineHeight(TYPE.meta)]).toEqual([26 * 1.45, 36]);
+    // The description's four lines, read off the page: 28, 66, 103 and 141 below its top (38, 37, 38 apart).
+    const line = layoutUnit(26 * 1.45);
+    expect([0, 1, 2, 3].map((k) => baselineRow(TYPE.desc, k * line, line))).toEqual([28, 66, 103, 141]);
+    // A line of its font's own height starting between rows: a button's label, 0.8 of a unit down.
+    expect(baselineRow(TYPE.button, 640.8)).toBe(669);
+    // A line shorter than the font (the title, at 0.95): half the leading is taken off, whole units of it.
+    expect(baselineRow(TYPE.title, 0, 76)).toBe(-10 + 74);
+  });
+
+  it('places a text so the renderer draws its baseline on that row', () => {
+    const drawn = (type: typeof TYPE.meta, lineHeight: number) => (lineHeight - (2732 / 2000) * type.size) / 2 + (2132 / 2000) * type.size;
+    expect(lineY(TYPE.meta, 100) + drawn(TYPE.meta, 36)).toBeCloseTo(128);
+    expect(lineY(TYPE.meta, 100.6) + drawn(TYPE.meta, 36)).toBeCloseTo(129);
+    // In a taller CSS line (33 for a 22 unit font), drawn at the font's own height.
+    expect(lineY(TYPE.people, 0, 33) + (30 - (2732 / 2000) * 22) / 2 + (2132 / 2000) * 22).toBeCloseTo(24);
+  });
+
+  it('draws several lines at a fractional height in runs that share a nudge, each over its own lines', () => {
+    const drawn = (38 - (2732 / 2000) * 26) / 2 + (2132 / 2000) * 26;
+    const four = lineRuns(TYPE.desc, 0, 4);
+    expect(four.lineHeight).toBe(38);
+    expect(four.runs).toHaveLength(2);
+    const [upper, lower] = four.runs as [(typeof four.runs)[number], (typeof four.runs)[number]];
+    // The first two lines as they are; the last two a unit higher (103 and 141, not 104 and 142).
+    expect([upper.y + drawn, lower.y + drawn]).toEqual([expect.closeTo(28), expect.closeTo(27)]);
+    // Cut between the second line's descent (66 + 8) and the third's ascent (103 - 28).
+    expect([upper.from, upper.to, lower.from, lower.to]).toEqual([28 - 38, 74.5, 74.5, 141 + 38]);
+    expect(lineRuns(TYPE.desc, 0, 2).runs).toHaveLength(1);
+    expect(lineRuns(TYPE.desc, 0, 0).runs).toHaveLength(1); // before it is laid out: as one line
   });
 });

@@ -1,7 +1,7 @@
 // A Top 10 rank: a huge outlined number beside the poster (the DOM's .rank: the page's colour, a 4 px
 // outline, letters drawn 14 units closer). Lightning's text has no outline, so each number is drawn once
 // on a canvas in the worker and kept as a texture.
-import { COLOR, FONT_METRICS, SIZE, TYPE, cssColor } from '../../ui/design/tokens';
+import { COLOR, FONT_METRICS, SIZE, TYPE, canvasFont, cssColor } from '../../ui/design/tokens';
 
 /** Where the number's line box sits against its tile, as in the CSS: 14 to the left, 48 below the foot. */
 const LEFT = -14;
@@ -34,7 +34,7 @@ export type MakeCanvas = (w: number, h: number) => { getContext(type: '2d'): Can
 const drawn = new Map<number, ImageData>();
 
 export function rankImage(rank: number, makeCanvas: MakeCanvas = (w, h) => new OffscreenCanvas(w, h) as never): RankImage {
-  const font = `${TYPE.rank.weight} ${size}px ${TYPE.rank.family}`;
+  const font = canvasFont(TYPE.rank);
   const digits = String(rank).split('');
   const measure = makeCanvas(1, 1).getContext('2d') as Canvas2D;
   measure.font = font;

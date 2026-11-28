@@ -35,22 +35,22 @@ describe('startHost', () => {
     const early = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
     keys.dispatchEvent(early); // the page's own screens have the remote
     expect(early.defaultPrevented).toBe(false);
-    surface.show('home', true);
+    surface.show({ kind: 'tab', tab: 'home' }, true);
     const right = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
     keys.dispatchEvent(right);
     const other = new KeyboardEvent('keydown', { keyCode: 999, cancelable: true });
     keys.dispatchEvent(other);
     keys.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 39 }));
-    surface.show('home', false); // focus went to the top bar
+    surface.show({ kind: 'tab', tab: 'home' }, false); // focus went to the top bar
     keys.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 37 }));
     expect(right.defaultPrevented).toBe(true);
     expect(other.defaultPrevented).toBe(false);
     expect(sent.slice(1).map((s) => s.message)).toEqual([
-      { type: 'show', tab: 'home', keys: true },
+      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true },
       { type: 'key', keyCode: 39, up: false },
       { type: 'key', keyCode: 999, up: false },
       { type: 'key', keyCode: 39, up: true },
-      { type: 'show', tab: 'home', keys: false },
+      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: false },
     ]);
   });
 
@@ -60,20 +60,39 @@ describe('startHost', () => {
     localStorage.clear();
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     expect(style.visibility).toBe('hidden');
-    surface.show('home', true);
+    surface.show({ kind: 'tab', tab: 'home' }, true);
     expect(style.visibility).toBe('visible');
-    surface.hide('movies'); // another tab's leaving does not hide this one
+    surface.hide({ kind: 'tab', tab: 'movies' }); // another tab's leaving does not hide this one
     expect(style.visibility).toBe('visible');
     localStorage.setItem('bingeit.list', '[1]'); // a title kept on its page, which covers the canvas
-    surface.hide('home');
+    surface.hide({ kind: 'tab', tab: 'home' });
     expect(style.visibility).toBe('hidden');
-    surface.show('home', true);
-    surface.show('home', true);
+    surface.show({ kind: 'tab', tab: 'home' }, true);
+    surface.show({ kind: 'tab', tab: 'home' }, true);
     expect(sent.slice(1).map((s) => s.message)).toEqual([
-      { type: 'show', tab: 'home', keys: true },
-      { type: 'show', tab: null, keys: false },
-      { type: 'show', tab: 'home', keys: true, storage: { 'bingeit.list': '[1]' } },
-      { type: 'show', tab: 'home', keys: true },
+      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true },
+      { type: 'show', screen: null, keys: false },
+      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true, storage: { 'bingeit.list': '[1]' } },
+      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true },
+    ]);
+  });
+
+  it('tells the worker of a title\'s page stacked over the tabs, when it is dropped, and whether its trailer plays', () => {
+    const { sent, worker } = fakeWorker();
+    const style = { visibility: '' };
+    const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    const title = { kind: 'title' as const, key: 'title-1', card: { id: 'tt1', kind: 'movie' as const, name: 'Dune' }, bandwidthBps: 1 };
+    surface.show(title, true);
+    expect(style.visibility).toBe('visible');
+    surface.previewing(true);
+    surface.hide({ kind: 'tab', tab: 'home' }); // not the one on top
+    surface.hide(title);
+    surface.drop('title-1');
+    expect(sent.slice(1).map((s) => s.message)).toEqual([
+      { type: 'show', screen: title, keys: true },
+      { type: 'previewing', on: true },
+      { type: 'show', screen: null, keys: false },
+      { type: 'drop', key: 'title-1' },
     ]);
   });
 

@@ -9,7 +9,8 @@ afterEach(cleanup);
 
 function mount() {
   let say: (event: SurfaceEvent) => void = () => {};
-  const surface: Surface = { show: () => {}, hide: () => {}, answer: () => {}, on: (listener) => ((say = listener), () => {}) };
+  const previewing = vi.fn();
+  const surface: Surface = { show: () => {}, hide: () => {}, drop: () => {}, answer: () => {}, previewing, on: (listener) => ((say = listener), () => {}) };
   const failed: string[] = [];
   const trailers: TrailerAvailability = { usable: (card) => card.trailers?.find((id) => !failed.includes(id)), markUnplayable: vi.fn((id: string) => void failed.push(id)) };
   render(() => (
@@ -23,7 +24,7 @@ function mount() {
   const from = (source: unknown, data: unknown) => window.dispatchEvent(new MessageEvent('message', { data, source: source as Window }));
   const player = (data: Record<string, unknown>) => from(frame.contentWindow, { source: 'bingeit-trailer', ...data });
   const spot = screen.getByTestId('preview-spot');
-  return { say, sent, player, from, frame, spot, trailers };
+  return { say, sent, player, from, frame, spot, trailers, previewing };
 }
 
 const film = (extra: Partial<PreviewSpot['card']> = {}): PreviewSpot['card'] => ({ id: '1', kind: 'movie', name: 'Dune', trailers: ['yt1', 'yt2'], ...extra });
@@ -78,5 +79,19 @@ describe('PreviewLayer', () => {
     expect(sent[sent.length - 1]).toEqual(load('yt2'));
     say({ type: 'preview', spot: { card: film({ trailers: [] }), x: 0, y: 0 } }); // a title without one
     expect(spot.style.display).toBe('none');
+  });
+
+  it('plays a title page\'s trailer over the whole screen, under the canvas, and tells the worker while it plays', () => {
+    const { say, player, spot, previewing } = mount();
+    player({ state: 'ready' });
+    say({ type: 'preview', spot: { card: film(), x: 0, y: 0, backdrop: true } });
+    expect(spot.classList.contains('under')).toBe(true);
+    expect(spot.querySelector('.wide-top')).toBeNull(); // the page's own text and shades are the worker's, over the video
+    expect(previewing).not.toHaveBeenCalled();
+    player({ id: 'yt1', state: 'clean' });
+    expect(previewing).toHaveBeenLastCalledWith(true);
+    say({ type: 'preview' });
+    expect(previewing).toHaveBeenLastCalledWith(false);
+    expect(spot.classList.contains('under')).toBe(false);
   });
 });

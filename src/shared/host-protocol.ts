@@ -1,7 +1,8 @@
-// Messages between the page and the worker (docs/tv-rendering.md). The page runs the app's shell: the top
-// bar, the title page, search, the player. The worker draws what must never miss a frame, the browse tabs
-// (the top section and the rows), on a canvas under the page, and has the remote while focus is in them.
-import type { TitleCard } from './catalog/catalog';
+// Messages between the page and the worker (docs/tv-rendering.md). The page decides which screen is on top
+// and still draws some itself (the top bar, search, the player). The worker draws the others on a canvas
+// under the page (the browse tabs, a title's page) and has the remote while focus is in one of them.
+import type { TitleCard, TitleDetail } from './catalog/catalog';
+import type { PlayRequest } from './play';
 
 /** The tabs the worker draws. */
 export type BrowseTabId = 'home' | 'movies' | 'tv' | 'anime' | 'mylist';
@@ -35,22 +36,56 @@ export interface KeyMessage {
   up: boolean;
 }
 
-/** Which tab to draw (none while another screen covers the canvas) and whether it has the remote. */
+/** A browse tab: made when first shown, and kept. */
+export interface TabScreen {
+  kind: 'tab';
+  tab: BrowseTabId;
+}
+
+/** A title's page, stacked over the tabs: kept under its key, with where focus was, until the page drops it. */
+export interface TitleScreen {
+  kind: 'title';
+  key: string;
+  card: TitleCard;
+  /** The connection's speed, for choosing a version. */
+  bandwidthBps: number;
+}
+
+/** A screen the worker draws. */
+export type ScreenAsk = TabScreen | TitleScreen;
+
+/** What tells one screen from another: a tab's name, a stacked screen's key. */
+export const screenId = (screen: ScreenAsk): string => (screen.kind === 'tab' ? screen.tab : screen.key);
+
+/** Which screen to draw (none while one of the page's covers the canvas) and whether it has the remote. */
 export interface ShowMessage {
   type: 'show';
-  tab: BrowseTabId | null;
+  screen: ScreenAsk | null;
   keys: boolean;
   /** localStorage, when the page has changed it since it last sent it (what is watched and kept). */
   storage?: Record<string, string>;
 }
 
-/** A list of choices the worker asks the page to offer in a sheet (a filter chip's). */
+/** A list of choices the worker asks the page to offer in a sheet (a filter chip's, a title's versions). */
 export interface SheetAsk {
   title: string;
   sub: string;
-  options: Array<{ value: string | number | null; label: string; right?: string }>;
+  options: Array<{
+    value: string | number | null;
+    label: string;
+    right?: string;
+    /** A second, muted line under the label. */
+    sub?: string;
+    /** Listed but not to be picked: OK on it says why (its `sub`). */
+    off?: boolean;
+    /** A version: its size and how many share it, and one to four dots for how well. */
+    detail?: string;
+    dots?: number;
+  }>;
   /** The choice ticked now. */
   current: string | number | null;
+  /** Wider than a filter's sheet (design units). */
+  width?: number;
 }
 
 /** The choice picked in the sheet (which may itself be "none": null). */
@@ -64,7 +99,19 @@ export interface AnswerMessage {
   answer?: SheetAnswer;
 }
 
-export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage;
+/** The page dropped a stacked screen (Back from it): the worker forgets it. */
+export interface DropMessage {
+  type: 'drop';
+  key: string;
+}
+
+/** Whether the trailer preview the worker asked for is playing now: what covers it gives way. */
+export interface PreviewingMessage {
+  type: 'previewing';
+  on: boolean;
+}
+
+export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage;
 
 /** The worker wrote to storage; the page writes it to localStorage. `null` removes the key. */
 export interface StorageMessage {
@@ -80,10 +127,25 @@ export interface PreviewSpot {
   card: TitleCard;
   x: number;
   y: number;
+  /** A title page's: the whole screen, under the canvas, which stops drawing its backdrop while it plays. */
+  backdrop?: true;
   /** Continue watching: the time left and how far in, drawn over the preview as on the tile. */
   progress?: { label: string; fraction: number };
 }
 
-export type SurfaceEvent = { type: 'up' } | { type: 'open'; card: TitleCard } | { type: 'resume'; card: TitleCard } | { type: 'ready' } | { type: 'sheet'; sheet: SheetAsk } | { type: 'preview'; spot?: PreviewSpot };
+export type SurfaceEvent =
+  | { type: 'up' }
+  | { type: 'open'; card: TitleCard }
+  | { type: 'resume'; card: TitleCard }
+  | { type: 'ready' }
+  | { type: 'sheet'; sheet: SheetAsk }
+  | { type: 'preview'; spot?: PreviewSpot }
+  // From a title's page: Back; something to play; a person's titles; a message to show; the full trailer,
+  // answered with "play" when its Play button is pressed.
+  | { type: 'back' }
+  | { type: 'play'; request: PlayRequest }
+  | { type: 'person'; person: { name: string; role: 'Director' | 'Actor' } }
+  | { type: 'toast'; message: string }
+  | { type: 'trailer'; title: TitleDetail; playLabel: string };
 
 export type ToHost = StorageMessage | SurfaceEvent;

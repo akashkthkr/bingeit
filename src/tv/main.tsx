@@ -1,7 +1,7 @@
 // The worker's entry: it starts the app when the page hands over the canvas, and passes on the remote and
-// which tab the page shows. Keys that come before the app is up wait for it.
+// which screen the page shows. Keys that come before the app is up wait for it.
 import { batch, createSignal } from 'solid-js';
-import type { SheetAnswer, SheetAsk, ToWorker } from '../shared/host-protocol';
+import type { SheetAnswer, SurfaceEvent, TitleScreen, ToWorker } from '../shared/host-protocol';
 import { TvApp } from './App';
 import type { KeyHub } from './keys';
 import { startApp, type Shown, type WorkerScope } from './start';
@@ -9,28 +9,35 @@ import { startApp, type Shown, type WorkerScope } from './start';
 export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<ToWorker>) => void) | null }): void {
   let keys: KeyHub | undefined;
   const waiting: Array<[number, boolean]> = [];
-  const [shown, setShown] = createSignal<Shown>({ tab: null, keys: false });
+  const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
+  // The screens stacked over the tabs: each from when the page first shows it until it drops it.
+  const [stacked, setStacked] = createSignal<TitleScreen[]>([]);
+  const [previewing, setPreviewing] = createSignal(false);
   const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
-  // One sheet at a time: the page answers it, or closes it.
+  // One thing asked of the page at a time (a sheet, the full trailer): the page answers it, or closes it.
   let answered: ((answer: SheetAnswer | undefined) => void) | undefined;
-  const ask = (sheet: SheetAsk) =>
+  const request = (event: SurfaceEvent) =>
     new Promise<SheetAnswer | undefined>((resolve) => {
       answered = resolve;
-      scope.postMessage({ type: 'sheet', sheet });
+      scope.postMessage(event);
     });
   scope.onmessage = (event) => {
     const message = event.data;
     if (message.type === 'init') {
-      void startApp(message, scope, TvApp, { shown, stored, ask }).then((hub) => {
+      void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, request }).then((hub) => {
         keys = hub;
         for (const [code, up] of waiting.splice(0)) hub.press(code, up);
       });
     } else if (message.type === 'show') {
+      const screen = message.screen;
       batch(() => {
         if (message.storage) setStored(message.storage);
-        setShown({ tab: message.tab, keys: message.keys });
+        if (screen && screen.kind !== 'tab' && !stacked().some((s) => s.key === screen.key)) setStacked([...stacked(), screen]);
+        setShown({ screen, keys: message.keys });
       });
-    } else if (message.type === 'answer') {
+    } else if (message.type === 'drop') setStacked(stacked().filter((s) => s.key !== message.key));
+    else if (message.type === 'previewing') setPreviewing(message.on);
+    else if (message.type === 'answer') {
       answered?.(message.answer);
       answered = undefined;
     } else if (keys) keys.press(message.keyCode, message.up);
