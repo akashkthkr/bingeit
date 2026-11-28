@@ -29,6 +29,9 @@ import { workerPlatform, type FontSet } from './platform';
 import { rendererSettings } from './settings';
 import { workerStorage } from './storage';
 
+/** When this thread's script had run up to here (its clock: ms since the thread was made). */
+const EVALUATED = performance.now();
+
 /** What the worker's global scope offers the app. */
 export interface WorkerScope {
   fonts?: FontSet | undefined;
@@ -88,7 +91,11 @@ export interface AppDeps {
 
 export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps: AppDeps) => JSX.Element, link: PageLink, now: () => number = () => performance.now(), makeFace?: MakeFace): Promise<KeyHub> {
   // Development builds: how long this thread's part of starting takes, from the page's launch.
-  const startup = createStartup(() => performance.timeOrigin + now() - (init.launchedAt ?? performance.timeOrigin), 'worker');
+  const launchedAt = init.launchedAt ?? performance.timeOrigin;
+  const startup = createStartup(() => performance.timeOrigin + now() - launchedAt, 'worker');
+  // This thread was made at its origin; its script had run by the time this module was evaluated.
+  startup.mark('created', performance.timeOrigin - launchedAt);
+  startup.mark('evaluated', performance.timeOrigin + EVALUATED - launchedAt);
   startup.mark('worker');
   const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(Object.keys(init.fonts)))) as never, 'app');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
@@ -116,8 +123,8 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
     probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
   }
-  await registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES);
-  startup.mark('fonts');
+  // The faces drawn on a canvas register while the atlases load: neither waits for the other.
+  const registered = registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES).then(() => startup.mark('fonts'));
   const canvasFonts = Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
   const faces = SDF_FACES.filter((face) => init.atlases[`${face.file}.png`] && init.atlases[`${face.file}.json`]);
@@ -133,8 +140,8 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     return [...some.map(atlasFont), ...twins];
   };
   // Home's faces first; the rest once Home is up (isLaterFace).
-  await loadFonts([...canvasFonts, ...(await withTwins(faces.filter((face) => !isLaterFace(face))))] as never);
-  startup.mark('atlases');
+  const atlases = withTwins(faces.filter((face) => !isLaterFace(face))).then((fonts) => loadFonts([...canvasFonts, ...fonts] as never));
+  await Promise.all([registered, atlases.then(() => startup.mark('atlases'))]);
   let laterFaces = false;
   const loadLaterFaces = () => {
     if (laterFaces) return;

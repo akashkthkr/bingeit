@@ -77,6 +77,6 @@ describe('startApp', () => {
     // Home's first row: this thread's starting, step by step, in one line.
     deps?.send({ type: 'ready' });
     const lines = fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/log')).map(([, init]) => String(init?.body));
-    expect(lines.at(-1)).toMatch(/^start \(worker, ms since launch\): worker \d+, fonts \d+, atlases \d+, home \d+$/);
+    expect(lines.at(-1)).toMatch(/^start \(worker, ms since launch\): created -?\d+, evaluated -?\d+, worker \d+, (fonts \d+, atlases|atlases \d+, fonts) \d+, home \d+$/);
   });
 });
