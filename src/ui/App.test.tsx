@@ -128,9 +128,7 @@ describe('App', () => {
     const title = { kind: 'title', key: 'title-1', card, bandwidthBps: DEFAULT_BANDWIDTH_BPS };
     expect(surface.show).toHaveBeenLastCalledWith(title, true);
     expect(visible()?.textContent).toBe(''); // the page draws nothing for it
-    // What it asks for is done by the page: a message, a person's titles, another title, the trailer, playing.
-    say({ type: 'toast', message: 'Added Inception to My List' });
-    expect(document.querySelector('.toast')?.textContent).toBe('Added Inception to My List');
+    // What it asks for is done by the page: a person's titles, another title, the trailer, playing.
     say({ type: 'person', person: { name: 'Elliot Page', role: 'Actor' } });
     await tick();
     // A person's titles are the worker's too, stacked over the title's page; one chosen opens over them.

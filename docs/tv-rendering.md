@@ -191,9 +191,9 @@ whatever draws it: a key between rows making nodes (10-83 ms), the tree update a
 ## The app in two halves (since 2026-11-27)
 
 The page is no longer a thin host. It decides which screen is on top (its stack of screens) and still
-draws the ones not yet moved: the top bar, the full trailer, the player, sheets, messages, the launch
-screen. Under it lies the canvas, on which the worker draws the tabs (Search among them), each title's page
-and each person's titles, one more screen at each step of the migration.
+draws the ones not yet moved: the top bar, the full trailer, the player with its sheets, its own screens'
+messages, the launch screen. Under it lies the canvas, on which the worker draws the tabs (Search among
+them), each title's page and each person's titles, one more screen at each step of the migration.
 
 - **Who has the remote:** the page, except while focus is in a tab the worker draws: then the page forwards
   every key (`startHost`). The worker tells the page when focus leaves upwards and when a title is chosen.
@@ -202,9 +202,14 @@ and each person's titles, one more screen at each step of the migration.
 - **Stacked screens.** A title's page, or a person's titles, is told apart by a key the page gives it. The
   worker makes it when it is first shown and keeps it, with where focus was, until the page drops it (Back).
   They stack: a title opened from another's More like this or from a person's titles, and back.
-- **What a worker screen asks of the page:** to play something, to show a message, a person's titles, the
-  full trailer (answered when its Play button is pressed), a sheet of choices (a filter's, a title's
-  versions). The page still owns playing, the stack, and what is saved.
+- **What a worker screen asks of the page:** to play something, a person's titles, the full trailer
+  (answered when its Play button is pressed). The page still owns playing, the stack, and what is saved.
+- **A worker screen's sheet and messages are the worker's** (`src/tv/sheet`, `src/tv/Toast.tsx`). A screen
+  asks for a sheet of choices (a filter's, a title's versions) and waits for the answer, as before; the
+  worker draws it over that screen and gives it the remote: the screen under it hears no key until it is
+  answered or closed. A sheet stays with its screen: hidden while another is on top, gone when the page
+  drops it. Messages show one at a time over whatever the worker draws. The page's top bar still lies over
+  the canvas, so over a sheet too, until the worker draws the bar.
 - **A trailer under the canvas.** A title page's trailer plays in the one kept player, placed under the
   canvas over the whole screen. The page tells the worker while it plays, and the worker stops drawing its
   backdrop there: its text and shades stay over the video. (The canvas is transparent where nothing is
@@ -242,9 +247,17 @@ What it took, and holds for every screen to come:
   worked out, cut to a 64th, and the height worked back). What is centred on it lands a row higher.
 - **A box left to the binding is cut from its parent's as first placed**, and the renderer skips whatever
   box lies outside the screen: a column that slides up needs its width and height stated, or it vanishes.
+- **All text is drawn last.** The renderer gathers a frame's text and draws it in one run after every
+  rectangle and image, so nothing drawn later in the tree covers earlier text, unless it has a z-index:
+  that draws the text met so far first (`OVER` in `src/tv/text.ts`; the sheet's scrim and panel, a
+  message's box). Anything new that must cover text needs it.
 - **A fade's `transition` comes before the `alpha` it governs** in the JSX: they are applied in that order.
 - **A hidden node loads nothing.** A picture shown only once all its pieces are there is readied through
-  `prepare`, which loads the textures themselves.
+  `prepare`, which loads the textures themselves. Nor is a text laid out under a hidden parent: a box that
+  waits for its words' size keeps the words beside it, hidden themselves, not inside it (`Toast.tsx`).
+- **A row of boxes that may wrap is laid out here, not by the binding** (a sheet's options,
+  `src/tv/sheet/layout.ts`): each box centred in the row, the row as tall as its tallest, the next row
+  after it; a text tells how many lines it took once laid out.
 - **`align-items: baseline`** is the difference of the two texts' ascents (a row's title and its note).
 - **Tabular digits** (`font-variant-numeric: tabular-nums`, which badges inherit too): a face's tabular
   twin is the same atlas with the digits re-spaced to the font's `tnum` advance (`src/tv/fonts/tabular.ts`).

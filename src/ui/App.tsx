@@ -323,7 +323,6 @@ export function App(props: AppProps) {
               onBack={pop}
               onPlay={play}
               onPerson={(person) => push({ kind: 'person', person })}
-              onToast={toasts.show}
               onTrailer={(title, playLabel, playTitle) => push({ kind: 'trailer', title, playLabel, play: playTitle })}
             />
           );

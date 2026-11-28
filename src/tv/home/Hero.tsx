@@ -12,7 +12,7 @@ import type { Hint } from '../images/hint';
 import { textStyle, twoLines } from '../text';
 
 /** The CSS: rising 12 units into place while fading in, over 280 ms. */
-export const RISE = { distance: 12, duration: 280 } as const;
+export const RISE = { distance: SIZE.rise, duration: 280 } as const;
 /** A new backdrop fades in (the DOM's img.fade). */
 const ART_FADE_MS = 300;
 /** The backdrop's fades, as fractions of its size: from its left edge, and towards its foot. */

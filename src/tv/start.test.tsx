@@ -36,10 +36,8 @@ describe('startApp', () => {
     expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'up' }]);
     expect(deps?.shown()).toEqual({ screen: { kind: 'tab', tab: 'home' }, keys: true });
     expect([deps?.stacked(), deps?.previewing()]).toEqual([[], false]);
-    const sheet = { title: 'Genre', sub: '', options: [], current: null };
-    expect(await deps?.ask(sheet)).toEqual({ picked: 7 });
-    expect(request).toHaveBeenCalledWith({ type: 'sheet', sheet });
     expect(await deps?.request({ type: 'back' })).toEqual({ picked: 7 });
+    expect(request).toHaveBeenCalledWith({ type: 'back' });
     setStored({ a: '9' }); // the page sent its storage anew
     expect(deps?.storage().getItem('a')).toBe('9');
     keys.press(39, false);

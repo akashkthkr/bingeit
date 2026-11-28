@@ -40,6 +40,3 @@ export function infoLayout(parts: InfoParts): { head: number; meta: number; desc
  * works the height back from that. What sits beside or under it is placed from that height.
  */
 export const logoBox = (drawn: number, max: number): number => (drawn >= max ? max - 1 / 64 : drawn);
-
-/** How many lines a text was drawn on, from its height once laid out. */
-export const linesOf = (height: number, line: number): number => Math.max(1, Math.round(height / line));

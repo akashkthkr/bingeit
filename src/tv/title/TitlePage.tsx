@@ -71,11 +71,11 @@ export interface TitlePageProps extends TitleStateProps {
   /** Readies images (images/prepare.ts): the backdrop's pieces load while it is still hidden. It also
    * says which images are on the GPU already. */
   prepare?: (((srcs: string[]) => void) & { ready?(src: string): boolean }) | undefined;
-  /** False while another screen is on top, or the page's own sheet has the remote. */
+  /** False while another screen is on top, the page has the remote, or this page's sheet is open. */
   enabled(): boolean;
   /** Whether the trailer preview asked for is playing now. */
   previewing(): boolean;
-  /** Offers the versions on the page; resolves with the one picked, or nothing when it was closed. */
+  /** Offers the versions in a sheet; resolves with the one picked, or nothing when it was closed. */
   ask(sheet: SheetAsk): Promise<SheetAnswer | undefined>;
   /** Where a trailer preview plays: behind the info, or over the More like this tile focus has rested on. */
   onPreview(spot: PreviewSpot | undefined): void;
@@ -95,7 +95,7 @@ export function TitlePage(props: TitlePageProps) {
   /** All the sections, one under the other. */
   const height = () => (state.sections().slice(1) as Array<Exclude<Section, 'info'>>).reduce((sum, sec) => sum + SECTION_HEIGHT[sec], 0);
 
-  // The versions, offered on the page: the choice comes back by its place in the list.
+  // The versions, offered in a sheet: the choice comes back by its place in the list.
   createEffect(
     on(state.sheet, (open) => {
       if (!open) return;

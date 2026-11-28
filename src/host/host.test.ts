@@ -96,12 +96,12 @@ describe('startHost', () => {
     ]);
   });
 
-  it('sends a sheet\'s answer, or its closing, back to the worker', () => {
+  it('sends the answer to what the worker asked for (the full trailer\'s Play), or its closing, back to it', () => {
     const { sent, worker } = fakeWorker();
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
-    surface.answer({ picked: null });
+    surface.answer({ picked: 'play' });
     surface.answer();
-    expect(sent.slice(1).map((s) => s.message)).toEqual([{ type: 'answer', answer: { picked: null } }, { type: 'answer' }]);
+    expect(sent.slice(1).map((s) => s.message)).toEqual([{ type: 'answer', answer: { picked: 'play' } }, { type: 'answer' }]);
   });
 
   it('passes on what happens in a tab to those listening', () => {

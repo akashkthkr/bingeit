@@ -4,7 +4,7 @@
 import { For, Text, View } from '@solidtv/solid';
 import { createMemo, createSignal } from 'solid-js';
 import { sized } from './sized';
-import { lineRuns, textStyle, type TypeToken } from './text';
+import { lineRuns, linesOf, textStyle, type TypeToken } from './text';
 
 export interface ParagraphProps {
   type: TypeToken & { lineHeight: number };
@@ -12,6 +12,7 @@ export interface ParagraphProps {
   top: number;
   text: string;
   width: number;
+  /** The most lines it may take (0: as many as it needs). */
   maxLines: number;
   color: number;
   /** Told how many lines it took, once laid out. */
@@ -22,7 +23,7 @@ export function Paragraph(props: ParagraphProps) {
   const [lines, setLines] = createSignal(1);
   const at = createMemo(() => lineRuns(props.type, props.top, lines()));
   const laidOut = sized((_w, h) => {
-    const n = Math.max(1, Math.round(h / at().lineHeight));
+    const n = linesOf(h, at().lineHeight);
     setLines(n);
     props.onLines?.(n);
   });

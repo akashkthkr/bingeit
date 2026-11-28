@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DESC_LINE, NAME_LINE, infoLayout, linesOf, logoBox } from './layout';
+import { DESC_LINE, NAME_LINE, infoLayout, logoBox } from './layout';
 
 describe('a title page\'s info', () => {
   it('stacks its parts as the page does: kind, logo, meta line, description, credits, buttons', () => {
@@ -13,8 +13,7 @@ describe('a title page\'s info', () => {
     expect(infoLayout({ logoHeight: undefined, nameLines: 2, descLines: 0, peopleLines: 0 })).toEqual({ head: 42, meta: 42 + 152 + 18, desc: 264, people: 280, buttons: 314 });
   });
 
-  it('counts a text\'s lines from its height, and knows a logo held to its box is a hair short of it', () => {
-    expect([linesOf(152, 38), linesOf(37, 38), linesOf(0, 38)]).toEqual([4, 1, 1]);
+  it('knows a logo held to its box is a hair short of it', () => {
     expect([logoBox(100, 100), logoBox(64, 100)]).toEqual([100 - 1 / 64, 64]);
   });
 });

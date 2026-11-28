@@ -124,7 +124,7 @@ describe('a film\'s page on the WebGL screens', () => {
     expect(screenText()).toContain('✓ In My List');
     press(RIGHT, OK);
     expect(screenText()).toContain('♥ Liked');
-    // The versions are offered on the page, each by its place: one this TV cannot play says why.
+    // The versions are offered in a sheet, each by its place: one this TV cannot play says why.
     press(RIGHT, OK);
     await vi.advanceTimersByTimeAsync(0);
     expect(asked[0]).toEqual({
