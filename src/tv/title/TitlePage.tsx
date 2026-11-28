@@ -122,10 +122,13 @@ export function TitlePage(props: TitlePageProps) {
   const warm = held.length > 0 && held.every((src) => props.prepare?.ready?.(src));
   const art = createArt(PIECES.length, undefined, warm);
   const images = createMemo(() => backdropImages(title().background, props.image));
-  // The pieces are made a frame after the page: hidden until every one is there (and readied without them,
-  // below), they cost the page's first frame ~15 ms of the ~60 it took on the TV (measured 2026-11-28).
-  const [piecesMade, setPiecesMade] = createSignal(false);
-  requestAnimationFrame(() => setPiecesMade(true));
+  // What the page's first frame does not show is made a frame after it: the backdrop's pieces (hidden until
+  // every one is there, and readied without them, below) and the sections below the screen. Making the
+  // whole page at once took the TV ~40-60 ms, frames lost as it opened (measured 2026-11-28).
+  const [later, setLater] = createSignal(false);
+  requestAnimationFrame(() => setLater(true));
+  /** A section is made with the page if it shows as the page opens (the first ones peek in at its foot). */
+  const made = (sec: Exclude<Section, 'info'>) => later() || SIZE.titleSectionsPeek + top(sec) < CANVAS.height;
   // Hidden until every piece is there, and a hidden node loads nothing of its own. With them, the small
   // blurred picture the title starts on (starting/backdrop.ts): Play then opens on it, not on a fade.
   // And its logo at both sizes: each is hidden until its size is known, and would never load of its own.
@@ -148,7 +151,7 @@ export function TitlePage(props: TitlePageProps) {
         </Show>
         {/* The transition before the alpha it governs: they are applied in this order. */}
         <View transition={{ alpha: art.fade() }} alpha={art.alpha()}>
-          <Show when={piecesMade()}>
+          <Show when={later()}>
             <For each={PIECES}>{([i, j], k) => <View x={i * PIECE_W} y={j * PIECE_H} w={PIECE_W} h={PIECE_H} src={images()[k()] ?? ''} onEvent={{ loaded: art.loaded }} />}</For>
           </Show>
         </View>
@@ -210,21 +213,24 @@ export function TitlePage(props: TitlePageProps) {
         {/* Each with its size stated: the renderer skips what lies outside the screen by its box, and a box
             left to it is cut from its parent's as first placed. */}
         <View y={(scrolled() ? 0 : LAYOUT.titleSectionsDrop) - state.offset()} w={CANVAS.width} h={height()} transition={{ y: slide }}>
-          <Show when={has('seasons')}>
+          <Show when={has('seasons') && made('seasons')}>
             <View y={top('seasons')} {...box('seasons')} alpha={above('seasons') ? 0 : 1} transition={{ alpha: rowFade }}>
               <Seasons seasons={state.seasons()} at={state.seasonAt()} focused={section() === 'seasons'} />
             </View>
+            <Show when={made('episodes')}>
             <View y={top('episodes')} {...box('episodes')} alpha={above('episodes') ? 0 : 1} transition={{ alpha: rowFade }}>
               <SectionTitle title="Episodes " note={`· ${seasonName(state.season())} · ${state.episodes().length} episodes`} />
               <Episodes episodes={state.episodes()} at={state.epAt()} focused={section() === 'episodes'} current={state.current()} watching={props.watching} background={title().background} image={props.image} />
             </View>
+            </Show>
           </Show>
-          <Show when={has('cast')}>
+          <Show when={has('cast') && made('cast')}>
             <View y={top('cast')} {...box('cast')} alpha={above('cast') ? 0 : 1} transition={{ alpha: rowFade }}>
               <SectionTitle title="Cast & crew" />
               <Cast crew={state.crew()} at={state.castAt()} focused={section() === 'cast'} />
             </View>
           </Show>
+          <Show when={made('more')}>
           <View y={top('more')} {...box('more')}>
             <View x={SIZE.gutter} y={SIZE.rowTitleMargin} h={SIZE.rowTitleHeight}>
               <Text color={COLOR.text} {...textStyle(TYPE.rowTitle)}>
@@ -244,6 +250,7 @@ export function TitlePage(props: TitlePageProps) {
               />
             </View>
           </View>
+          </Show>
         </View>
       </View>
     </View>

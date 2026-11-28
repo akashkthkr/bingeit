@@ -89,7 +89,12 @@ describe('a film\'s page on the WebGL screens', () => {
   it('shows its info, credits and buttons where the page\'s layout puts them, once its texts are laid out', async () => {
     const { prepare } = mount(film, detailOf(film));
     await vi.advanceTimersByTimeAsync(0);
-    for (const text of ['FILM', 'Dune', '2021', 'Sci-Fi', 'Spice', 'Director', ' Denis Villeneuve', 'Starring', ' Zendaya, Timothée Chalamet', 'Play', 'Trailer', '＋ My List', '♡ Like', 'Versions', '· Best automatically', 'Cast & crew', 'More like this']) expect(screenText()).toContain(text);
+    for (const text of ['FILM', 'Dune', '2021', 'Sci-Fi', 'Spice', 'Director', ' Denis Villeneuve', 'Starring', ' Zendaya, Timothée Chalamet', 'Play', 'Trailer', '＋ My List', '♡ Like', 'Versions', '· Best automatically', 'Cast & crew']) expect(screenText()).toContain(text);
+    // A section below the screen as the page opens is made a frame after it; so are the backdrop's pieces.
+    expect(screenText()).not.toContain('More like this');
+    expect(nodes((node) => String(node.src ?? '').startsWith('b/1'))).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(screenText()).toContain('More like this');
     const buttons = () => parent(textNode('Play'), 2);
     // Before anything is laid out: a name of one line, no line of description counted yet.
     expect(buttons().y).toBe(Math.round(infoLayout({ logoHeight: undefined, nameLines: 1, descLines: 0, peopleLines: 2 }).buttons));
@@ -106,9 +111,7 @@ describe('a film\'s page on the WebGL screens', () => {
     sayLoaded(compactName, 200, 55);
     const year = nodes((node) => (node as { text?: string }).text === '2021')[0] as ElementNode;
     expect(year.x).toBe(200 + SIZE.compactGap);
-    // The backdrop: eighteen pieces, made a frame after the page, readied while hidden, shown when the last is there.
-    expect(nodes((node) => String(node.src ?? '').startsWith('b/1'))).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(20);
+    // The backdrop: eighteen pieces (made a frame after the page, as above), readied while hidden, shown when the last is there.
     const pieces = nodes((node) => String(node.src ?? '').startsWith('b/1'));
     expect(pieces).toHaveLength(18);
     // With them, the small blurred picture the title will start on.
