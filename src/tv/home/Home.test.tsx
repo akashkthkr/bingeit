@@ -215,7 +215,7 @@ describe('Home on the WebGL screens', () => {
     await vi.advanceTimersByTimeAsync(REST_MS); // widened without a logo: its name
     keys.press(OK, false);
     expect(onOpen).toHaveBeenCalledWith(plain);
-    keys.press(38, false); // Up from the first row: to the page's top bar
+    keys.press(38, false); // Up from the first row: to the top bar
     keys.press(DOWN, false);
     await vi.advanceTimersByTimeAsync(REST_MS);
     expect(screenText()).toContain('Trending TV');

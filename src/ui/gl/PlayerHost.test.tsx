@@ -130,7 +130,7 @@ describe('the player in the WebGL build', () => {
     expect(screen.queryByTestId('loading-label')).toBeNull();
     expect(second.told().error).toBe('PLAYER_ERROR_CONNECTION_FAILED');
     expect(told().error).toBeUndefined();
-    say({ type: 'up' }); // nothing of the first is left to hear it
+    say({ type: 'ready' }); // nothing of the first is left to hear it
   });
 });
 

@@ -73,6 +73,11 @@ export const COLOR = {
   nextGround: 0x15151dff,
   /** The line along the top of the Audio & Subtitles strip. */
   glassLine: 0xffffff14,
+  /** The top bar's shade over what lies under it, at its top: it thins out to nothing at its foot. */
+  navShade: 0x0a0a10eb,
+  /** The logo's progress bar: what is left to play, and its knob. */
+  logoTrack: 0xffffff2e,
+  logoKnob: 0xffffffff,
 } as const;
 
 /** Opacities: the hero's backdrop, under its fades, and a widened tile's foot shade. */
@@ -88,7 +93,7 @@ export function cssColor(rgba: number): string {
  * Type, for the WebGL screens (sizes in design units). The DOM stylesheet carries its own copies until
  * it is removed (docs/tv-rendering.md, phase 6).
  */
-export const FONT = { display: 'Bricolage Grotesque', body: 'Manrope', logo: 'Fraunces' } as const;
+export const FONT = { display: 'Bricolage Grotesque', body: 'Manrope', logo: 'Fraunces', logoItalic: 'Fraunces Italic' } as const;
 export const TYPE = {
   /** FILM, SERIES above the hero's title. */
   kind: { family: FONT.body, size: 22, weight: 700, spacing: 3 },
@@ -155,6 +160,9 @@ export const TYPE = {
   sheetRight: { family: FONT.body, size: 20, weight: 600, spacing: 0 },
   /** A message ("Added to My List"). */
   toast: { family: FONT.body, size: 24, weight: 600, spacing: 0 },
+  /** The top bar: a tab's name, and the time. */
+  tab: { family: FONT.body, size: 28, weight: 600, spacing: 0 },
+  clock: { family: FONT.body, size: 26, weight: 400, spacing: 0, tabular: true },
   /** The outlined number beside a Top 10 poster; an episode's number on its still (both drawn on a canvas). */
   rank: { family: FONT.display, size: 420, weight: 800, spacing: -14, lineHeight: 1 },
   episodeNumber: { family: FONT.display, size: 40, weight: 800, spacing: 0 },
@@ -182,10 +190,21 @@ export const TYPE = {
   avHeading: { family: FONT.body, size: 18, weight: 700, spacing: 2 },
   avOption: { family: FONT.body, size: 23, weight: 600, spacing: 0 },
   avTick: { family: FONT.body, size: 23, weight: 800, spacing: 0 },
+  /** The logo in the top bar (drawn on a canvas, with its reel and bar): the name, and the part of it in
+   * italics. Its letters sit 0.03 of its size closer (the CSS: -0.03em). */
+  logo: { family: FONT.logo, size: 42, weight: 900, spacing: -0.03 * 42, lineHeight: 1 },
+  logoItalic: { family: FONT.logoItalic, size: 42, weight: 900, spacing: -0.03 * 42, lineHeight: 1 },
 } as const;
 
-/** Type drawn on a canvas, not from the atlases: outlined, or with a shadow. */
-const DRAWN: ReadonlySet<string> = new Set(['rank', 'episodeNumber']);
+/** Type drawn on a canvas, not from the atlases: outlined, with a shadow, or set among shapes (the logo). */
+const DRAWN: ReadonlySet<string> = new Set(['rank', 'episodeNumber', 'logo', 'logoItalic']);
+
+/**
+ * The logo's shapes, as shares of its type size (the CSS, in em): the reel that stands for the "g" (its box,
+ * how far it hangs under the baseline, the space either side), and the progress bar under the name (the
+ * space above it, its height, its knob, and how much of it is played).
+ */
+export const LOGO = { reelWidth: 0.55, reelHeight: 0.82, reelDrop: 0.24, reelMargin: 0.01, barGap: 0.12, barHeight: 0.07, knob: 0.2, played: 0.68 } as const;
 
 /**
  * The fonts' vertical metrics, read from the files by scripts/font-metrics.mjs. Lightning's text engine
@@ -195,6 +214,7 @@ export const FONT_METRICS: Record<string, { ascender: number; descender: number;
   [FONT.body]: { ascender: 2132, descender: -600, lineGap: 0, unitsPerEm: 2000, capHeight: 1440, xHeight: 1080 },
   [FONT.display]: { ascender: 930, descender: -270, lineGap: 0, unitsPerEm: 1000, capHeight: 660, xHeight: 528 },
   [FONT.logo]: { ascender: 1956, descender: -510, lineGap: 0, unitsPerEm: 2000, capHeight: 1400, xHeight: 964 },
+  [FONT.logoItalic]: { ascender: 1956, descender: -510, lineGap: 0, unitsPerEm: 2000, capHeight: 1400, xHeight: 940 },
 };
 
 /** The width every digit takes where figures line up (CSS's tabular-nums), as a share of the font's size:
@@ -202,7 +222,7 @@ export const FONT_METRICS: Record<string, { ascender: number; descender: number;
 export const FONT_TABULAR: Record<string, number> = { [FONT.body]: 0.62 };
 
 /** Families with optical sizes (an opsz axis): the browser draws each size's own shapes, within this range. */
-export const FONT_OPSZ: Record<string, [number, number]> = { [FONT.display]: [12, 96], [FONT.logo]: [9, 144] };
+export const FONT_OPSZ: Record<string, [number, number]> = { [FONT.display]: [12, 96], [FONT.logo]: [9, 144], [FONT.logoItalic]: [9, 144] };
 
 /**
  * A face of the WebGL screens' text atlases (scripts/sdf, src/tv/fonts/sdf): one family at one weight
@@ -265,7 +285,7 @@ export function canvasFont(type: { family: string; size: number; weight: number 
 export const CANVAS_FACES: CanvasFace[] = [...DRAWN].map((key) => canvasFace(TYPE[key as keyof typeof TYPE])).filter((face): face is CanvasFace => face !== undefined);
 
 /** The weights each font file covers (variable fonts): a face registered without them would be faked bold. */
-export const FONT_WEIGHTS: Record<string, string> = { [FONT.body]: '400 800', [FONT.display]: '600 800', [FONT.logo]: '900' };
+export const FONT_WEIGHTS: Record<string, string> = { [FONT.body]: '400 800', [FONT.display]: '600 800', [FONT.logo]: '900', [FONT.logoItalic]: '900' };
 
 /** The canvas the design is drawn on. Tizen gives web apps this canvas (index.html's viewport meta says the same). */
 export const CANVAS = { width: 1920, height: 1080 } as const;
@@ -273,6 +293,18 @@ export const CANVAS = { width: 1920, height: 1080 } as const;
 export const SIZE = {
   /** Space between the screen's edges and the content. */
   gutter: 120,
+  /** The top bar: its height; between its logo, its tabs and its clock; the box its logo is centred in. */
+  navHeight: 112,
+  navGap: 56,
+  navLogoBox: 72,
+  /** A tab in it: its height, its padding, the space to the next; the Search tab's icon; the line under the
+   * selected tab (how thick, and how far above the tab's foot). */
+  tabHeight: 56,
+  tabPad: 24,
+  tabsGap: 8,
+  tabIcon: 30,
+  tabLine: 4,
+  tabLineBottom: 2,
   /** A poster tile, and the same tile widened to 16:9 when focused. */
   tileWidth: 300,
   tileHeight: 450,

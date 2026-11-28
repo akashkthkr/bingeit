@@ -55,6 +55,9 @@ export function normalLineHeight(type: Pick<TypeToken, 'family' | 'size'>): numb
 /** Chromium keeps lengths in 64ths of a pixel, cut off: a line of 37.7 is 37.6875 to it. */
 export const layoutUnit = (px: number): number => Math.floor(px * 64) / 64;
 
+/** A run of text is as wide as its letters, taken up to the next 64th: so the page's layout has it. */
+export const runWidth = (px: number): number => Math.ceil(px * 64) / 64;
+
 /** The height of the lines `textStyle` gives a type: its own multiple of the size, or the font's normal. */
 export const drawnLineHeight = (type: TypeToken): number => (type.lineHeight === undefined ? normalLineHeight(type) : type.size * type.lineHeight);
 

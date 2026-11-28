@@ -22,7 +22,7 @@ describe('startApp', () => {
     let deps: AppDeps | undefined;
     const heard: string[] = [];
     const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
-    const shown = () => ({ screen: { kind: 'tab' as const, tab: 'home' as const }, keys: true });
+    const shown = () => ({ screen: { kind: 'tabs' as const }, keys: true });
     const request = vi.fn(() => Promise.resolve({ picked: 7 }));
     const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, fonts: { Manrope: 'blob:manrope' }, atlases: { 'manrope-700.png': 'blob:png', 'manrope-700.json': 'blob:json', 'manrope-400.png': 'blob:only-png' }, imagesThroughEngine: false, dev: false }, s, (d) => {
       deps = d;
@@ -33,9 +33,9 @@ describe('startApp', () => {
     expect(deps?.storage().getItem('a')).toBe('1');
     expect(deps?.film('player-1')).toEqual({}); // what the page says of a film reaches the screens
     deps?.storage().setItem('b', '2');
-    deps?.send({ type: 'up' });
-    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'up' }]);
-    expect(deps?.shown()).toEqual({ screen: { kind: 'tab', tab: 'home' }, keys: true });
+    deps?.send({ type: 'ready' });
+    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'ready' }]);
+    expect(deps?.shown()).toEqual({ screen: { kind: 'tabs' }, keys: true });
     expect([deps?.stacked(), deps?.previewing()]).toEqual([[], false]);
     expect(await deps?.request({ type: 'back' })).toEqual({ picked: 7 });
     expect(request).toHaveBeenCalledWith({ type: 'back' });

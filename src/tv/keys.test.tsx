@@ -45,6 +45,19 @@ describe('the key hub', () => {
     expect(heard).toEqual(['down']);
   });
 
+  it('settles who hears a key when it arrives: one given the remote by that very key does not hear it too', () => {
+    const hub = createKeyHub(() => 0);
+    let focus: 'tab' | 'bar' = 'tab';
+    const heard: string[] = [];
+    // Up in the tab gives focus to the bar; Down in the bar gives it back. Whichever was made first.
+    hub.listen((action) => (heard.push(`bar:${action}`), (focus = 'tab')), () => focus === 'bar');
+    hub.listen((action) => (heard.push(`tab:${action}`), (focus = 'bar')), () => focus === 'tab');
+    hub.press(38, false);
+    expect(heard).toEqual(['tab:up']);
+    hub.press(40, false);
+    expect(heard).toEqual(['tab:up', 'bar:down']);
+  });
+
   it('is enabled unless told otherwise', () => {
     const hub = createKeyHub(() => 0);
     const heard: string[] = [];

@@ -1,20 +1,22 @@
 /** @jsxImportSource @solidtv/solid */
-// The WebGL screens, under the page (docs/tv-rendering.md): the tabs, and the screens stacked over them (a
-// title's page, a person's titles, the player's interface over the film). The page says which is on screen
-// and whether focus is in it; what happens here that the page acts on goes back to it. A tab is made when
-// first shown and kept, so coming back finds it where it was left; a stacked screen is kept until the page
-// drops it. Over them, drawn here too: the sheet of choices a screen asks for, which has the remote while
-// it is open, and the messages they show.
+// The WebGL screens, under the page (docs/tv-rendering.md): the tabs under their top bar, and the screens
+// stacked over them (a title's page, a person's titles, the player's interface over the film). The page says
+// which is on screen and whether focus is in it; what happens here that the page acts on goes back to it.
+// Which tab is selected, and whether focus is in the bar or in the tab, is kept here (the shell's state,
+// shared with the page's Shell). A tab is made when first visited and kept, so coming back finds it where
+// it was left; a stacked screen is kept until the page drops it. Over them, drawn here too: the sheet of
+// choices a screen asks for, which has the remote while it is open, and the messages they show.
 import { For, View } from '@solidtv/solid';
 import { createEffect, createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
 import { createCatalog, type Episode, type Kind, type TitleCard } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
-import { screenId, type BrowseTabId, type FilmAsk, type PersonScreen, type PlayerScreen, type PreviewSpot, type StackedScreen, type TitleScreen } from '../shared/host-protocol';
+import type { FilmAsk, PersonScreen, PlayerScreen, PreviewSpot, StackedScreen, TitleScreen } from '../shared/host-protocol';
 import { createHistory } from '../ui/history/history';
 import { progressOf } from '../ui/history/progress';
 import { createLibrary } from '../ui/library/library';
 import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
 import { jsonFetcher } from '../ui/service-client';
+import { createShellState, type TabId } from '../ui/shell/shell-state';
 import { createToasts } from '../ui/shell/toasts';
 import { versionsOf } from '../ui/title/requests';
 import { createTrailerAvailability } from '../ui/trailer/availability';
@@ -22,11 +24,13 @@ import { badgeLookup } from './browse/badges';
 import { Empty, KindTab } from './browse/KindTab';
 import { Home } from './home/Home';
 import { Rows } from './home/Rows';
+import { useKeys } from './keys';
 import { Search } from './search/Search';
 import { Sheet } from './sheet/Sheet';
 import { createSheets } from './sheet/sheets';
 import { Player } from './player/Player';
 import { createRemoteFilm } from './player/remote-film';
+import { TopBar } from './shell/TopBar';
 import type { AppDeps } from './start';
 import { PersonPage } from './title/PersonPage';
 import { TitlePage } from './title/TitlePage';
@@ -34,20 +38,26 @@ import { Toast } from './Toast';
 
 /** As it crosses to the page: a plain copy (the rows hold their titles in a store). */
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-const KIND: Partial<Record<BrowseTabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
+const KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
 
 export function TvApp(deps: AppDeps) {
   const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(deps.engine.log)), deps.engine.log));
   // The page's screens write what is watched, kept and liked: read anew each time the page sends its storage.
   const mine = createMemo(() => ({ history: createHistory(deps.storage()), library: createLibrary(deps.storage()) }));
-  /** The screen on top, by what tells it apart: a tab's name, a stacked screen's key. */
+  // The tabs under their top bar: which is selected, and whether focus is in the bar or in the tab.
+  const shell = createShellState();
+  const tabsOn = () => deps.shown().screen?.kind === 'tabs';
+  const inBar = () => tabsOn() && shell.zone() === 'nav';
+  useKeys(shell.key, () => inBar() && deps.shown().keys);
+  /** The screen on top, by what tells it apart: the selected tab's name, a stacked screen's key. */
   const shown = createMemo(() => {
     const screen = deps.shown().screen;
-    return screen ? screenId(screen) : undefined;
+    return screen?.kind === 'tabs' ? shell.tab() : screen?.key;
   });
   const on = (id: string) => shown() === id;
-  /** Whether the remote is this screen's or its sheet's: it is on top and the page says focus is in it. */
-  const focusIn = (id: string) => on(id) && deps.shown().keys;
+  /** Whether the remote is this screen's or its sheet's: it is on top, the page says focus is in it, and
+   * (for a tab) focus is not in the bar. */
+  const focusIn = (id: string) => on(id) && deps.shown().keys && !inBar();
   // A screen's sheet of choices, and the messages: drawn here, over the screens. While its sheet is open a
   // screen hears no keys: the sheet alone does.
   const sheets = createSheets();
@@ -55,12 +65,6 @@ export function TvApp(deps: AppDeps) {
   const hasKeys = (id: string) => focusIn(id) && !sheets.of(id);
   // Trailers found not to play on this TV, as the page remembers them.
   const trailers = createMemo(() => createTrailerAvailability(deps.storage()));
-  const [visited, setVisited] = createSignal<BrowseTabId[]>(['home']);
-  // Before anything draws it: a tab is there from the moment the page first shows it.
-  createMemo(() => {
-    const screen = deps.shown().screen;
-    if (screen?.kind === 'tab' && !visited().includes(screen.tab)) setVisited([...visited(), screen.tab]);
-  });
   const badgesOf = badgeLookup(catalog);
   const progress = (card: TitleCard) => {
     const entry = mine().history.continueWatching().find((e) => e.card.id === card.id);
@@ -77,12 +81,12 @@ export function TvApp(deps: AppDeps) {
     deps.send({ type: 'preview', ...(spot ? { spot: { ...spot, card: plain(spot.card) } } : {}) });
   });
 
-  function tab(id: BrowseTabId): JSX.Element {
+  function tab(id: TabId): JSX.Element {
     const here = {
       image: deps.image,
       prepare: deps.prepare,
       enabled: () => hasKeys(id),
-      onUp: () => deps.send({ type: 'up' }),
+      onUp: shell.toBar,
       onOpen: (card: TitleCard) => deps.send({ type: 'open', card: plain(card) }),
       onPreview: (spot: PreviewSpot | undefined) => setSpots((was) => ({ ...was, [id]: spot })),
     };
@@ -187,7 +191,15 @@ export function TvApp(deps: AppDeps) {
 
   return (
     <>
-      <For each={visited()}>{(id) => <View alpha={on(id) ? 1 : 0}>{tab(id)}</View>}</For>
+      {/* A container made once, so a tab made later is still drawn under the top bar: what is made later is
+          otherwise drawn later, over what is there. */}
+      <View>
+        <For each={shell.visited()}>{(id) => <View alpha={on(id) ? 1 : 0}>{tab(id)}</View>}</For>
+      </View>
+      {/* The top bar, over the tabs and with them. Sheets are made after it: a sheet's dimming lies over it too. */}
+      <View alpha={tabsOn() ? 1 : 0}>
+        <TopBar active={shell.tab()} focused={shell.zone() === 'nav'} now={deps.now} />
+      </View>
       <For each={deps.stacked()}>{(screen) => <View alpha={on(screen.key) ? 1 : 0}>{stackedScreen(screen)}</View>}</For>
       {/* Each sheet over the screen that asked for it, with it; an option that cannot be picked says why. */}
       <For each={sheets.open()}>

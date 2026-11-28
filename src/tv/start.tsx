@@ -70,6 +70,8 @@ export interface AppDeps {
   prepare: Preparer;
   engine: EngineClient;
   fetch(url: string): Promise<Response>;
+  /** The time, for the top bar's clock: the worker's own unless given. */
+  now?: (() => Date) | undefined;
 }
 
 export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps: AppDeps) => JSX.Element, link: PageLink, now: () => number = () => performance.now(), makeFace?: MakeFace): Promise<KeyHub> {

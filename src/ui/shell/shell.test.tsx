@@ -1,10 +1,13 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createEffect, createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useKeys } from '../remote/use-keys';
 import { Clock } from './Clock';
+import { CLOCK_TICK_MS, createClock } from './clock-state';
 import { Logo } from './Logo';
 import { Nav } from './Nav';
 import { Shell } from './Shell';
+import { createShellState } from './shell-state';
 import { Splash } from './Splash';
 import { Toast, createToasts } from './Toast';
 
@@ -67,6 +70,44 @@ describe('Shell', () => {
     press(OK);
     press(LEFT);
     expect(heard).toEqual(['home:left']);
+  });
+});
+
+describe('the shell\'s state, which the WebGL screens share', () => {
+  it('keeps the selected tab, where focus is, and the tabs made so far, in the order they were first visited', () => {
+    const state = createShellState('movies');
+    expect([state.tab(), state.zone(), state.visited()]).toEqual(['movies', 'content', ['movies']]);
+    state.toBar();
+    state.key('up'); // nothing above the bar
+    state.key('left');
+    state.key('right');
+    state.key('right');
+    expect([state.tab(), state.zone(), state.visited()]).toEqual(['tv', 'nav', ['movies', 'home', 'tv']]);
+    state.key('back');
+    state.key('select');
+    expect([state.tab(), state.zone(), state.visited()]).toEqual(['home', 'content', ['movies', 'home', 'tv']]);
+  });
+
+  it('tells the time anew only when what it shows changes', () => {
+    vi.useFakeTimers();
+    let t = new Date(2026, 10, 27, 14, 5, 10);
+    const told: string[] = [];
+    const dispose = createRoot((dispose) => {
+      const time = createClock(() => t);
+      createEffect(() => told.push(time()));
+      return dispose;
+    });
+    t = new Date(2026, 10, 27, 14, 5, 25);
+    vi.advanceTimersByTime(CLOCK_TICK_MS); // the same minute: nothing is told
+    expect(told).toHaveLength(1);
+    t = new Date(2026, 10, 27, 14, 6, 0);
+    vi.advanceTimersByTime(CLOCK_TICK_MS);
+    expect(told).toHaveLength(2);
+    expect(told[1]).not.toBe(told[0]);
+    dispose();
+    t = new Date(2026, 10, 27, 14, 7, 0);
+    vi.advanceTimersByTime(CLOCK_TICK_MS);
+    expect(told).toHaveLength(2);
   });
 });
 

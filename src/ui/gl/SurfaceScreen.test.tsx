@@ -24,17 +24,17 @@ function surface() {
   return { it, calls, say: (event: SurfaceEvent) => listener(event) };
 }
 
-const tab = (id: 'home' | 'movies') => ({ kind: 'tab' as const, tab: id });
+const tabs = { kind: 'tabs' as const };
 
 describe('SurfaceScreen', () => {
-  it('tells the worker when its tab is on screen and whether focus is in it, and when it leaves', () => {
+  it('tells the worker when the tabs are on screen and whether focus is in them, and when they leave; they are never dropped', () => {
     const { it: s, calls } = surface();
     const [shown, setShown] = createSignal(false);
     const [focused, setFocused] = createSignal(false);
     const { unmount } = render(() => (
       <OnScreen.Provider value={shown}>
         <KeysActive.Provider value={focused}>
-          <SurfaceScreen screen={tab('home')} surface={s} onUp={() => {}} onOpen={() => {}} onResume={() => {}} />
+          <SurfaceScreen screen={tabs} surface={s} onOpen={() => {}} onResume={() => {}} />
         </KeysActive.Provider>
       </OnScreen.Provider>
     ));
@@ -43,30 +43,28 @@ describe('SurfaceScreen', () => {
     setFocused(true);
     setFocused(false);
     setShown(false);
-    expect(calls).toEqual(['show home false', 'show home true', 'show home false', 'hide home']);
+    expect(calls).toEqual(['show tabs false', 'show tabs true', 'show tabs false', 'hide tabs']);
     unmount();
-    expect(calls.slice(4)).toEqual(['stopped', 'hide home']);
+    expect(calls.slice(4)).toEqual(['stopped', 'hide tabs']);
   });
 
-  it('acts on what happens in its tab, while it is the one on screen', () => {
+  it('acts on what happens in the tabs, while they are on screen', () => {
     const { it: s, say } = surface();
     const [shown, setShown] = createSignal(true);
-    const heard = { onUp: vi.fn(), onOpen: vi.fn(), onResume: vi.fn(), onReady: vi.fn() };
+    const heard = { onOpen: vi.fn(), onResume: vi.fn(), onReady: vi.fn() };
     const card = { id: '1', kind: 'movie' as const, name: 'One' };
     render(() => (
       <OnScreen.Provider value={shown}>
-        <SurfaceScreen screen={tab('home')} surface={s} {...heard} />
-        <SurfaceScreen screen={tab('movies')} surface={surface().it} onUp={() => {}} onOpen={() => {}} onResume={() => {}} />
+        <SurfaceScreen screen={tabs} surface={s} {...heard} />
       </OnScreen.Provider>
     ));
-    say({ type: 'up' });
     say({ type: 'open', card });
     say({ type: 'resume', card });
     say({ type: 'ready' });
-    expect([heard.onUp.mock.calls, heard.onOpen.mock.calls, heard.onResume.mock.calls, heard.onReady.mock.calls]).toEqual([[[]], [[card]], [[card]], [[]]]);
+    expect([heard.onOpen.mock.calls, heard.onResume.mock.calls, heard.onReady.mock.calls]).toEqual([[[card]], [[card]], [[]]]);
     setShown(false);
-    say({ type: 'up' }); // another tab's: not this one's to act on
-    expect(heard.onUp).toHaveBeenCalledTimes(1);
+    say({ type: 'open', card }); // from the screen now on top: not the tabs' to act on
+    expect(heard.onOpen).toHaveBeenCalledTimes(1);
   });
 
   it('for a title\'s page: passes on what it asks for, and drops it when it leaves the stack', () => {
@@ -85,8 +83,7 @@ describe('SurfaceScreen', () => {
     say({ type: 'play', request });
     say({ type: 'person', person: { name: 'Zendaya', role: 'Actor' } });
     say({ type: 'trailer', title, playLabel: 'Play the film' });
-    say({ type: 'up' }); // a tab's: nothing here hears it
-    say({ type: 'resume', card });
+    say({ type: 'resume', card }); // the tabs': nothing here hears it
     say({ type: 'ready' });
     say({ type: 'preview' }); // the preview layer's
     expect([heard.onBack.mock.calls, heard.onPlay.mock.calls, heard.onPerson.mock.calls]).toEqual([[[]], [[request]], [[{ name: 'Zendaya', role: 'Actor' }]]]);
@@ -136,9 +133,9 @@ describe('SurfaceScreen', () => {
   it('for a screen that hears of nothing but titles opened: ignores the rest', () => {
     const { it: s, say } = surface();
     const onOpen = vi.fn();
-    render(() => <SurfaceScreen screen={tab('home')} surface={s} onOpen={onOpen} />);
+    render(() => <SurfaceScreen screen={tabs} surface={s} onOpen={onOpen} />);
     const card = { id: 'tt1', kind: 'movie' as const, name: 'Dune' };
-    for (const event of [{ type: 'up' }, { type: 'resume', card }, { type: 'ready' }, { type: 'back' }, { type: 'person', person: { name: 'Zendaya', role: 'Actor' } }, { type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [] }, playLabel: 'Play' }] as SurfaceEvent[]) say(event);
+    for (const event of [{ type: 'resume', card }, { type: 'ready' }, { type: 'back' }, { type: 'person', person: { name: 'Zendaya', role: 'Actor' } }, { type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [] }, playLabel: 'Play' }] as SurfaceEvent[]) say(event);
     say({ type: 'play', request: { card, playKey: 'tt1', title: 'Dune', magnet: 'm', release: 'r', subtitles: { kind: 'movie', id: 'tt1' } } });
     say({ type: 'open', card });
     expect(onOpen).toHaveBeenCalledWith(card);

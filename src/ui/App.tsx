@@ -158,8 +158,6 @@ export function App(props: AppProps) {
 
   function tab(id: TabId, onUp: () => void): JSX.Element {
     const open = (card: TitleCard) => push({ kind: 'detail', card });
-    // The WebGL build: the worker draws every tab on the canvas under the page (and remembers a search that led somewhere).
-    if (props.surface) return <SurfaceScreen screen={{ kind: 'tab', tab: id }} surface={props.surface} onUp={onUp} onOpen={open} onResume={resume} onReady={id === 'home' ? () => setHomeReady(true) : undefined} />;
     if (id === 'search') return <Search catalog={props.catalog} recent={recent} onSearched={(q) => props.library.addSearch(q)} onOpen={open} onUp={onUp} />;
     if (id === 'mylist') {
       const listed = () => kept().filter((c) => props.library.inList(c.id));
@@ -305,6 +303,9 @@ export function App(props: AppProps) {
   function screen(entry: Entry): JSX.Element {
     switch (entry.kind) {
       case 'shell':
+        // The WebGL build: the worker draws the tabs and their top bar on the canvas under the page, and keeps
+        // which tab is selected (and remembers a search that led somewhere). The page draws nothing for them.
+        if (props.surface) return <SurfaceScreen screen={{ kind: 'tabs' }} surface={props.surface} onOpen={(card) => push({ kind: 'detail', card })} onResume={resume} onReady={() => setHomeReady(true)} />;
         return <Shell content={tab} now={props.now} />;
       case 'detail':
         // The WebGL build: the worker draws the title's page; what it asks for is done here.

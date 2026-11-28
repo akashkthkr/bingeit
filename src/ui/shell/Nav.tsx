@@ -1,17 +1,9 @@
 import { For, Show } from 'solid-js';
 import { Clock } from './Clock';
 import { Logo } from './Logo';
+import { TABS, type TabId } from './shell-state';
 
-export type TabId = 'search' | 'home' | 'movies' | 'tv' | 'anime' | 'mylist';
-
-export const TABS: Array<{ id: TabId; label: string }> = [
-  { id: 'search', label: 'Search' },
-  { id: 'home', label: 'Home' },
-  { id: 'movies', label: 'Movies' },
-  { id: 'tv', label: 'TV' },
-  { id: 'anime', label: 'Anime' },
-  { id: 'mylist', label: 'My List' },
-];
+export { TABS, type TabId } from './shell-state';
 
 export function SearchIcon() {
   return (

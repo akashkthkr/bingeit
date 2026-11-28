@@ -2,6 +2,7 @@
 // text atlases, from the package) and hands the canvas to the worker.
 import bricolage from '../ui/fonts/BricolageGrotesque.woff2?url';
 import fraunces from '../ui/fonts/Fraunces.woff2?url';
+import frauncesItalic from '../ui/fonts/Fraunces-Italic.woff2?url';
 import manrope from '../ui/fonts/Manrope.woff2?url';
 import { FONT } from '../ui/design/tokens';
 import { fontUrls, type Xhr } from './fonts';
@@ -16,7 +17,7 @@ const ATLASES = Object.fromEntries(
 export async function startSurface(win: Window & typeof globalThis, dev: boolean): Promise<Surface> {
   const canvas = win.document.getElementById('screen') as HTMLCanvasElement & { transferControlToOffscreen(): OffscreenCanvas };
   const read = (files: Record<string, string>) => fontUrls(files, () => new win.XMLHttpRequest() as unknown as Xhr, (blob) => win.URL.createObjectURL(blob));
-  const [fonts, atlases] = await Promise.all([read({ [FONT.body]: manrope, [FONT.display]: bricolage, [FONT.logo]: fraunces }), read(ATLASES)]);
+  const [fonts, atlases] = await Promise.all([read({ [FONT.body]: manrope, [FONT.display]: bricolage, [FONT.logo]: fraunces, [FONT.logoItalic]: frauncesItalic }), read(ATLASES)]);
   const tizen = (win as unknown as { tizen?: unknown }).tizen;
   return startHost({ canvas, worker: new AppWorker(), keys: win.document, storage: win.localStorage, screen: { width: win.innerWidth, height: win.innerHeight }, fonts, atlases, imagesThroughEngine: tizen === undefined, dev });
 }

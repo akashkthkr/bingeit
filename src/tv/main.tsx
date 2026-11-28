@@ -34,7 +34,7 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
       const screen = message.screen;
       batch(() => {
         if (message.storage) setStored(message.storage);
-        if (screen && screen.kind !== 'tab' && !stacked().some((s) => s.key === screen.key)) setStacked([...stacked(), screen]);
+        if (screen && screen.kind !== 'tabs' && !stacked().some((s) => s.key === screen.key)) setStacked([...stacked(), screen]);
         setShown({ screen, keys: message.keys });
       });
     } else if (message.type === 'drop') {
