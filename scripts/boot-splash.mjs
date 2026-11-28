@@ -33,7 +33,10 @@ export async function withBootSplash(html, assetsDir, boot = '') {
   let page = html;
   for (const m of scripts) page = page.replace(m[0], '');
   // It notes when that frame came (window.bootFrame): the app's starting steps include it (main.gl.tsx).
-  const loader = `<script>requestAnimationFrame(function(t){window.bootFrame=performance.now();${boot}setTimeout(function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});},0);});</script>`;
+  // The worker's start (`boot`, the WebGL build) is done before the scripts are asked for: reading them
+  // takes the page's thread, which the start's replies (the files it reads, making the worker) wait for.
+  const load = `function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});}`;
+  const loader = `<script>requestAnimationFrame(function(){window.bootFrame=performance.now();${boot}var load=${load};if(window.bootSurface)window.bootSurface.then(load,load);else setTimeout(load,0);});</script>`;
   return page
     .replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">${splash}</div>`)
