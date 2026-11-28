@@ -31,14 +31,24 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
   let whole = false;
   let player: any;
   const post = (message: Record<string, unknown>) => win.parent.postMessage(Object.assign({ source: 'bingeit-trailer', id: current }, message), '*');
-  // Autoplay with sound can be refused: rather a silent trailer than none.
-  const orMuted = () =>
-    win.setTimeout(() => {
-      if (player.getPlayerState() !== 1) {
+  /** The video is to play: loaded or played, not paused since. A paused one never starts again by itself. */
+  let wanted = false;
+  /** Muted here, for want of sound: the next video tries with sound again. */
+  let mutedHere = false;
+  let fallback: unknown;
+  // Autoplay with sound can be refused: rather a silent trailer than none. Only while still wanted: a
+  // preview the viewer moved away from (paused) used to start again here, hidden and muted, and every
+  // preview after it stayed silent (found 2026-11-28).
+  const orMuted = () => {
+    win.clearTimeout(fallback);
+    fallback = win.setTimeout(() => {
+      if (wanted && player.getPlayerState() !== 1) {
         player.mute();
+        mutedHere = true;
         player.playVideo();
       }
     }, soundFallbackMs);
+  };
 
   win.onYouTubeIframeAPIReady = () => {
     player = new win.YT.Player('player', {
@@ -52,6 +62,7 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
         onReady: (event: any) => {
           // The kept player waits for its first video.
           if (kept) return post({ state: 'ready' });
+          wanted = true;
           event.target.playVideo();
           orMuted();
         },
@@ -76,11 +87,23 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
     if (message.cmd === 'load') {
       current = message.id;
       whole = message.whole === true;
+      wanted = true;
+      if (mutedHere) {
+        player.unMute();
+        mutedHere = false;
+      }
       player.loadVideoById(current);
       orMuted();
     }
-    if (message.cmd === 'play') player.playVideo();
-    if (message.cmd === 'pause') player.pauseVideo();
+    if (message.cmd === 'play') {
+      wanted = true;
+      player.playVideo();
+    }
+    if (message.cmd === 'pause') {
+      wanted = false;
+      win.clearTimeout(fallback);
+      player.pauseVideo();
+    }
     if (message.cmd === 'seek') player.seekTo(message.to, true);
   });
 

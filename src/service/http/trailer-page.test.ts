@@ -6,7 +6,7 @@ function fakeBrowser(search: string) {
   const listeners: Array<(e: { data: unknown }) => void> = [];
   const appended: Array<{ src: string }> = [];
   let config: { playerVars: Record<string, unknown>; events: Record<string, (e: unknown) => void> } | undefined;
-  const player = { playVideo: vi.fn(), pauseVideo: vi.fn(), seekTo: vi.fn(), mute: vi.fn(), loadVideoById: vi.fn(), getDuration: vi.fn(() => 120), getCurrentTime: vi.fn(() => 10), getPlayerState: vi.fn(() => 1) };
+  const player = { playVideo: vi.fn(), pauseVideo: vi.fn(), seekTo: vi.fn(), mute: vi.fn(), unMute: vi.fn(), loadVideoById: vi.fn(), getDuration: vi.fn(() => 120), getCurrentTime: vi.fn(() => 10), getPlayerState: vi.fn(() => 1) };
   const win: Record<string, unknown> = {
     location: { search },
     parent: { postMessage: (m: Record<string, unknown>, origin: string) => origin === '*' && posted.push(m) },
@@ -131,6 +131,24 @@ describe('trailer page', () => {
     b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt8' });
     vi.advanceTimersByTime(SOUND_FALLBACK_MS);
     expect(b.player.mute).toHaveBeenCalled();
+    // The next video tries with sound again.
+    b.player.getPlayerState.mockReturnValue(1);
+    b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt8' });
+    expect(b.player.unMute).toHaveBeenCalledTimes(1);
+    b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt8' });
+    expect(b.player.unMute).toHaveBeenCalledTimes(1); // only once muted here
+    // Moved away from while it started (paused): it does not start again by itself, muted, hidden.
+    b.player.mute.mockClear();
+    b.player.playVideo.mockClear();
+    b.player.getPlayerState.mockReturnValue(2);
+    b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt9' });
+    b.send({ target: 'bingeit-trailer', cmd: 'pause' });
+    vi.advanceTimersByTime(SOUND_FALLBACK_MS);
+    expect(b.player.mute).not.toHaveBeenCalled();
+    expect(b.player.playVideo).not.toHaveBeenCalled();
+    b.send({ target: 'bingeit-trailer', cmd: 'play' }); // asked again: it plays
+    expect(b.player.playVideo).toHaveBeenCalledTimes(1);
+    b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt8' });
     // Near its end it is hidden and sent back to the start: YouTube's end screen never shows.
     b.player.getCurrentTime.mockReturnValue(118.5);
     vi.advanceTimersByTime(500);

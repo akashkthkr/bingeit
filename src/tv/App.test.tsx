@@ -54,6 +54,23 @@ describe('TvApp', () => {
     vi.useRealTimers();
   });
 
+  it('holds a preview back as long as the viewer has taught it to wait (preview-pace.ts)', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn((url: string) => (url.includes('/catalog/movie/top') ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt7', name: 'Tenet', trailers: [{ source: 'yt7' }] }] }))) : Promise.reject(new Error('offline'))));
+    const all: SurfaceEvent[] = [];
+    dispose = renderTv(() => (
+      <Keys.Provider value={createKeyHub(() => 0)}>
+        <TvApp previewPace={{ hold: () => 1000, started: vi.fn(), key: vi.fn() }} storage={() => ({ getItem: () => null }) as never} shown={() => ({ screen: { kind: 'tabs' }, keys: true })} stacked={() => []} film={() => ({})} previewing={() => false} said={() => undefined} send={(event) => all.push(event)} request={vi.fn()} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
+      </Keys.Provider>
+    ));
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS + 500);
+    expect(screenText()).toContain('Tenet');
+    expect(all.filter((event) => event.type === 'preview' && event.spot)).toEqual([]); // rested, and still held
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(all.filter((event) => event.type === 'preview' && event.spot)).toContainEqual(expect.objectContaining({ spot: expect.objectContaining({ card: expect.objectContaining({ id: 'tt7' }) }) }));
+    vi.useRealTimers();
+  });
+
   it('makes the tabs not yet visited ahead, one at a time, once Home is up and the remote is still', async () => {
     vi.useFakeTimers();
     const fetch = vi.fn((url: string) => (url.includes('/catalog/movie/top') ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt7', name: 'Tenet' }] }))) : Promise.reject(new Error('offline'))));
@@ -110,7 +127,7 @@ describe('TvApp', () => {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp autoplayTrailers storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} said={() => undefined} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} now={() => new Date(2026, 10, 27, 14, 5)} />
+        <TvApp autoplayTrailers previewPace={{ hold: () => 0, started: () => {}, key: () => {} }} storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} said={() => undefined} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} now={() => new Date(2026, 10, 27, 14, 5)} />
       </Keys.Provider>
     ));
     const press = (...codes: number[]) => codes.forEach((code) => keys.press(code, false));

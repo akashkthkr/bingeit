@@ -16,6 +16,7 @@ import { tabularAtlasUrl } from './fonts/tabular';
 import { unpackAtlases } from './fonts/atlas-pack';
 import { TABULAR } from './text';
 import { probeGpu, type StageLike } from './perf/gpu-probe';
+import type { PreviewPace } from './preview-pace';
 import { watchWorkerTasks, type TaskScope } from './perf/long-tasks';
 import { probeStage, type ProbedStage } from './perf/stage-probe';
 import { withHint, type Hint } from './images/hint';
@@ -71,6 +72,8 @@ export interface AppDeps {
   autoplayTrailers?: boolean;
   /** Whether Home's tiles play their trailers by themselves; HOME_PREVIEWS when not said (tests say). */
   homePreviews?: boolean;
+  /** How long previews wait beyond their rest (preview-pace.ts); learnt from the viewer when not said. */
+  previewPace?: PreviewPace;
   /** The catalog, made before the fonts load so Home's lists are already on their way (home/warm.ts). */
   catalog?: Catalog;
   /** The page's storage as last sent: what is watched, kept and liked. */

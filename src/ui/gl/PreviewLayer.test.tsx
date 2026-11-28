@@ -60,6 +60,9 @@ describe('PreviewLayer', () => {
     expect(spot.style.display).toBe('none');
     say({ type: 'ready' }); // not about previews
     expect(spot.style.display).toBe('none');
+    // Back on the title whose preview it holds, paused: it plays on, without loading anew.
+    say({ type: 'preview', spot: { card: film({ id: '2', name: 'Arrival', logo: 'l/2', trailers: ['yt9'] }), x: 230, y: 500 } });
+    expect(sent[sent.length - 1]).toEqual({ target: 'bingeit-trailer', cmd: 'play' });
   });
 
   it('heeds only its own player about the video it wants, and tries a title\'s next trailer when one is refused', () => {

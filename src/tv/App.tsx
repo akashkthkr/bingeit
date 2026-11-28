@@ -26,6 +26,7 @@ import { Empty, KindTab } from './browse/KindTab';
 import { Home } from './home/Home';
 import { Rows } from './home/Rows';
 import { useAllKeys, useKeys } from './keys';
+import { createPreviewPace } from './preview-pace';
 import { Search } from './search/Search';
 import { Sheet } from './sheet/Sheet';
 import { createSheets } from './sheet/sheets';
@@ -107,11 +108,29 @@ export function TvApp(deps: AppDeps) {
   const recent = () => (searched(), mine().library.recentSearches());
   // Each screen says where its preview would play; the page hears of the shown one's (none while covered).
   const [spots, setSpots] = createSignal<Record<string, PreviewSpot | undefined>>({});
+  // A preview waits longer for a viewer who keeps moving on while one starts (preview-pace.ts).
+  const pace = deps.previewPace ?? createPreviewPace();
+  useAllKeys(() => pace.key(Date.now()));
+  let held: ReturnType<typeof setTimeout> | undefined;
+  /** The spot last told (or being held), as text: the same one again changes nothing. */
+  let told: string | undefined;
+  onCleanup(() => clearTimeout(held));
   createEffect(() => {
     const asked = spots()[shown() as string];
     // Only while trailers play by themselves (AUTOPLAY_TRAILERS), or Home's (HOME_PREVIEWS).
     const spot = autoplay() || (homePreviews() && shown() === 'home') ? asked : undefined;
-    deps.send({ type: 'preview', ...(spot ? { spot: { ...spot, card: plain(spot.card) } } : {}) });
+    const said = spot ? JSON.stringify(spot) : '';
+    if (said === told) return;
+    told = said;
+    clearTimeout(held);
+    if (!spot) return void deps.send({ type: 'preview' });
+    const send = () => {
+      pace.started(Date.now());
+      deps.send({ type: 'preview', spot: { ...spot, card: plain(spot.card) } });
+    };
+    const wait = pace.hold();
+    if (wait === 0) send();
+    else held = setTimeout(send, wait);
   });
 
   function tab(id: TabId): JSX.Element {

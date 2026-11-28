@@ -80,10 +80,17 @@ export function PreviewLayer(props: { surface: Surface; engine: string; whole?: 
   const send = (message: Record<string, unknown>) => (frame as HTMLIFrameElement).contentWindow?.postMessage({ target: 'bingeit-trailer', ...message }, '*');
   // A new place or title: its video; none: the last one pauses where it is. The full trailer of the video
   // already playing as a preview is loaded anew: it plays from its start, and to its end.
+  // The preview the player holds, paused once focus moved on: back on its title, it plays on from there,
+  // which costs the TV ~50 ms where loading a video costs 1-1.6 s of the page's thread (measured 2026-11-28).
+  let held: string | undefined;
   createEffect(
     on([wanted, ready, lent], ([id, loaded, full]) => {
       setShowing(undefined);
-      if (loaded) send(id ? { cmd: 'load', id, ...(full ? { whole: true } : {}) } : { cmd: 'pause' });
+      if (!loaded) return;
+      if (!id) return send({ cmd: 'pause' });
+      if (id === held && !full) return send({ cmd: 'play' });
+      held = full ? undefined : id;
+      send({ cmd: 'load', id, ...(full ? { whole: true } : {}) });
     }),
   );
   createEffect(() => whole()?.control(send));
