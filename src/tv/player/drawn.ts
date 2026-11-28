@@ -2,18 +2,19 @@
 // buffering spinner, and the soft shadow under the Audio & Subtitles strip's words (Lightning's text has none).
 import { COLOR, SIZE, canvasFont, cssColor } from '../../ui/design/tokens';
 import { ascent, normalLineHeight, type TypeToken } from '../text';
+import { pictureOf, type Picture } from '../picture';
 
 type Canvas2D = Pick<
   OffscreenCanvasRenderingContext2D,
   'font' | 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'shadowColor' | 'shadowBlur' | 'shadowOffsetX' | 'shadowOffsetY' | 'beginPath' | 'moveTo' | 'lineTo' | 'closePath' | 'arc' | 'fill' | 'stroke' | 'fillText' | 'measureText' | 'getImageData'
->;
+> & { canvas?: unknown };
 export type MakeCanvas = (w: number, h: number) => { getContext(type: '2d'): Canvas2D | null };
 const offscreen: MakeCanvas = (w, h) => new OffscreenCanvas(w, h) as never;
 
-let mark: ImageData | undefined;
+let mark: Picture | undefined;
 
 /** The pause mark's triangle (the page's SVG: a path in a 24 unit box), white. */
-export function pauseMark(makeCanvas: MakeCanvas = offscreen): ImageData {
+export function pauseMark(makeCanvas: MakeCanvas = offscreen): Picture {
   if (!mark) {
     const size = SIZE.pauseIcon;
     const k = size / 24;
@@ -25,18 +26,18 @@ export function pauseMark(makeCanvas: MakeCanvas = offscreen): ImageData {
     ctx.lineTo(19 * k, 12 * k);
     ctx.closePath();
     ctx.fill();
-    mark = ctx.getImageData(0, 0, size, size);
+    return pictureOf(ctx, size, size, (pixels) => (mark = pixels));
   }
   return mark;
 }
 
 /** The spinner as drawn: its content box and both borders. */
 export const SPINNER = SIZE.spinnerSize + 2 * SIZE.spinnerBorder;
-let ring: ImageData | undefined;
+let ring: Picture | undefined;
 
 /** The buffering spinner (the CSS: a round border, its top side in the accent): a faint ring, and the
  * quarter of it between the two upper diagonals, where the top border meets its neighbours. */
-export function spinner(makeCanvas: MakeCanvas = offscreen): ImageData {
+export function spinner(makeCanvas: MakeCanvas = offscreen): Picture {
   if (!ring) {
     const centre = SPINNER / 2;
     const radius = centre - SIZE.spinnerBorder / 2;
@@ -50,7 +51,7 @@ export function spinner(makeCanvas: MakeCanvas = offscreen): ImageData {
     };
     stroke(COLOR.spinnerRing, -Math.PI / 4, (5 * Math.PI) / 4);
     stroke(COLOR.accent, (-3 * Math.PI) / 4, -Math.PI / 4);
-    ring = ctx.getImageData(0, 0, SPINNER, SPINNER);
+    return pictureOf(ctx, SPINNER, SPINNER, (pixels) => (ring = pixels));
   }
   return ring;
 }
@@ -66,7 +67,7 @@ export interface ShadowImage {
   y: number;
   w: number;
   h: number;
-  src(): ImageData;
+  src(): Picture;
 }
 
 const shadows = new Map<string, ShadowImage>();
@@ -87,7 +88,7 @@ export function textShadow(type: TypeToken, text: string, makeCanvas: MakeCanvas
     const widths = parts.map((part) => measure.measureText(part).width + type.spacing);
     const w = Math.ceil(widths.reduce((sum, width) => sum + width, 0)) + 2 * PAD;
     const h = normalLineHeight(type) + 2 * PAD;
-    let image: ImageData | undefined;
+    let image: Picture | undefined;
     const src = () => {
       if (!image) {
         const ctx = makeCanvas(w, h).getContext('2d') as Canvas2D;
@@ -102,7 +103,7 @@ export function textShadow(type: TypeToken, text: string, makeCanvas: MakeCanvas
           ctx.fillText(part, x, PAD + ascent(type));
           x += widths[k] as number;
         });
-        image = ctx.getImageData(0, 0, w, h);
+        return pictureOf(ctx, w, h, (pixels) => (image = pixels));
       }
       return image;
     };

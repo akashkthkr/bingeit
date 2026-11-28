@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 // The pieces the player's interface and the full trailer's share (the CSS they share: .ov-top, .big-state,
 // .ov-bottom's shade, .pbar, .bubble, .times, a button under the bar, .buffering's card, .kbd).
+import { drawnSource } from '../picture';
 import { Index, Show, Text, View, renderer, type ElementNode } from '@solidtv/solid';
 import { createMemo, createSignal } from 'solid-js';
 import { CANVAS, COLOR, SIZE, TYPE } from '../../ui/design/tokens';
@@ -83,7 +84,7 @@ export function TopBar(props: { title: string; logo: string | undefined; subtitl
 
 /** The large mark in the middle of the picture while it is paused (the CSS: .big-state). */
 export function PauseMark() {
-  const mark = renderer.createTexture('ImageTexture', { src: pauseMark }) as never;
+  const mark = renderer.createTexture('ImageTexture', { src: drawnSource(pauseMark) }) as never;
   return (
     <View x={(CANVAS.width - SIZE.pauseSize) / 2} y={Math.round(CANVAS.height * PAUSE_AT - SIZE.pauseSize / 2)} w={SIZE.pauseSize} h={SIZE.pauseSize} color={COLOR.pauseGround} borderRadius={SIZE.pauseSize / 2}>
       <View x={(SIZE.pauseSize - SIZE.pauseIcon) / 2} y={(SIZE.pauseSize - SIZE.pauseIcon) / 2} w={SIZE.pauseIcon} h={SIZE.pauseIcon} color={COLOR.knob} texture={mark} />
@@ -227,7 +228,7 @@ export function Card(props: { spinner: boolean; title: string; lines: string[] }
   return (
     <View x={at().x} y={top()} w={at().w} h={at().height} color={COLOR.bufferingGround} borderRadius={SIZE.bufferingRadius}>
       <Show when={props.spinner}>
-        <View x={(at().w - SPINNER) / 2} y={at().spinner - at().top} w={SPINNER} h={SPINNER} color={COLOR.knob} texture={renderer.createTexture('ImageTexture', { src: spinner }) as never} onCreate={turn} />
+        <View x={(at().w - SPINNER) / 2} y={at().spinner - at().top} w={SPINNER} h={SPINNER} color={COLOR.knob} texture={renderer.createTexture('ImageTexture', { src: drawnSource(spinner) }) as never} onCreate={turn} />
       </Show>
       <Text x={at().w / 2} mountX={0.5} y={lineY(TYPE.rowTitle, at().title - at().top)} color={COLOR.text} {...textStyle(TYPE.rowTitle, props.title)}>
         {props.title}

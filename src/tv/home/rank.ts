@@ -2,6 +2,7 @@
 // outline, letters drawn 14 units closer). Lightning's text has no outline, so each number is drawn once
 // on a canvas in the worker and kept as a texture.
 import { COLOR, FONT_METRICS, SIZE, TYPE, canvasFont, cssColor } from '../../ui/design/tokens';
+import { pictureOf, type Picture } from '../picture';
 
 /** Where the number's line box sits against its tile, as in the CSS: 14 to the left, 48 below the foot. */
 const LEFT = -14;
@@ -25,13 +26,13 @@ export interface RankImage {
   y: number;
   w: number;
   h: number;
-  src(): ImageData;
+  src(): Picture;
 }
 
-type Canvas2D = Pick<OffscreenCanvasRenderingContext2D, 'font' | 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'lineJoin' | 'measureText' | 'fillText' | 'strokeText' | 'getImageData'>;
+type Canvas2D = Pick<OffscreenCanvasRenderingContext2D, 'font' | 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'lineJoin' | 'measureText' | 'fillText' | 'strokeText' | 'getImageData'> & { canvas?: unknown };
 export type MakeCanvas = (w: number, h: number) => { getContext(type: '2d'): Canvas2D | null };
 
-const drawn = new Map<number, ImageData>();
+const drawn = new Map<number, Picture>();
 
 export function rankImage(rank: number, makeCanvas: MakeCanvas = (w, h) => new OffscreenCanvas(w, h) as never): RankImage {
   const font = canvasFont(TYPE.rank);
@@ -58,8 +59,7 @@ export function rankImage(rank: number, makeCanvas: MakeCanvas = (w, h) => new O
         ctx.strokeText(d, x, baseline);
         x += advances[i] as number;
       });
-      image = ctx.getImageData(0, 0, w, h);
-      drawn.set(rank, image);
+      image = pictureOf(ctx, w, h, (pixels) => drawn.set(rank, pixels));
     }
     return image;
   };

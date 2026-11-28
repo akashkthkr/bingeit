@@ -12,11 +12,12 @@
 // unit, boxes painted on whole pixels (each edge on the nearest), text with its baseline on the nearest row.
 import { COLOR, LOGO, SIZE, TYPE, canvasFont, cssColor } from '../../ui/design/tokens';
 import { ascent, normalLineHeight, runWidth, type TypeToken } from '../text';
+import { pictureOf, type Picture } from '../picture';
 
 type Canvas2D = Pick<
   OffscreenCanvasRenderingContext2D,
   'font' | 'fillStyle' | 'strokeStyle' | 'lineWidth' | 'lineCap' | 'measureText' | 'fillText' | 'beginPath' | 'moveTo' | 'lineTo' | 'arc' | 'arcTo' | 'quadraticCurveTo' | 'closePath' | 'fill' | 'stroke' | 'setTransform' | 'getImageData'
->;
+> & { canvas?: unknown };
 export type MakeCanvas = (w: number, h: number) => { getContext(type: '2d'): Canvas2D | null };
 const offscreen: MakeCanvas = (w, h) => new OffscreenCanvas(w, h) as never;
 
@@ -68,10 +69,10 @@ export interface LogoImage {
   h: number;
   /** How wide the logo is in the bar's layout: the tabs come after it. */
   width: number;
-  src(): ImageData;
+  src(): Picture;
 }
 
-let logo: ImageData | undefined;
+let logo: Picture | undefined;
 
 export function logoImage(makeCanvas: MakeCanvas = offscreen): LogoImage {
   const measure = makeCanvas(1, 1).getContext('2d') as Canvas2D;
@@ -158,7 +159,7 @@ export function logoImage(makeCanvas: MakeCanvas = offscreen): LogoImage {
       round(LEFT, barTop, LEFT + width, barTop + bar.h, size, COLOR.logoTrack);
       round(LEFT, barTop, LEFT + played, barTop + bar.h, size, COLOR.accent);
       round(knobLeft, knobTop, knobLeft + bar.knob, knobTop + bar.knob, bar.knob / 2, COLOR.logoKnob);
-      logo = ctx.getImageData(0, 0, w, h);
+      return pictureOf(ctx, w, h, (pixels) => (logo = pixels));
     }
     return logo;
   };
@@ -168,9 +169,9 @@ export function logoImage(makeCanvas: MakeCanvas = offscreen): LogoImage {
 /** The Search tab's icon (the page's SVG: a magnifying glass in a 24 unit box), white, to be tinted. */
 const SEARCH = { box: 24, path: 'M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.8 4.8-1.4 1.4-4.8-4.8A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z' };
 
-let mark: ImageData | undefined;
+let mark: Picture | undefined;
 
-export function searchMark(makeCanvas: MakeCanvas = offscreen, makePath: (d: string) => Path2D = (d) => new Path2D(d)): ImageData {
+export function searchMark(makeCanvas: MakeCanvas = offscreen, makePath: (d: string) => Path2D = (d) => new Path2D(d)): Picture {
   if (!mark) {
     const side = SIZE.tabIcon;
     const k = side / SEARCH.box;
@@ -178,7 +179,7 @@ export function searchMark(makeCanvas: MakeCanvas = offscreen, makePath: (d: str
     ctx.setTransform(k, 0, 0, k, 0, 0);
     ctx.fillStyle = '#fff';
     ctx.fill(makePath(SEARCH.path));
-    mark = ctx.getImageData(0, 0, side, side);
+    return pictureOf(ctx, side, side, (pixels) => (mark = pixels));
   }
   return mark;
 }

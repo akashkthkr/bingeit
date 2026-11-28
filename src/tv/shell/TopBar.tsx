@@ -3,6 +3,7 @@
 // selected one underlined, the focused one a white pill), the clock. It lies over the tabs' content, which
 // it shades at the top; which tab is selected and whether focus is in the bar is the shell's state
 // (src/ui/shell/shell-state.ts). It covers no text of what lies under it, so nothing in it needs a z-index.
+import { drawnSource } from '../picture';
 import { For, Text, View, renderer } from '@solidtv/solid';
 import { createMemo, createSignal } from 'solid-js';
 import { CANVAS, COLOR, SIZE, TYPE } from '../../ui/design/tokens';
@@ -61,14 +62,14 @@ export interface TopBarProps {
 
 export function TopBar(props: TopBarProps) {
   const logo = logoImage();
-  const mark = renderer.createTexture('ImageTexture', { src: searchMark }) as never;
+  const mark = renderer.createTexture('ImageTexture', { src: drawnSource(searchMark) }) as never;
   const time = createClock(props.now);
   // A tab is as wide as its name, known once that is laid out (the Search tab: as its icon).
   const [held, setHeld] = createSignal<number[]>(TABS.map((tab) => (tab.id === 'search' ? SIZE.tabIcon : 0)));
   const boxes = createMemo(() => tabBoxes(logo.width, held()));
   return (
     <View w={CANVAS.width} h={SIZE.navHeight} colorTop={COLOR.navShade} colorBottom={NO_SHADE}>
-      <View x={logo.x} y={logo.y} w={logo.w} h={logo.h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: logo.src }) as never} />
+      <View x={logo.x} y={logo.y} w={logo.w} h={logo.h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: drawnSource(logo.src) }) as never} />
       <For each={TABS}>
         {(tab, k) => {
           const box = () => boxes()[k()] as TabBox;

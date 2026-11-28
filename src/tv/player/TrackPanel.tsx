@@ -2,6 +2,7 @@
 // The Audio & Subtitles strip on the WebGL screens (the DOM's TrackPanel, with the same behaviour from
 // track-panel-state): see-through along the foot of the picture, three columns of a heading over a list.
 // Its words have a soft shadow, drawn once each on a canvas and laid under them (drawn.ts).
+import { drawnSource } from '../picture';
 import { For, Show, Text, View, renderer } from '@solidtv/solid';
 import { createMemo } from 'solid-js';
 import { EASE } from '../../ui/design/motion';
@@ -27,7 +28,7 @@ function Lit(props: { type: TypeToken; text: string; x: number; y: number; color
   const top = () => props.y + ((props.css ?? normalLineHeight(props.type)) - normalLineHeight(props.type)) / 2;
   return (
     <>
-      <View x={props.x + shadow().x} y={top() + shadow().y} w={shadow().w} h={shadow().h} color={COLOR.knob} texture={renderer.createTexture('ImageTexture', { src: shadow().src }) as never} alpha={props.plain ? 0 : 1} />
+      <View x={props.x + shadow().x} y={top() + shadow().y} w={shadow().w} h={shadow().h} color={COLOR.knob} texture={renderer.createTexture('ImageTexture', { src: drawnSource(shadow().src) }) as never} alpha={props.plain ? 0 : 1} />
       <Text x={props.x} y={lineY(props.type, props.y, props.css ?? normalLineHeight(props.type))} color={props.color} {...textStyle(props.type, props.text)}>
         {props.text}
       </Text>

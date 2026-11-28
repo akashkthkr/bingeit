@@ -1,15 +1,16 @@
 // What a title page draws once on a canvas in the worker and keeps as textures: a button's play mark,
 // and an episode's number with its shadow (Lightning's text has none).
 import { COLOR, FONT_METRICS, SIZE, TYPE, canvasFont, cssColor } from '../../ui/design/tokens';
+import { pictureOf, type Picture } from '../picture';
 
-type Canvas2D = Pick<OffscreenCanvasRenderingContext2D, 'font' | 'fillStyle' | 'shadowColor' | 'shadowBlur' | 'shadowOffsetY' | 'beginPath' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'fillText' | 'measureText' | 'getImageData'>;
+type Canvas2D = Pick<OffscreenCanvasRenderingContext2D, 'font' | 'fillStyle' | 'shadowColor' | 'shadowBlur' | 'shadowOffsetY' | 'beginPath' | 'moveTo' | 'lineTo' | 'closePath' | 'fill' | 'fillText' | 'measureText' | 'getImageData'> & { canvas?: unknown };
 export type MakeCanvas = (w: number, h: number) => { getContext(type: '2d'): Canvas2D | null };
 const offscreen: MakeCanvas = (w, h) => new OffscreenCanvas(w, h) as never;
 
-let mark: ImageData | undefined;
+let mark: Picture | undefined;
 
 /** The play mark (the page's SVG: a triangle in a 24 unit box), white, to be tinted. */
-export function playMark(makeCanvas: MakeCanvas = offscreen): ImageData {
+export function playMark(makeCanvas: MakeCanvas = offscreen): Picture {
   if (!mark) {
     const size = SIZE.buttonIcon;
     const k = size / 24;
@@ -21,7 +22,7 @@ export function playMark(makeCanvas: MakeCanvas = offscreen): ImageData {
     ctx.lineTo(19 * k, 12 * k);
     ctx.closePath();
     ctx.fill();
-    mark = ctx.getImageData(0, 0, size, size);
+    return pictureOf(ctx, size, size, (pixels) => (mark = pixels));
   }
   return mark;
 }
@@ -41,10 +42,10 @@ export interface NumberImage {
   y: number;
   w: number;
   h: number;
-  src(): ImageData;
+  src(): Picture;
 }
 
-const numbers = new Map<number, ImageData>();
+const numbers = new Map<number, Picture>();
 
 export function episodeNumber(n: number, makeCanvas: MakeCanvas = offscreen): NumberImage {
   const font = canvasFont(type);
@@ -62,8 +63,7 @@ export function episodeNumber(n: number, makeCanvas: MakeCanvas = offscreen): Nu
       ctx.shadowBlur = SHADOW.blur;
       ctx.shadowOffsetY = SHADOW.y;
       ctx.fillText(String(n), PAD, PAD + ascent);
-      image = ctx.getImageData(0, 0, w, h);
-      numbers.set(n, image);
+      image = pictureOf(ctx, w, h, (pixels) => numbers.set(n, pixels));
     }
     return image;
   };

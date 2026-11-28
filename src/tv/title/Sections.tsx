@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 // A title page's sections under its info (the DOM's .sections): the season chips, the episodes of the
 // season picked, cast and crew. More like this is a row of tiles like any other (home/Strip.tsx).
+import { drawnSource } from '../picture';
 import { For, Show, Text, View, renderer, type ElementNode } from '@solidtv/solid';
 import { createMemo, createSignal } from 'solid-js';
 import type { Episode } from '../../shared/catalog/catalog';
@@ -117,7 +118,7 @@ export function Episodes(props: EpisodesProps) {
             <View x={i * LAYOUT.episodeStep}>
               <View w={STILL.w} h={STILL.h} color={COLOR.surface} borderRadius={SIZE.episodeRadius} />
               <Show when={still()}>{(src) => <View w={STILL.w} h={STILL.h} src={props.image(src(), { fit: [2 * STILL.w, 2 * STILL.h] })} textureOptions={cover} borderRadius={SIZE.episodeRadius} />}</Show>
-              <View x={number.x} y={number.y} w={number.w} h={number.h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: number.src }) as never} />
+              <View x={number.x} y={number.y} w={number.w} h={number.h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: drawnSource(number.src) }) as never} />
               <Show when={props.playing === undefined ? watched(e, props.current) : props.playing === e.id}>
                 <View x={STILL.w - SIZE.watchedInset} y={SIZE.watchedInset} mountX={1} display="flex" alignItems="flexStart" h={WATCHED_HEIGHT} color={COLOR.chipGround} borderRadius={SIZE.badgeRadius}>
                   <Text marginTop={SIZE.watchedPadY} marginLeft={SIZE.watchedPadX} marginRight={SIZE.watchedPadX} color={props.playing === undefined ? COLOR.good : COLOR.accent} {...textStyle(TYPE.watched)}>

@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 // A poster in a row (the DOM's Tile). What it shows widened is drawn over it by the row's one Wide; the
 // tile itself only grows its ground and stands aside.
+import { drawnSource } from '../picture';
 import { Show, Text, View, renderer } from '@solidtv/solid';
 import { createSignal } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
@@ -36,7 +37,7 @@ export function Tile(props: TileProps) {
   return (
     <View x={props.x} w={left + w()} h={SIZE.tileHeight} transition={props.near ? aside : false}>
       {/* Drawn in the worker, given as a texture: the binding's src takes URLs only. */}
-      <Show when={rank}>{(r) => <View x={r().x} y={r().y} w={r().w} h={r().h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: r().src }) as never} />}</Show>
+      <Show when={rank}>{(r) => <View x={r().x} y={r().y} w={r().w} h={r().h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: drawnSource(r().src) }) as never} />}</Show>
       <View x={left} w={w()} h={SIZE.tileHeight} color={COLOR.surface} borderRadius={R} transition={{ w: widen }} />
       <Poster card={props.card} x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} image={props.image} />
       <Show when={props.kindChip}>

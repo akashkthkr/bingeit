@@ -1,6 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 // A title page's info (the DOM's .info): kind, logo or name, the meta line, the description, the
 // credits and the buttons, each placed where the page's layout puts it (layout.ts).
+import { drawnSource } from '../picture';
 import { For, Show, Text, View, renderer } from '@solidtv/solid';
 import { createMemo, createSignal } from 'solid-js';
 import type { TitleDetail } from '../../shared/catalog/catalog';
@@ -108,7 +109,7 @@ export function Buttons(props: { top: number; actions: ActionButton[]; focused: 
   const y = () => Math.round(props.top);
   /** How far the text's own layout lies from the box it is drawn in. */
   const between = () => props.top - y();
-  const mark = renderer.createTexture('ImageTexture', { src: playMark }) as never;
+  const mark = renderer.createTexture('ImageTexture', { src: drawnSource(playMark) }) as never;
   return (
     <View y={y()} display="flex" gap={SIZE.buttonsGap}>
       <For each={props.actions}>
