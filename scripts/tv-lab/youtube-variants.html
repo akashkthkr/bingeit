@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><title>yt lab</title>
+<style>html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden}#player{position:absolute;left:0;top:0;width:100%;height:100%}</style></head>
+<body><div id="player"></div><script>
+var q = new URLSearchParams(location.search);
+var host = q.get('host') || 'https://www.youtube-nocookie.com';
+var player, current = '';
+function post(m){ m.source='bingeit-trailer'; m.id=current; parent.postMessage(m,'*'); }
+window.onYouTubeIframeAPIReady = function(){
+  var vars = { autoplay: 1, mute: q.get('mute') === '1' ? 1 : 0, controls: Number(q.get('controls') || 0), disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0, loop: 0, cc_load_policy: 0 };
+  var opts = { width: '100%', height: '100%', playerVars: vars, events: {
+    onReady: function(){ post({state:'ready'}); },
+    onStateChange: function(e){ post({state: e.data===1?'clean':e.data===0?'ended':'hidden'}); },
+    onError: function(e){ post({state:'error', code:e.data}); } } };
+  if (host !== 'default') opts.host = host;
+  if (q.get('first')) opts.videoId = q.get('first');
+  player = new YT.Player('player', opts);
+};
+addEventListener('message', function(e){ var m = e.data || {}; if (!player || m.target !== 'bingeit-trailer') return;
+  if (m.cmd === 'load') { current = m.id; player.loadVideoById(m.id); }
+  if (m.cmd === 'cue') { current = m.id; player.cueVideoById(m.id); }
+  if (m.cmd === 'play') player.playVideo();
+  if (m.cmd === 'pause') player.pauseVideo();
+  if (m.cmd === 'mute') player.mute();
+  if (m.cmd === 'unmute') player.unMute();
+});
+var s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
+</script></body></html>
