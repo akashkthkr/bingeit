@@ -45,7 +45,8 @@ export function Rows(props: RowsProps) {
   };
   const prepare = (srcs: Array<string | undefined>) => props.prepare?.(srcs.filter((src): src is string => src !== undefined));
   createEffect(on(state.aimed, (card) => card && prepare(shown(card))));
-  createEffect(on(state.calm, () => prepare([...state.neighbours().flatMap(shown), ...state.around(SMALL_REACH).map((card) => wideImages(card, props.image).small)])));
+  // The small ones first: they are what keeps a tile from opening empty; the full ones only sharpen it.
+  createEffect(on(state.calm, () => prepare([...state.inReach(SMALL_REACH).map((card) => wideImages(card, props.image).small), ...state.neighbours().flatMap(shown)])));
   return (
     <View w={CANVAS.width} h={CANVAS.height} color={COLOR.bg}>
       {/* A container made once, so the hero is drawn under the rows. */}

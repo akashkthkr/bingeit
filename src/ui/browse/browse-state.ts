@@ -8,8 +8,12 @@ import { LAYOUT, SIZE } from '../design/tokens';
 import type { BrowseTabProps, RowSpec } from './BrowseTab';
 
 export const GRID_COLUMNS = 5;
-/** At rest, the small backdrops this many tiles each side are fetched: a short skim lands on one. */
-export const SMALL_REACH = 4;
+/** At rest, the small backdrop of every title in reach is fetched, so a tile opens on a picture wherever
+ * focus lands next: this many tiles each side of each row's place, in the rows on screen and one beyond. */
+export const SMALL_REACH = 5;
+/** The rows in reach of a rest, nearest first: its own, those on screen with it, and the next to slide in
+ * either way, as far as three quick presses down. */
+const ROWS_IN_REACH = [0, 1, -1, 2, -2, 3];
 
 /** Rows still loading show skeletons; rows that came back empty are left out; a grid becomes lines of five. */
 export interface Line {
@@ -181,13 +185,18 @@ export function createBrowseState(props: BrowseStateProps) {
     return beside.filter((card): card is TitleCard => card !== undefined);
   };
 
-  /** The titles within `reach` tiles of where focus rested, in its row: where a short skim lands. */
-  const around = (reach: number): TitleCard[] => {
+  /** The titles in reach of where focus rested: within `reach` tiles of each nearby row's place. A grid's
+   * tiles do not widen, and a row still loading has none yet. */
+  const inReach = (reach: number): TitleCard[] => {
     const at = settled().at;
     if (at === undefined) return [];
-    const [i, c] = at.split(':').map(Number) as [number, number];
-    // Focus rests only on a row that has titles.
-    return ((rows()[i] as Line).items as TitleCard[]).slice(Math.max(0, c - reach), c + reach + 1);
+    const i = Number(at.slice(0, at.indexOf(':')));
+    return ROWS_IN_REACH.flatMap((step) => {
+      const line = rows()[i + step];
+      if (!line?.items || line.grid) return [];
+      const c = col(line);
+      return line.items.slice(Math.max(0, c - reach), c + reach + 1);
+    });
   };
 
   /** The badges of the settled title, once looked up. */
@@ -195,5 +204,5 @@ export function createBrowseState(props: BrowseStateProps) {
   const offset = () => (r() < 0 ? 0 : (tops()[r()] as number));
   const stepOf = (line: Line) => (line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep);
 
-  return { rows, tops, r, col, where, settled, aimed, calm, settledBadges, neighbours, around, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
+  return { rows, tops, r, col, where, settled, aimed, calm, settledBadges, neighbours, inReach, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
 }

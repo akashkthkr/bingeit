@@ -40,19 +40,26 @@ export function Tile(props: TileProps) {
         <span class="fallback">{props.card.name}</span>
         <Img class="poster" src={props.card.poster} alt={props.card.name} />
         <Show when={props.expanded}>
+          {/* The tile opens on its picture: the backdrop is there from the first frame (the small one,
+              fetched ahead, under the full one) and is uncovered as the tile grows, while the poster,
+              drawn again on top, dissolves into it. Nothing is empty and nothing fades in from nothing. */}
           <div class="wide">
-            {/* The small backdrop, there at once, under the full one: a widened tile is never part empty. */}
-            <Img class="bgimg" src={smallBackdrop(props.card.background)} />
-            <Img class="bgimg" src={props.card.background} />
+            <div class="wide-in">
+              <Img class="bgimg" src={smallBackdrop(props.card.background)} still />
+              <Img class="bgimg" src={props.card.background} still />
+              <Show when={props.card.poster}>{(poster) => <img class="over" src={poster()} alt="" />}</Show>
+            </div>
           </div>
         </Show>
         <Show when={props.preview}>{(preview) => <div class="pv">{preview()}</div>}</Show>
         <Show when={props.expanded}>
           <div class="wide-top">
-            <div class="wide-shade" />
-            <Show when={props.card.logo} fallback={<span class="wide-name">{props.card.name}</span>}>
-              <Img class="wide-logo" src={props.card.logo} alt={props.card.name} />
-            </Show>
+            <div class="wide-in">
+              <div class="wide-shade" />
+              <Show when={props.card.logo} fallback={<span class="wide-name">{props.card.name}</span>}>
+                <Img class="wide-logo" src={props.card.logo} alt={props.card.name} />
+              </Show>
+            </div>
           </div>
         </Show>
         <Show when={props.kindChip && props.card.kind !== 'movie' && !props.expanded}>

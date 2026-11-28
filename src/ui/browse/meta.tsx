@@ -20,12 +20,16 @@ export function MetaLine(props: { card: TitleCard; badges?: string[] | undefined
   );
 }
 
-/** An image that fades in once loaded and hides itself if it fails. */
-export function Img(props: { src: string | undefined; class?: string; alt?: string }) {
+/** An image that fades in once loaded and hides itself if it fails. A `still` one that is already loaded
+ * when it is made (fetched ahead) shows at once instead: fading in what is there reads as loading. */
+export function Img(props: { src: string | undefined; class?: string; alt?: string; still?: boolean }) {
+  // Asked once the address is set: an image the page already holds is complete at once.
+  const there = (el: HTMLImageElement) => props.still && queueMicrotask(() => el.complete && el.naturalWidth > 0 && el.classList.add('in', 'still'));
   return (
     <Show when={props.src}>
       {(src) => (
         <img
+          ref={there}
           class={`fade ${props.class ?? ''}`}
           src={src()}
           alt={props.alt ?? ''}

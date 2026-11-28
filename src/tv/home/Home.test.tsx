@@ -96,7 +96,7 @@ describe('Home on the WebGL screens', () => {
     expect(srcs.filter((s) => s.includes('size=800x450'))).toEqual(['img:b/1#size=800x450', 'img:b/3#size=800x450']);
   });
 
-  it('readies a title\'s own images once focus pauses on it, and the small backdrops along the row at rest', async () => {
+  it('readies a title\'s own images once focus pauses on it, and the small backdrop of every title in reach at rest', async () => {
     const prepare = vi.fn();
     const bg = (id: string) => `https://images.metahub.space/background/medium/${id}/img`;
     const small = (id: string) => `img:https://images.metahub.space/background/small/${id}/img`;
@@ -104,7 +104,7 @@ describe('Home on the WebGL screens', () => {
     await vi.advanceTimersByTimeAsync(REST_MS + CALM_MS);
     const lists = prepare.mock.calls.map(([list]) => list as string[]);
     expect(lists.some((list) => list[0] === small('1') && list[1] === `img:${bg('1')}#size=800x450`)).toBe(true); // the first title, at once
-    expect((prepare.mock.lastCall?.[0] as string[]).slice(-3)).toEqual([small('1'), small('2'), small('3')]);
+    expect((prepare.mock.lastCall?.[0] as string[]).slice(0, 3)).toEqual([small('1'), small('2'), small('3')]); // the small ones first
     prepare.mockClear();
     keys.press(RIGHT, false);
     await vi.advanceTimersByTimeAsync(AIM_MS - 1);

@@ -80,8 +80,10 @@ img.broken { visibility: hidden; }
    More like this) they sit in the page's flow. */
 .strip .tile { position: absolute; left: 0; top: 0; }
 .tile .art { position: absolute; inset: 0; border-radius: 16px; overflow: hidden; background: var(--surface); }
+/* A widened tile's ground is uncovered with its picture (.wide-in), not laid out whole under the tiles still moving aside. */
+.tile.expanded .art { background: none; }
 .tile .poster { position: relative; width: var(--tile-w); height: 100%; object-fit: cover; }
-.tile .fallback { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 14px; font-size: 20px; font-weight: 700; line-height: 1.2;
+.tile .fallback { position: absolute; left: 0; top: 0; bottom: 0; width: var(--tile-w); box-sizing: border-box; display: flex; align-items: flex-end; padding: 14px; font-size: 20px; font-weight: 700; line-height: 1.2;
   background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
 .tile.expanded { width: var(--tile-wide-w); }
 /* A focused tile's own ring: search results, More like this, a person's titles. The rows draw one still ring instead. */
@@ -90,16 +92,29 @@ img.broken { visibility: hidden; }
 .focus-ring { position: absolute; left: calc(var(--gutter) - 6px); top: calc(var(--track-inset) - 6px); z-index: 2; width: calc(var(--tile-w) + 12px); height: calc(var(--tile-h) + 12px);
   box-sizing: border-box; border: 4px solid var(--text); border-radius: 20px; pointer-events: none; will-change: transform; }
 .focus-ring.widened { width: calc(var(--tile-wide-w) + 12px); }
-.wide { position: absolute; inset: 0; animation: fadein 260ms ease-out; }
+/* A widened tile opens on its picture. The picture is whole from the first frame and is uncovered from
+   the poster's edge as the tiles after it move aside: .wide is a window that slides out to the right while
+   its content slides back by as much, so the picture stays still. Both are transforms, on the compositor. */
+.wide { position: absolute; inset: 0; overflow: hidden; animation: wide-open 260ms var(--ease); }
+.wide-in { position: absolute; inset: 0; animation: wide-hold 260ms var(--ease); }
+/* Past the poster, the tile's ground: what shows there should the picture not have come yet. */
+.wide > .wide-in { background: linear-gradient(to right, transparent var(--tile-w), var(--surface) var(--tile-w)); }
+@keyframes wide-open { from { transform: translateX(calc(var(--tile-w) - var(--tile-wide-w))); } to { transform: none; } }
+@keyframes wide-hold { from { transform: translateX(calc(var(--tile-wide-w) - var(--tile-w))); } to { transform: none; } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
 .wide .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* A picture that was already loaded shows at once. */
+img.fade.still { transition: none; }
+/* The poster again, over the picture, dissolving into it. */
+.wide .over { position: absolute; left: 0; top: 0; width: var(--tile-w); height: 100%; object-fit: cover; animation: fadeout 260ms ease-out forwards; }
 .wide-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0) 55%); }
 .wide-shade, .wide-logo, .wide-name { transition: opacity 500ms; }
 /* A preview lives in its tile from the moment it warms up: hidden while the tile is a poster, shown when it expands. */
 /* Hidden, not just transparent, while its tile is narrow: the TV draws video on its own layer, which ignores opacity. */
 .pv { position: absolute; left: 0; top: 0; width: var(--tile-wide-w); height: var(--tile-h); display: none; pointer-events: none; }
 .expanded .pv { display: block; }
-.wide-top { position: absolute; inset: 0; animation: fadein 260ms ease-out; }
+.wide-top { position: absolute; inset: 0; overflow: hidden; animation: wide-open 260ms var(--ease), fadein 260ms ease-out; }
 .wide-top .wide-shade { opacity: 0.75; }
 .wide-logo { position: absolute; left: 28px; bottom: 26px; max-width: 380px; max-height: 110px; object-fit: contain; object-position: left bottom; }
 .wide-name { position: absolute; left: 28px; right: 28px; bottom: 24px; font-family: var(--display); font-weight: 800; font-size: 48px; line-height: 1; }

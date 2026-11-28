@@ -313,31 +313,69 @@ describe('BrowseTab loading ahead', () => {
     expect(document.querySelector('.tile.expanded')).toBeNull(); // still before the rest
   });
 
-  it('fetches, after each rest, the titles one key away in full and the small backdrops along the row', () => {
+  it('fetches, after each rest, the titles one key away in full and the small backdrop of every title in reach', () => {
     const preload = { now: vi.fn(), ahead: vi.fn() };
     const row = (id: string, n: number) => ({ id, title: id, items: Array.from({ length: n }, (_, k) => film(`${id}${k}`)) });
-    mount([row('a', 2), row('b', 8), { id: 'c', title: 'c', items: [card('plain')] }], { preload });
+    const rows: RowSpec[] = [row('a', 2), row('b', 14), { id: 'c', title: 'c', items: [card('plain')] }, { ...row('d', 2), type: 'grid' }, { id: 'e', title: 'e', load: () => new Promise(() => undefined) }];
+    mount(rows, { preload });
     press(DOWN);
-    for (let k = 0; k < 5; k++) press(RIGHT);
+    for (let k = 0; k < 7; k++) press(RIGHT);
     vi.advanceTimersByTime(REST_MS);
     preload.ahead.mockClear();
     vi.advanceTimersByTime(CALM_MS - 1);
     expect(preload.ahead).not.toHaveBeenCalled(); // not while the tile is still widening
     vi.advanceTimersByTime(1);
     const atRest = preload.ahead.mock.lastCall?.[0] as Array<string | undefined>;
-    // Each side, then where Up and Down land: small, full, logo (none here).
-    expect(atRest.slice(0, 12)).toEqual([small('b4'), bg('b4'), undefined, small('b6'), bg('b6'), undefined, small('a0'), bg('a0'), undefined, undefined, 'b/plain', undefined]);
-    // Four tiles each side, as far as the row goes.
-    expect(atRest.slice(12)).toEqual(['b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'].map(small));
+    // First the small backdrop of every title in reach, nearest row first: five tiles each side of each
+    // row's place, in this row, the one below, the one above. A grid's tiles do not widen, and a row still
+    // loading has none yet.
+    expect(atRest.slice(0, 14)).toEqual([...['b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12'].map(small), undefined, small('a0'), small('a1')]);
+    // Then the titles one key away in full: each side, then where Up and Down land (small, full, logo: none here).
+    expect(atRest.slice(14)).toEqual([small('b6'), bg('b6'), undefined, small('b8'), bg('b8'), undefined, small('a0'), bg('a0'), undefined, undefined, 'b/plain', undefined]);
+    press(DOWN);
+    vi.advanceTimersByTime(REST_MS + CALM_MS);
+    // From the row below: itself, the row above, the one above that; the grid below it and the row still loading have none.
+    expect((preload.ahead.mock.lastCall?.[0] as Array<string | undefined>).slice(0, 14)).toEqual([undefined, ...['b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12', 'a0', 'a1'].map(small)]);
   });
 
-  it('shows the small backdrop under the full one in a widened tile, where there is one', () => {
-    mount([{ id: 'a', title: 'A', items: [film('1'), card('2')] }]);
+  it('opens a widened tile on its picture: the small backdrop under the full one, the poster dissolving over them', () => {
+    mount([{ id: 'a', title: 'A', items: [film('1'), card('2'), { id: '3', kind: 'movie', name: 'No poster' }] }]);
     vi.advanceTimersByTime(REST_MS);
-    expect([...document.querySelectorAll('.wide img')].map((i) => i.getAttribute('src'))).toEqual([small('1'), bg('1')]);
+    expect([...document.querySelectorAll('.wide .wide-in .bgimg')].map((i) => i.getAttribute('src'))).toEqual([small('1'), bg('1')]);
+    expect(document.querySelector('.wide .wide-in .over')?.getAttribute('src')).toBe('p/1');
     press(RIGHT);
     vi.advanceTimersByTime(REST_MS);
-    expect([...document.querySelectorAll('.wide img')].map((i) => i.getAttribute('src'))).toEqual(['b/2']);
+    expect([...document.querySelectorAll('.wide .bgimg')].map((i) => i.getAttribute('src'))).toEqual(['b/2']);
+    press(RIGHT);
+    vi.advanceTimersByTime(REST_MS);
+    expect(document.querySelector('.tile.expanded .wide')).not.toBeNull();
+    expect(document.querySelector('.wide .over')).toBeNull();
+  });
+
+  it('shows a picture that is already loaded at once, without fading it in; one still loading fades in when it arrives', async () => {
+    const loaded = new Set<string>([small('1'), 'broken']);
+    vi.spyOn(HTMLImageElement.prototype, 'complete', 'get').mockImplementation(function (this: HTMLImageElement) {
+      return loaded.has(this.getAttribute('src') as string);
+    });
+    vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockImplementation(function (this: HTMLImageElement) {
+      return this.getAttribute('src') === 'broken' ? 0 : 480;
+    });
+    mount([{ id: 'a', title: 'A', items: [film('1'), card('2', { background: 'broken' })] }]);
+    vi.advanceTimersByTime(REST_MS);
+    await Promise.resolve();
+    const [first, full] = [...document.querySelectorAll('.wide .bgimg')] as HTMLImageElement[];
+    expect([...(first as HTMLImageElement).classList]).toEqual(expect.arrayContaining(['in', 'still']));
+    expect((full as HTMLImageElement).classList.contains('in')).toBe(false);
+    full?.dispatchEvent(new Event('load'));
+    expect([...(full as HTMLImageElement).classList]).toContain('in');
+    expect((full as HTMLImageElement).classList.contains('still')).toBe(false);
+    // A poster, elsewhere, fades in as before even when it is already there.
+    expect(document.querySelector('img.poster')?.classList.contains('in')).toBe(false);
+    press(RIGHT);
+    vi.advanceTimersByTime(REST_MS);
+    await Promise.resolve();
+    expect(document.querySelector('.wide .bgimg')?.classList.contains('in')).toBe(false); // one that failed is not shown
+    vi.restoreAllMocks();
   });
 
   it('uses the page\'s own preloader by default', () => {

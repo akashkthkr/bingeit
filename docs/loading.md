@@ -1,8 +1,9 @@
 # Loading: what loads when, without ever costing a frame
 
 Design note, 2026-11-27. Product owner: "Butter smooth is not a north star, it's a P0 from day 0",
-and "reduce the perceived lag". Status: the widening's part is built (the focused title's images on a pause, the small stand-in,
-the titles one key away after each rest); the scheduler, reading order and the persistent player are not.
+and "reduce the perceived lag". Status: the widening's part is built (the focused title's images on a pause; at
+each rest the small backdrop of every title in reach, then the titles one key away in full; the tile opening
+on its picture); the scheduler, reading order and the persistent player are not.
 
 ## The two goals, and how we measure them
 
@@ -76,6 +77,14 @@ whenever focus moves. Work at P2 and below runs only while the viewer is at rest
    - The backdrop layer shows the full image if decoded; otherwise the small one, upscaled and
      slightly soft, crossfaded to the full one when it is ready (typically within 100-300 ms).
    - It never shows an empty area.
+   - **The tile opens on its picture.** A picture that is ready is whole and opaque from the first
+     frame, uncovered from the poster's edge as the tiles after it move aside (a window sliding out
+     while its content slides back: two transforms, on the compositor). The poster, drawn again on
+     top, dissolves into it. Only a picture that arrives after the tile has opened fades in.
+   - *Rejected: fading the backdrop in as the tile widens* (the mock, and the first build). With the
+     picture ready it still showed an empty widened tile first, which reads as loading.
+   - *Rejected: one image for both, the backdrop cropped into the tile.* No lighter (the poster is
+     27 KB, the small backdrop 26 KB), and the tile loses the title drawn on its poster.
 3. **Same rest:** P2 starts preparing the neighbours, so the next move lands on a ready tile.
 
 **Pros:** constant timing; whole at once in the usual case; at worst briefly soft, never empty.

@@ -62,14 +62,15 @@ export { PREVIEW_REST_MS, REST_MS } from '../design/motion';
 /** Home, Movies, TV and Anime: a fixed top section for the focused title, rows of posters sliding beneath it. */
 export function BrowseTab(props: BrowseTabProps) {
   const trailers = useContext(Trailers);
-  const { rows, tops, r, col, settled, aimed, calm, settledBadges, neighbours, around, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key } = createBrowseState(props);
+  const { rows, tops, r, col, settled, aimed, calm, settledBadges, neighbours, inReach, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key } = createBrowseState(props);
   useKeys(key, () => props.enabled?.() ?? true);
   // What the next moments show is fetched before they come (docs/loading.md): the focused title's images
   // as soon as focus pauses on it; after each rest, once its motion has ended, those of the titles one key
-  // away and the small backdrops further along the row.
+  // away, and the small backdrop of every title in reach.
   const preload = () => props.preload ?? pagePreload;
   createEffect(on(aimed, (card) => card && preload().now(shown(card))));
-  createEffect(on(calm, () => preload().ahead([...neighbours().flatMap(shown), ...around(SMALL_REACH).map((card) => smallBackdrop(card.background))])));
+  // The small ones first: they are what keeps a tile from opening empty; the full ones only sharpen it.
+  createEffect(on(calm, () => preload().ahead([...inReach(SMALL_REACH).map((card) => smallBackdrop(card.background)), ...neighbours().flatMap(shown)])));
 
   return (
     <div class="browse-tab">

@@ -18,8 +18,9 @@ export interface Preloader {
   now(urls: Array<string | undefined>): void;
 }
 
-/** About two rests' worth: the focused title, those one key away, and the small backdrops around them. */
-export const HELD_IMAGES = 48;
+/** About two rests' worth: the focused title, those one key away in full (three images each), and the
+ * small backdrop of every title in reach (some forty). */
+export const HELD_IMAGES = 128;
 
 export function createPreloader(make: () => Preloaded = () => new Image(), keep = HELD_IMAGES): Preloader {
   const held = new Map<string, Preloaded>();
