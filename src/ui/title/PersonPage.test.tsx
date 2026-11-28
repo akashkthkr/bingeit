@@ -35,7 +35,7 @@ describe('PersonPage', () => {
     for (let i = 0; i < 4; i++) press(LEFT);
     press(DOWN);
     expect(focused()).toBe('T10');
-    expect((document.querySelector('.grid') as HTMLElement).style.transform).toBe(`translateY(${u(-LAYOUT.personGridStep)})`);
+    expect((document.querySelector('.grid') as HTMLElement).style.transform).toBe(`translateY(${u(-2 * LAYOUT.personGridStep)})`); // the focused line (the third) at the top
     press(UP);
     press(OK);
     expect(onOpen).toHaveBeenCalledWith(titles[5]);

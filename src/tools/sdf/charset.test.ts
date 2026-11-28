@@ -3,7 +3,7 @@ import { CHARSET, inAtlas } from './charset';
 
 describe('the atlases\' characters', () => {
   it('hold Western and Central European text and typographic punctuation', () => {
-    expect(CHARSET.length).toBe(95 + 224 + 20);
+    expect(CHARSET.length).toBe(95 + 224 + 21);
     expect(inAtlas('Amélie — “Le Fabuleux Destin”… ★ 8.3 · Łódź ✓ ＋ ♥ ♡')).toBe(true);
     expect(inAtlas('two\nlines')).toBe(true);
   });

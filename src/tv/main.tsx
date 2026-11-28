@@ -1,7 +1,7 @@
 // The worker's entry: it starts the app when the page hands over the canvas, and passes on the remote and
 // which screen the page shows. Keys that come before the app is up wait for it.
 import { batch, createSignal } from 'solid-js';
-import type { SheetAnswer, SurfaceEvent, TitleScreen, ToWorker } from '../shared/host-protocol';
+import type { SheetAnswer, StackedScreen, SurfaceEvent, ToWorker } from '../shared/host-protocol';
 import { TvApp } from './App';
 import type { KeyHub } from './keys';
 import { startApp, type Shown, type WorkerScope } from './start';
@@ -11,7 +11,7 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
   const waiting: Array<[number, boolean]> = [];
   const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
   // The screens stacked over the tabs: each from when the page first shows it until it drops it.
-  const [stacked, setStacked] = createSignal<TitleScreen[]>([]);
+  const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
   const [previewing, setPreviewing] = createSignal(false);
   const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
   // One thing asked of the page at a time (a sheet, the full trailer): the page answers it, or closes it.

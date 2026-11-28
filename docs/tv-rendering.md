@@ -191,17 +191,17 @@ whatever draws it: a key between rows making nodes (10-83 ms), the tree update a
 ## The app in two halves (since 2026-11-27)
 
 The page is no longer a thin host. It decides which screen is on top (its stack of screens) and still
-draws the ones not yet moved: the top bar, search, a person's titles, the full trailer, the player, sheets,
-messages, the launch screen. Under it lies the canvas, on which the worker draws the browse tabs and each
-title's page, one more screen at each step of the migration.
+draws the ones not yet moved: the top bar, the full trailer, the player, sheets, messages, the launch
+screen. Under it lies the canvas, on which the worker draws the tabs (Search among them), each title's page
+and each person's titles, one more screen at each step of the migration.
 
 - **Who has the remote:** the page, except while focus is in a tab the worker draws: then the page forwards
   every key (`startHost`). The worker tells the page when focus leaves upwards and when a title is chosen.
 - **Who draws:** a `SurfaceScreen` stands where the page would draw a tab or a title's page. It says which
   screen is on top and whether focus is in it; the canvas is hidden while one of the page's covers it.
-- **Stacked screens.** A title's page is told apart by a key the page gives it. The worker makes it when it
-  is first shown and keeps it, with where focus was, until the page drops it (Back). Title pages stack: one
-  opened from another's More like this, and back.
+- **Stacked screens.** A title's page, or a person's titles, is told apart by a key the page gives it. The
+  worker makes it when it is first shown and keeps it, with where focus was, until the page drops it (Back).
+  They stack: a title opened from another's More like this or from a person's titles, and back.
 - **What a worker screen asks of the page:** to play something, to show a message, a person's titles, the
   full trailer (answered when its Play button is pressed), a sheet of choices (a filter's, a title's
   versions). The page still owns playing, the stack, and what is saved.
@@ -209,8 +209,9 @@ title's page, one more screen at each step of the migration.
   canvas over the whole screen. The page tells the worker while it plays, and the worker stops drawing its
   backdrop there: its text and shades stay over the video. (The canvas is transparent where nothing is
   drawn; the page's own ground is the document's, so nothing lies between.)
-- **What is watched and kept** is written by the page's screens. The page sends its storage along when a
-  tab shows again and it has changed; the worker reads its lists anew.
+- **What is watched and kept** is written by the page's screens (and, by the worker's, My List, likes and
+  recent searches, through its copy of storage). The page sends its storage along when a screen shows again
+  and it has changed; the worker reads its lists anew.
 - **One build configuration:** `node scripts/build.mjs --gl` enters through `src/ui/gl.html`; the worker's
   JSX is compiled for the renderer, the page's for the DOM.
 

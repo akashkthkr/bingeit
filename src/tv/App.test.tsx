@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { SurfaceEvent, TitleScreen } from '../shared/host-protocol';
+import type { PersonScreen, StackedScreen, SurfaceEvent, TitleScreen } from '../shared/host-protocol';
 import { TvApp } from './App';
 import { Keys, createKeyHub } from './keys';
 import type { Shown } from './start';
@@ -24,11 +24,13 @@ describe('TvApp', () => {
     const entry = (id: string, name: string) => ({ card: { id, kind: 'movie', name }, positionMs: 600000, durationMs: 6000000, at: 1 });
     // One film not in any list, and one that is: its tile shows how far in it is, in every tab.
     const watched = { 'bingeit.history': JSON.stringify([entry('tt9', 'Arrival'), entry('tt1', 'Dune')]) };
-    const stored = (items: Record<string, string>): Storage => ({ getItem: (key: string) => items[key] ?? null }) as Storage;
+    // What the worker's screens write (a search that led somewhere) goes back through storage.
+    const saved: Array<[string, string]> = [];
+    const stored = (items: Record<string, string>): Storage => ({ getItem: (key: string) => items[key] ?? null, setItem: (key: string, value: string) => void saved.push([key, value]) }) as Storage;
     const [storage, setStorage] = createSignal(stored({}));
     const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
-    const tab = (id: 'home' | 'movies' | 'mylist', keys: boolean): Shown => ({ screen: { kind: 'tab', tab: id }, keys });
-    const [stacked, setStacked] = createSignal<TitleScreen[]>([]);
+    const tab = (id: 'home' | 'movies' | 'mylist' | 'search', keys: boolean): Shown => ({ screen: { kind: 'tab', tab: id }, keys });
+    const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
     const [previewing] = createSignal(false);
     const request = vi.fn(() => Promise.resolve<{ picked: string } | undefined>(undefined));
     const all: SurfaceEvent[] = [];
@@ -103,10 +105,42 @@ describe('TvApp', () => {
     expect(sent.list[sent.list.length - 1]).toMatchObject({ type: 'open', card: { id: 'tt7' } });
     keys.press(10009, false);
     expect(sent.list[sent.list.length - 1]).toEqual({ type: 'back' });
+    // A person's titles, stacked over the title's page: one chosen, and Back, go to the page.
+    const person: PersonScreen = { kind: 'person', key: 'person-1', person: { name: 'Zendaya', role: 'Actor' } };
+    setStacked([title, person]);
+    setShown({ screen: person, keys: true });
+    await vi.waitFor(() => expect(screenText()).toContain('2 titles'));
+    expect(screenText()).toContain('ACTOR');
+    keys.press(39, false);
+    keys.press(13, false);
+    expect(sent.list[sent.list.length - 1]).toMatchObject({ type: 'open', card: { id: 'tt7' } });
+    keys.press(10009, false);
+    expect(sent.list[sent.list.length - 1]).toEqual({ type: 'back' });
     setShown(tab('home', true));
     setStacked([]); // dropped by the page
     await new Promise((done) => setTimeout(done, 20));
     expect(screenText()).not.toContain('More like this');
+    expect(screenText()).not.toContain('ACTOR');
+    // Search: what is popular before anything is typed; a search that led somewhere is remembered through
+    // the worker's storage, and offered again once the field is empty.
+    setShown(tab('search', true));
+    await vi.waitFor(() => expect(screenText()).toContain('Popular right now'));
+    expect(screenText()).not.toContain('Recent searches');
+    keys.press(38, false);
+    expect(sent.list[sent.list.length - 1]).toEqual({ type: 'up' });
+    keys.press(13, false); // a
+    await vi.waitFor(() => expect(screenText()).toContain('Results for “a” · 2 titles'));
+    for (let i = 0; i < 6; i++) keys.press(39, false); // off the keyboard, into the results
+    keys.press(13, false);
+    expect(sent.list[sent.list.length - 1]).toMatchObject({ type: 'open', card: { id: 'tt1' } });
+    expect(saved[saved.length - 1]).toEqual(['bingeit.library', expect.stringContaining('"searches":["a"]')]);
+    keys.press(37, false); // back to the keyboard, down to Clear
+    for (let i = 0; i < 6; i++) keys.press(40, false);
+    keys.press(13, false);
+    await vi.waitFor(() => expect(screenText()).toContain('Recent searches'));
+    // The page's storage, sent anew, is read anew.
+    setStorage(stored({ 'bingeit.library': JSON.stringify({ searches: ['severance', 'a'] }) }));
+    await vi.waitFor(() => expect(screenText()).toContain('severance'));
   });
 
 });

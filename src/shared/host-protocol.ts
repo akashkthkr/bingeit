@@ -1,11 +1,11 @@
 // Messages between the page and the worker (docs/tv-rendering.md). The page decides which screen is on top
-// and still draws some itself (the top bar, search, the player). The worker draws the others on a canvas
-// under the page (the browse tabs, a title's page) and has the remote while focus is in one of them.
+// and still draws some itself (the top bar, the player). The worker draws the others on a canvas under the
+// page (the tabs, a title's page, a person's titles) and has the remote while focus is in one of them.
 import type { TitleCard, TitleDetail } from './catalog/catalog';
 import type { PlayRequest } from './play';
 
 /** The tabs the worker draws. */
-export type BrowseTabId = 'home' | 'movies' | 'tv' | 'anime' | 'mylist';
+export type BrowseTabId = 'search' | 'home' | 'movies' | 'tv' | 'anime' | 'mylist';
 
 /** Everything the worker needs to start: the screen's canvas and what only the page can read. */
 export interface InitMessage {
@@ -51,8 +51,18 @@ export interface TitleScreen {
   bandwidthBps: number;
 }
 
+/** A person's titles, stacked like a title's page: kept under its key until the page drops it. */
+export interface PersonScreen {
+  kind: 'person';
+  key: string;
+  person: { name: string; role: 'Director' | 'Actor' };
+}
+
+/** A screen stacked over the tabs. */
+export type StackedScreen = TitleScreen | PersonScreen;
+
 /** A screen the worker draws. */
-export type ScreenAsk = TabScreen | TitleScreen;
+export type ScreenAsk = TabScreen | StackedScreen;
 
 /** What tells one screen from another: a tab's name, a stacked screen's key. */
 export const screenId = (screen: ScreenAsk): string => (screen.kind === 'tab' ? screen.tab : screen.key);
@@ -140,8 +150,8 @@ export type SurfaceEvent =
   | { type: 'ready' }
   | { type: 'sheet'; sheet: SheetAsk }
   | { type: 'preview'; spot?: PreviewSpot }
-  // From a title's page: Back; something to play; a person's titles; a message to show; the full trailer,
-  // answered with "play" when its Play button is pressed.
+  // From a title's page: Back (from a person's titles too); something to play; a person's titles; a message
+  // to show; the full trailer, answered with "play" when its Play button is pressed.
   | { type: 'back' }
   | { type: 'play'; request: PlayRequest }
   | { type: 'person'; person: { name: string; role: 'Director' | 'Actor' } }

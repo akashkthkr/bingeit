@@ -94,7 +94,9 @@ export interface EpisodesProps {
 }
 
 export function Episodes(props: EpisodesProps) {
-  const near = createMemo(() => props.episodes.map((episode, i) => ({ episode, i })).slice(Math.max(0, props.at - BEFORE), props.at + AFTER));
+  // Each episode with its place, made once per list: the ones drawn stay the same nodes as focus moves.
+  const placed = createMemo(() => props.episodes.map((episode, i) => ({ episode, i })));
+  const near = createMemo(() => placed().slice(Math.max(0, props.at - BEFORE), props.at + AFTER));
   return (
     <View x={SIZE.gutter - Math.max(0, props.at - 1) * LAYOUT.episodeStep} y={LAYOUT.sectionContentTop} transition={{ x: slide }}>
       <For each={near()}>
@@ -132,7 +134,7 @@ export function Episodes(props: EpisodesProps) {
                   borderRadius={SIZE.episodeRadius + SIZE.episodeRing}
                 />
               </Show>
-              <Text y={lineY(TYPE.episodeName, NAME_TOP)} maxWidth={STILL.w} maxLines={1} overflowSuffix="…" color={COLOR.text} {...textStyle(TYPE.episodeName, e.name)}>
+              <Text y={lineY(TYPE.episodeName, NAME_TOP)} maxWidth={STILL.w} maxLines={1} overflowSuffix="…" wordBreak="break-all" color={COLOR.text} {...textStyle(TYPE.episodeName, e.name)}>
                 {e.name}
               </Text>
               <Show when={e.overview}>
@@ -155,7 +157,7 @@ const FACE_GROW = 1.05;
 const FACE = SIZE.faceSize;
 const NAMES_TOP = SIZE.faceTop + FACE + SIZE.faceBottom;
 /** "#5b3fd1" as the renderer's colour. */
-const rgba = (hex: string): number => Number.parseInt(`${hex.slice(1)}ff`, 16);
+export const rgba = (hex: string): number => Number.parseInt(`${hex.slice(1)}ff`, 16);
 
 export function Cast(props: { crew: Person[]; at: number; focused: boolean }) {
   return (

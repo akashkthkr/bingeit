@@ -1,6 +1,6 @@
-// A screen the worker draws, in the WebGL build (a browse tab, a title's page): the page draws nothing
-// for it but the sheet of choices it asks for. It tells the worker when the screen is on top and whether
-// focus is in it, and acts on what happens there.
+// A screen the worker draws, in the WebGL build (a tab, a title's page, a person's titles): the page draws
+// nothing for it but the sheet of choices it asks for. It tells the worker when the screen is on top and
+// whether focus is in it, and acts on what happens there.
 import { Show, createEffect, createSignal, on, onCleanup, useContext } from 'solid-js';
 import type { Surface } from '../../host/host';
 import type { TitleCard, TitleDetail } from '../../shared/catalog/catalog';
@@ -20,8 +20,8 @@ export interface SurfaceScreenProps {
   onUp?: (() => void) | undefined;
   onResume?: ((card: TitleCard) => void) | undefined;
   onReady?: (() => void) | undefined;
-  /** From a title's page: Back; something to play; a person's titles; a message; the full trailer, whose
-   * Play button plays the title as the page's own would (`play`). */
+  /** From a title's page: Back (from a person's titles too); something to play; a person's titles; a
+   * message; the full trailer, whose Play button plays the title as the page's own would (`play`). */
   onBack?: (() => void) | undefined;
   onPlay?: ((request: PlayRequest) => void) | undefined;
   onPerson?: ((person: Person) => void) | undefined;

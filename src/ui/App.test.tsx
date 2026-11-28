@@ -99,8 +99,9 @@ describe('App', () => {
 
   it('in the WebGL build, leaves Home to the canvas under the page and acts on what happens there', async () => {
     const listeners: Array<(event: SurfaceEvent) => void> = [];
-    const say = (event: SurfaceEvent) => listeners.forEach((listener) => listener(event));
-    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => {})) };
+    // As the host does: those listening when it happens hear it, and a screen that is gone no longer listens.
+    const say = (event: SurfaceEvent) => [...listeners].forEach((listener) => listener(event));
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => void listeners.splice(listeners.indexOf(listener), 1))) };
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} />);
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false); // until the worker has Home's first row
@@ -116,6 +117,10 @@ describe('App', () => {
     press(RIGHT); // along the top bar: Movies is the worker's too
     expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'movies' }, false);
     press(LEFT);
+    press(LEFT); // Search is the worker's too: the page draws no keyboard or results for it
+    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'search' }, false);
+    expect(document.querySelector('.search')).toBeNull();
+    press(RIGHT);
     say({ type: 'open', card });
     await tick();
     // The title's page is the worker's too: stacked over the tab, told apart by its key.
@@ -128,12 +133,22 @@ describe('App', () => {
     expect(document.querySelector('.toast')?.textContent).toBe('Added Inception to My List');
     say({ type: 'person', person: { name: 'Elliot Page', role: 'Actor' } });
     await tick();
-    expect(visible()?.textContent).toContain('Elliot Page');
-    press(BACK);
+    // A person's titles are the worker's too, stacked over the title's page; one chosen opens over them.
+    const person = { kind: 'person', key: 'person-1', person: { name: 'Elliot Page', role: 'Actor' } };
+    expect(surface.show).toHaveBeenLastCalledWith(person, true);
+    expect(visible()?.textContent).toBe('');
     say({ type: 'open', card: { ...card, id: 'tt2', name: 'Tenet' } });
     expect(surface.show).toHaveBeenLastCalledWith({ ...title, key: 'title-2', card: { ...card, id: 'tt2', name: 'Tenet' } }, true);
     say({ type: 'back' });
     expect(surface.drop).toHaveBeenLastCalledWith('title-2');
+    expect(surface.show).toHaveBeenLastCalledWith(person, true);
+    say({ type: 'back' });
+    expect(surface.drop).toHaveBeenLastCalledWith('person-1');
+    expect(surface.show).toHaveBeenLastCalledWith(title, true);
+    say({ type: 'open', card: { ...card, id: 'tt3', name: 'Dunkirk' } }); // from its More like this
+    expect(surface.show).toHaveBeenLastCalledWith({ ...title, key: 'title-3', card: { ...card, id: 'tt3', name: 'Dunkirk' } }, true);
+    say({ type: 'back' });
+    expect(surface.drop).toHaveBeenLastCalledWith('title-3');
     expect(surface.show).toHaveBeenLastCalledWith(title, true);
     say({ type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [], trailers: ['yt1'] }, playLabel: 'Play the film' });
     await tick();

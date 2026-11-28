@@ -218,6 +218,8 @@ img.fade.still { transition: none; }
 .g5b { grid-template-columns: repeat(5, var(--tile-w)); gap: var(--grid-gap) var(--tile-gap); }
 .cell { position: relative; }
 .g5 .cell .tile { width: var(--search-tile-w); height: var(--search-tile-h); }
+/* The poster and its stand-in fill the smaller tile (they were a row tile's width: zoomed, and cut). */
+.g5 .cell .tile .poster, .g5 .cell .tile .fallback { width: 100%; }
 .g5b .cell .tile { width: var(--tile-w); height: var(--tile-h); }
 .cell .name { margin-top: var(--search-name-gap); height: var(--search-name-h); line-height: var(--search-name-h); font-size: 20px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cell.focused .name { color: var(--text); }
