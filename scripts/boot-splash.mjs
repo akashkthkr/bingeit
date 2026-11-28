@@ -11,7 +11,7 @@ import { tsModule } from './ts-module.mjs';
 /** The design tokens and the stylesheet's unit conversion, as the app has them. */
 const design = () => tsModule("export { designProperties } from './src/ui/design/tokens'; export { toUnits } from './src/ui/design/units';");
 
-/** `boot`: script run at that first frame, before the scripts are asked for (the WebGL build's worker). */
+/** `boot`: script run at once, before the first frame and before the scripts are asked for (the WebGL build's worker). */
 export async function withBootSplash(html, assetsDir, boot = '') {
   const { designProperties, toUnits } = await design();
   const assets = readdirSync(assetsDir);
@@ -33,10 +33,12 @@ export async function withBootSplash(html, assetsDir, boot = '') {
   let page = html;
   for (const m of scripts) page = page.replace(m[0], '');
   // It notes when that frame came (window.bootFrame): the app's starting steps include it (main.gl.tsx).
-  // The worker's start (`boot`, the WebGL build) is done before the scripts are asked for: reading them
-  // takes the page's thread, which the start's replies (the files it reads, making the worker) wait for.
+  // The worker's start (`boot`, the WebGL build) begins at once, before that frame: its files are read while
+  // the page parses and paints (it began at the first frame, ~0.5 s after the page on the TV). The scripts
+  // are asked for once it has handed the worker its start: reading them takes the page's thread, which the
+  // start's replies (the files it reads, making the worker) wait for.
   const load = `function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});}`;
-  const loader = `<script>requestAnimationFrame(function(){window.bootFrame=performance.now();${boot}var load=${load};if(window.bootSurface)window.bootSurface.then(load,load);else setTimeout(load,0);});</script>`;
+  const loader = `<script>${boot}requestAnimationFrame(function(){window.bootFrame=performance.now();var load=${load};if(window.bootSurface)window.bootSurface.then(load,load);else setTimeout(load,0);});</script>`;
   return page
     .replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">${splash}</div>`)

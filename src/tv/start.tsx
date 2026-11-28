@@ -2,7 +2,7 @@
 // The worker's start: the renderer on the page's canvas, the fonts, storage, the remote, then the app.
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
-import type { FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
+import type { AssetsMessage, FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
 import { CANVAS_FACES, FIRST_CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, isLaterFace, tabularFaceNames, type SdfFace } from '../ui/design/tokens';
 import { createCatalog, type Catalog } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
@@ -65,6 +65,8 @@ export interface PageLink {
   /** Asks the page for something it answers (the full trailer's Play): resolves with the answer, or nothing
    * when it was closed. */
   request(event: SurfaceEvent): Promise<SheetAnswer | undefined>;
+  /** The fonts and atlases, when the page sends them after the start (InitMessage.assetsFollow). */
+  assets?: Promise<AssetsMessage>;
 }
 
 export interface AppDeps {
@@ -105,7 +107,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   startup.mark('created', performance.timeOrigin - launchedAt);
   startup.mark('evaluated', performance.timeOrigin + EVALUATED - launchedAt);
   startup.mark('worker');
-  const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(Object.keys(init.fonts)))) as never, 'app');
+  const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(init.fontFamilies ?? Object.keys(init.fonts)))) as never, 'app');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
   const stage = (renderer as unknown as { stage: { shManager: Parameters<typeof registerDefaultShaders>[0]; txManager?: { registerTextureType(name: string, type: unknown): void } } }).stage;
   registerDefaultShaders(stage.shManager);
@@ -131,12 +133,15 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
     probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
   }
+  // The fonts and atlases: with the start, or after it (the page reads them while this thread makes its
+  // WebGL context and its renderer).
+  const files = link.assets ? await link.assets : init;
   // The atlases, cut from the one file the page read (fonts/atlas-pack.ts), or as the page listed them.
-  const atlases = init.atlasPack ? await unpackAtlases(init.atlasPack, (blob) => URL.createObjectURL(blob)) : init.atlases;
+  const atlases = files.atlasPack ? await unpackAtlases(files.atlasPack, (blob) => URL.createObjectURL(blob)) : files.atlases;
   // The faces drawn on a canvas register while the atlases load: neither waits for the other.
   // Home's canvas faces first; the families and the others with the later atlases, once Home is up.
-  const registered = registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, FIRST_CANVAS_FACES, false).then(() => startup.mark('fonts'));
-  const canvasFonts = Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
+  const registered = registerFonts(scope.fonts, files.fonts, FONT_WEIGHTS, makeFace, FIRST_CANVAS_FACES, false).then(() => startup.mark('fonts'));
+  const canvasFonts = Object.entries(files.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
   const faces = SDF_FACES.filter((face) => atlases[`${face.file}.png`] && atlases[`${face.file}.json`]);
   const atlasFont = (face: SdfFace) => ({ type: 'ssdf', fontFamily: face.name, atlasUrl: atlases[`${face.file}.png`], atlasDataUrl: atlases[`${face.file}.json`], metrics: FONT_METRICS[face.family] });
@@ -151,18 +156,32 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     );
     return [...some.map(atlasFont), ...twins];
   };
-  // Home's faces first; the rest once Home is up (isLaterFace).
+  // Home's faces first; the rest once Home is up (isLaterFace). Home is made once they are in: made while
+  // they loaded, all of it, it held this thread from them and Home came 1.5-3 s later (measured on the TV,
+  // 2026-11-28). The page hears Home is ready only once its text can be drawn.
   const firstFaces = withTwins(faces.filter((face) => !isLaterFace(face))).then((fonts) => loadFonts(fonts as never));
-  await Promise.all([registered, firstFaces.then(() => startup.mark('atlases'))]);
+  // (Should one fail, Home is shown all the same, as before when a font did not come.)
+  const textUp = firstFaces.then(
+    () => void startup.mark('atlases'),
+    () => undefined,
+  );
+  await Promise.all([registered, textUp]);
   let laterFaces = false;
   const loadLaterFaces = () => {
     if (laterFaces) return;
     laterFaces = true;
-    void withTwins(faces.filter(isLaterFace)).then((fonts) => loadFonts([...canvasFonts, ...fonts] as never));
+    // A face that does not load leaves its text to the canvas engine, as for Home's.
+    void withTwins(faces.filter(isLaterFace))
+      .then((fonts) => loadFonts([...canvasFonts, ...fonts] as never))
+      .catch(() => undefined);
     void registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES.filter((face) => !FIRST_CANVAS_FACES.includes(face)));
   };
   const source = imageSource(init.imagesThroughEngine);
+  let drawable = false;
+  let readyHeld = false;
   const send = (message: ToHost) => {
+    // Home is ready for the page to show once its text can be drawn too.
+    if (message.type === 'ready' && !drawable) return void (readyHeld = true);
     scope.postMessage(message);
     if (message.type !== 'ready') return;
     // Home has its first row: this thread's part of starting is done; the faces of later screens load now.
@@ -174,6 +193,10 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
     return <Keys.Provider value={keys}>{app({ catalog, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+  });
+  void textUp.then(() => {
+    drawable = true;
+    if (readyHeld) send({ type: 'ready' });
   });
   return keys;
 }

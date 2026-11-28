@@ -52,15 +52,17 @@ function page(missing: string[] = []) {
 }
 
 describe('bootstrap', () => {
-  it('makes the worker from its file, hands it the canvas, the fonts, the atlas pack and its start, and keeps what it says until taken', async () => {
+  it('makes the worker from its file, hands it the canvas and its start at once, the fonts and the atlas pack once read, and keeps what it says until taken', async () => {
     const { win, posted, offscreen, style, removed, say } = page();
     const booted = await bootstrap(win, { worker: './assets/main.js', fonts: { Manrope: './assets/Manrope.woff2' }, pack: './assets/atlases.pack', dev: true });
     expect(style.visibility).toBe('hidden'); // until one of its screens is shown
+    await vi.waitFor(() => expect(posted).toHaveLength(2));
     expect(posted).toEqual([
       {
-        message: { type: 'init', canvas: offscreen, screen: { width: 1920, height: 1080 }, storage: { 'bingeit.list': '[]' }, fonts: { Manrope: expect.stringMatching(/^blob:/) }, atlases: {}, atlasPack: expect.any(Blob), imagesThroughEngine: true, dev: true, launchedAt: 1000 },
+        message: { type: 'init', canvas: offscreen, screen: { width: 1920, height: 1080 }, storage: { 'bingeit.list': '[]' }, fonts: {}, atlases: {}, assetsFollow: true, fontFamilies: ['Manrope'], imagesThroughEngine: true, dev: true, launchedAt: 1000 },
         transfer: [offscreen],
       },
+      { message: { type: 'assets', fonts: { Manrope: expect.stringMatching(/^blob:/) }, atlases: {}, atlasPack: expect.any(Blob) } },
     ]);
     expect(booted.storage).toBe('{"bingeit.list":"[]"}');
     say({ type: 'ready' });
@@ -79,7 +81,9 @@ describe('bootstrap', () => {
     win.tizen = { application: { launch: () => { throw new Error('not allowed'); } } };
     await bootstrap(win, { worker: './w.js', fonts: {}, pack: './assets/atlases.pack', dev: false, service: 'BingeItWGL.Engine' }); // the app's script tries again
     expect(posted[0]?.message).toMatchObject({ atlases: {}, imagesThroughEngine: false, dev: false });
-    expect('atlasPack' in (posted[0]?.message as object)).toBe(false);
+    await vi.waitFor(() => expect(posted.some((p) => (p.message as { type: string }).type === 'assets')).toBe(true));
+    const assets = posted.find((p) => (p.message as { type: string }).type === 'assets')?.message as object;
+    expect('atlasPack' in assets).toBe(false);
   });
 
   it('fails plainly when the worker\'s own file does not read', async () => {

@@ -1,7 +1,7 @@
 // The worker's entry: it starts the app when the page hands over the canvas, and passes on the remote and
 // which screen the page shows. Keys that come before the app is up wait for it.
 import { batch, createSignal } from 'solid-js';
-import type { FilmStatus, SheetAnswer, StackedScreen, SurfaceEvent, ToWorker } from '../shared/host-protocol';
+import type { AssetsMessage, FilmStatus, SheetAnswer, StackedScreen, SurfaceEvent, ToWorker } from '../shared/host-protocol';
 import { TvApp } from './App';
 import type { KeyHub } from './keys';
 import { startApp, type Shown, type WorkerScope } from './start';
@@ -25,10 +25,14 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
       answered = resolve;
       scope.postMessage(event);
     });
+  // The fonts and atlases, when the page sends them after the start (InitMessage.assetsFollow).
+  let assetsCame!: (assets: AssetsMessage) => void;
+  const assets = new Promise<AssetsMessage>((resolve) => (assetsCame = resolve));
   scope.onmessage = (event) => {
     const message = event.data;
-    if (message.type === 'init') {
-      void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, said, request, film: (key) => films()[key] ?? {} }).then((hub) => {
+    if (message.type === 'assets') assetsCame(message);
+    else if (message.type === 'init') {
+      void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, said, request, film: (key) => films()[key] ?? {}, ...(message.assetsFollow ? { assets } : {}) }).then((hub) => {
         keys = hub;
         for (const [code, up, pressed] of waiting.splice(0)) hub.press(code, up, pressed);
       });

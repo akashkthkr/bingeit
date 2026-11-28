@@ -40,8 +40,9 @@ import { Toast, createToasts } from './shell/Toast';
 /** Until the engine measures the real connection: the TV downloaded at up to ~200 Mbps. */
 export const DEFAULT_BANDWIDTH_BPS = 40e6;
 
-/** The launch screen stays at least this long, then fades out over FADE_MS. */
-export const SPLASH_MS = 1600;
+/** The launch screen stays at least this long, then fades out over FADE_MS. It was 1600 ms; with Home
+ * ready ~2 s after launch on the TV (2026-11-28), that minimum had become what Home waited for. */
+export const SPLASH_MS = 900;
 /** The launch screen never stays longer than this for Home's lists. */
 export const SPLASH_MAX_MS = 6000;
 const FADE_MS = 500;
@@ -95,9 +96,9 @@ export function App(props: AppProps) {
   const say = (text: string) => (props.surface ? props.surface.say(text) : toasts.show(text));
   // The WebGL build: the full trailer, while its screen is up, plays in the player kept for previews.
   const [wholeTrailer, setWholeTrailer] = createSignal<WholeTrailer | undefined>(undefined);
-  // The launch screen: at least SPLASH_MS, until the engine answers and until Home has its first row to
-  // show (or SPLASH_MAX_MS, should the lists not come); then a fade; then gone. Home filling in piece by
-  // piece is not seen.
+  // The launch screen: at least SPLASH_MS, until the engine answers (the page's own screens need it) and
+  // until Home has its first row to show (or SPLASH_MAX_MS, should the lists not come); then a fade; then
+  // gone. Home filling in piece by piece is not seen.
   const [splash, setSplash] = createSignal<'on' | 'leaving' | 'gone'>('on');
   const [minimumShown, setMinimumShown] = createSignal(false);
   const [homeReady, setHomeReady] = createSignal(false);
@@ -112,7 +113,9 @@ export function App(props: AppProps) {
   createEffect(() => homeReady() && props.startup?.mark('home'));
   createEffect(() => !health.loading && props.startup?.mark('engine'));
   createEffect(() => {
-    if (splash() !== 'on' || !minimumShown() || health.loading || !homeReady()) return;
+    // The WebGL build's Home is the worker's and needs no engine (only a trailer or a film does): it is shown
+    // without waiting for it, which answered only ~3.5 s after launch on the TV.
+    if (splash() !== 'on' || !minimumShown() || (health.loading && !props.surface) || !homeReady()) return;
     props.startup?.mark('shown');
     props.startup?.report(props.engine.log);
     setSplash('leaving');
@@ -504,9 +507,10 @@ export function App(props: AppProps) {
             </main>
           )}
         </Match>
-        <Match when={!health.loading}>
-          {/* The WebGL build: trailer previews play in one kept player, over or under what the worker draws. */}
-          <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} whole={wholeTrailer} after={() => (props.autoplayTrailers ?? (AUTOPLAY_TRAILERS || HOME_PREVIEWS)) && splash() === 'gone'} />}</Show>
+        <Match when={!health.loading || props.surface}>
+          {/* The WebGL build: trailer previews play in one kept player, over or under what the worker draws
+              (served by the engine: once it answers). */}
+          <Show when={health.loading ? undefined : props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} whole={wholeTrailer} after={() => (props.autoplayTrailers ?? (AUTOPLAY_TRAILERS || HOME_PREVIEWS)) && splash() === 'gone'} />}</Show>
           <For each={stack()}>
             {(entry, i) => {
               const top = () => i() === stack().length - 1 && splash() !== 'on';

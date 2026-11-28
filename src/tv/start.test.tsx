@@ -2,7 +2,7 @@
 import { Text } from '@solidtv/solid';
 import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import type { ToHost } from '../shared/host-protocol';
+import type { AssetsMessage, ToHost } from '../shared/host-protocol';
 import { useKeys } from './keys';
 import { packFiles } from './fonts/atlas-pack';
 import { startApp, type AppDeps } from './start';
@@ -65,6 +65,23 @@ describe('startApp', () => {
     expect(made).toEqual(['application/json', 'image/png', 'application/json']);
     expect(fetch.mock.calls.some(([url]) => String(url).startsWith('blob:'))).toBe(false); // no twin made here
     vi.unstubAllGlobals();
+  });
+
+  it('takes the fonts and atlases when the page sends them after the start, and shows Home should a face not load', async () => {
+    const { s, sent } = scope();
+    // The tabular twin is made here from the face's data, which does not read: the face fails.
+    s.fetch.mockImplementation(() => Promise.reject(new Error('unreadable')));
+    let came: (assets: AssetsMessage) => void = () => {};
+    const assets = new Promise<AssetsMessage>((resolve) => (came = resolve));
+    const started = startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, assetsFollow: true, fontFamilies: ['Manrope'], imagesThroughEngine: true, dev: false }, s, (d) => {
+      d.send({ type: 'ready' });
+      return <Text>x</Text>;
+    }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined), assets });
+    await Promise.resolve();
+    expect(sent).toEqual([]); // nothing made before the atlases come
+    came({ type: 'assets', fonts: {}, atlases: { 'manrope-700.png': 'blob:png', 'manrope-700.json': 'blob:json' } });
+    await started;
+    await vi.waitFor(() => expect(sent).toContainEqual({ type: 'ready' })); // Home is shown all the same
   });
 
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {

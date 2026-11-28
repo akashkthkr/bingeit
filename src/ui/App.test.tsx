@@ -8,6 +8,7 @@ import { App, DEFAULT_BANDWIDTH_BPS, SPLASH_MAX_MS, SPLASH_MS, badgeTarget } fro
 import { progressOf } from './history/progress';
 import { BACKDROP_TRAILER_REST_MS } from './title/title-state';
 import { PLAYER_QUIET_MS } from './gl/PreviewLayer';
+import { PREVIEW_REST_MS } from './design/motion';
 import type { VideoPlayer } from './player/video-player';
 import { createHistory } from './history/history';
 import { createLibrary } from './library/library';
@@ -100,8 +101,10 @@ describe('App', () => {
   });
 
   it('in the WebGL build, loads the preview player once the app is up and still, while trailers play by themselves', async () => {
-    let say: (event: SurfaceEvent) => void = () => {};
-    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => ((say = listener), () => {})) };
+    // As the host does: every listener hears it (the page's screens listen too, from the start).
+    const listeners: Array<(event: SurfaceEvent) => void> = [];
+    const say = (event: SurfaceEvent) => [...listeners].forEach((listener) => listener(event));
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => {})) };
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} autoplayTrailers />);
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
     say({ type: 'ready' });
@@ -522,7 +525,7 @@ describe('App', () => {
     c.list = vi.fn(() => Promise.resolve([{ ...card, trailers: ['yt1'] }]));
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
     await start();
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
     expect(document.querySelector('.tile.expanded iframe')?.getAttribute('src')).toBe('http://127.0.0.1:8642/trailer.html?v=yt1&mode=preview');
   });
 
@@ -533,7 +536,7 @@ describe('App', () => {
     const e = engine();
     render(() => <App connect={() => Promise.resolve(health)} engine={e} catalog={c} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
     await start();
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
     expect(document.querySelectorAll('iframe')).toHaveLength(1); // Home's preview
     press(OK); // the title page covers Home
     await vi.advanceTimersByTimeAsync(BACKDROP_TRAILER_REST_MS + 300);

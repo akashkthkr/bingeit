@@ -1,10 +1,10 @@
 // Starts the worker that draws, from the page's own HTML at its first frame, before the app's script is
 // read (scripts/build.mjs puts it there). On the TV's web engine a worker is only made once the page's
 // thread is free, and reading the app's script kept that thread busy: the worker was made ~1.7-2.2 s after
-// launch (measured 2026-11-28). This reads the fonts and the atlas pack, makes the worker from its file,
-// hands it the canvas and its start (`init`), and keeps what it says until the app's script listens
-// (host.ts takes it over).
-import type { InitMessage, ToHost } from '../shared/host-protocol';
+// launch (measured 2026-11-28). This makes the worker from its file, hands it the canvas and its start
+// (`init`) at once, then the fonts and the atlas pack once read (`assets`), and keeps what it says until
+// the app's script listens (host.ts takes it over).
+import type { AssetsMessage, InitMessage, ToHost } from '../shared/host-protocol';
 import { fontUrls, readBlob, type Xhr } from './fonts';
 
 export interface BootFiles {
@@ -74,7 +74,10 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     }
   }
   const xhr = () => new win.XMLHttpRequest() as Xhr;
-  const [worker, fonts, atlasPack] = await Promise.all([workerFrom(files.worker, win), fontUrls(files.fonts, xhr, (blob) => win.URL.createObjectURL(blob)), readBlob(files.pack, xhr)]);
+  // The fonts and the pack are read while the worker is made and starts: it gets the canvas at once, and
+  // them when they are read (InitMessage.assetsFollow). Reading the pack held the canvas back ~0.6 s.
+  const assets = Promise.all([fontUrls(files.fonts, xhr, (blob) => win.URL.createObjectURL(blob)), readBlob(files.pack, xhr)]);
+  const worker = await workerFrom(files.worker, win);
   const heard: Array<MessageEvent<ToHost>> = [];
   const keep = (event: MessageEvent<ToHost>) => void heard.push(event);
   worker.addEventListener('message', keep);
@@ -87,15 +90,17 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     canvas: offscreen,
     screen: { width: win.innerWidth, height: win.innerHeight },
     storage,
-    fonts,
+    fonts: {},
     atlases: {},
-    ...(atlasPack ? { atlasPack } : {}),
+    assetsFollow: true,
+    fontFamilies: Object.keys(files.fonts),
     // A desktop browser reads the posters through the engine; the TV reads them itself (host-protocol.ts).
     imagesThroughEngine: win.tizen === undefined,
     dev: files.dev,
     launchedAt: win.performance.timeOrigin,
   };
   worker.postMessage(init, [offscreen]);
+  void assets.then(([fonts, atlasPack]) => worker.postMessage({ type: 'assets', fonts, atlases: {}, ...(atlasPack ? { atlasPack } : {}) } satisfies AssetsMessage));
   return {
     worker,
     storage: JSON.stringify(storage),

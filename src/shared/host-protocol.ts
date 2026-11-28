@@ -30,6 +30,21 @@ export interface InitMessage {
   dev: boolean;
   /** When the page was launched (its performance.timeOrigin): development builds time starting from it. */
   launchedAt?: number;
+  /**
+   * The fonts and atlases come after, in an `assets` message: the page hands over the canvas the moment the
+   * worker exists, so the worker makes its WebGL context (~0.4 s on the TV) while the page reads them.
+   */
+  assetsFollow?: boolean;
+  /** The font families that will come (`fonts`' keys), when they follow. */
+  fontFamilies?: string[];
+}
+
+/** The fonts and atlases, when the page sent the start without them (`InitMessage.assetsFollow`). */
+export interface AssetsMessage {
+  type: 'assets';
+  fonts: Record<string, string>;
+  atlases: Record<string, string>;
+  atlasPack?: Blob;
 }
 
 /** A key from the remote, as the page received it. */
@@ -248,7 +263,7 @@ export interface SayMessage {
   text: string;
 }
 
-export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage | SayMessage;
+export type ToWorker = InitMessage | AssetsMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage | SayMessage;
 
 /** The worker wrote to storage; the page writes it to localStorage. `null` removes the key. */
 export interface StorageMessage {
