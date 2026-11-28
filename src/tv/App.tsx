@@ -45,7 +45,7 @@ const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
 
 export function TvApp(deps: AppDeps) {
-  const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(deps.engine.log)), deps.engine.log));
+  const catalog = deps.catalog ?? rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(deps.engine.log)), deps.engine.log));
   // The page's screens write what is watched, kept and liked: read anew each time the page sends its storage.
   const mine = createMemo(() => ({ history: createHistory(deps.storage()), library: createLibrary(deps.storage()) }));
   // The tabs under their top bar: which is selected, and whether focus is in the bar or in the tab.

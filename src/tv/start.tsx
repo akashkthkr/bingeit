@@ -3,7 +3,12 @@
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
 import type { FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
-import { CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, sdfFace, type SdfFace } from '../ui/design/tokens';
+import { CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, isLaterFace, sdfFace, type SdfFace } from '../ui/design/tokens';
+import { createCatalog, type Catalog } from '../shared/catalog/catalog';
+import { rememberLists } from '../shared/catalog/remember';
+import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
+import { jsonFetcher } from '../ui/service-client';
+import { warmHome } from './home/warm';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { createStartup } from '../shared/startup';
 import { registerFonts, type MakeFace } from './fonts';
@@ -58,6 +63,8 @@ export interface PageLink {
 }
 
 export interface AppDeps {
+  /** The catalog, made before the fonts load so Home's lists are already on their way (home/warm.ts). */
+  catalog?: Catalog;
   /** The page's storage as last sent: what is watched, kept and liked. */
   storage(): Storage;
   shown(): Shown;
@@ -93,6 +100,9 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   gentleUploads(stage.txManager as UploadingManager | undefined);
   const fetch = (url: string, options?: RequestInit) => scope.fetch(url, options);
   const engine = engineClient({ fetch });
+  // The catalog, and Home's lists asked for now: they come over the network while the fonts load.
+  const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(fetch), sourceErrorLogger(engine.log)), engine.log));
+  warmHome(catalog, init.storage);
   // Development builds: one "perf:" line per burst of keys in the engine's log, as the DOM screens did.
   // A worker's frame timestamps use another clock origin than performance.now(): frames are stamped with
   // the same clock as the keys instead.
@@ -112,28 +122,38 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
   const faces = SDF_FACES.filter((face) => init.atlases[`${face.file}.png`] && init.atlases[`${face.file}.json`]);
   const atlasFont = (face: SdfFace) => ({ type: 'ssdf', fontFamily: face.name, atlasUrl: init.atlases[`${face.file}.png`], atlasDataUrl: init.atlases[`${face.file}.json`], metrics: FONT_METRICS[face.family] });
-  const atlasFonts = faces.map(atlasFont);
   // Where figures line up, digits come from a face's tabular twin: the same atlas, re-spaced (fonts/tabular.ts).
   const tabular = new Set(Object.values(TYPE).filter((type) => 'tabular' in type).map((type) => sdfFace(type).name));
-  const twins = await Promise.all(
-    faces
-      .filter((face) => tabular.has(face.name))
-      .map(async (face) => ({ ...atlasFont(face), fontFamily: face.name + TABULAR, atlasDataUrl: await tabularAtlasUrl(init.atlases[`${face.file}.json`] as string, FONT_TABULAR[face.family] as number, fetch, (blob) => URL.createObjectURL(blob)) })),
-  );
-  await loadFonts([...canvasFonts, ...atlasFonts, ...twins] as never);
+  const withTwins = async (some: SdfFace[]) => {
+    const twins = await Promise.all(
+      some
+        .filter((face) => tabular.has(face.name))
+        .map(async (face) => ({ ...atlasFont(face), fontFamily: face.name + TABULAR, atlasDataUrl: await tabularAtlasUrl(init.atlases[`${face.file}.json`] as string, FONT_TABULAR[face.family] as number, fetch, (blob) => URL.createObjectURL(blob)) })),
+    );
+    return [...some.map(atlasFont), ...twins];
+  };
+  // Home's faces first; the rest once Home is up (isLaterFace).
+  await loadFonts([...canvasFonts, ...(await withTwins(faces.filter((face) => !isLaterFace(face))))] as never);
   startup.mark('atlases');
+  let laterFaces = false;
+  const loadLaterFaces = () => {
+    if (laterFaces) return;
+    laterFaces = true;
+    void withTwins(faces.filter(isLaterFace)).then((fonts) => loadFonts(fonts as never));
+  };
   const source = imageSource(init.imagesThroughEngine);
   const send = (message: ToHost) => {
-    // Home has its first row: this thread's part of starting is done.
-    if (message.type === 'ready' && init.dev) {
-      startup.mark('home');
-      startup.report(engine.log);
-    }
     scope.postMessage(message);
+    if (message.type !== 'ready') return;
+    // Home has its first row: this thread's part of starting is done; the faces of later screens load now.
+    loadLaterFaces();
+    if (!init.dev) return;
+    startup.mark('home');
+    startup.report(engine.log);
   };
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
-    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+    return <Keys.Provider value={keys}>{app({ catalog, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
   });
   return keys;
 }

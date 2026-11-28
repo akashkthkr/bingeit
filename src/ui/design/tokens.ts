@@ -270,6 +270,17 @@ export function sdfFace(type: { family: string; size: number; weight: number }):
   return face;
 }
 
+/**
+ * Text met only on screens opened later (a title page's cast initials, a person's page, a sheet's title, the
+ * starting screen): their faces load once Home is up, not before it. Every atlas costs the TV ~150 ms to
+ * read and upload; these five held Home back ~1 s (measured 2026-11-28).
+ */
+const LATER_TYPES: ReadonlySet<string> = new Set(['face', 'personHeadFace', 'personHeadName', 'sheetTitle', 'startEpisode']);
+
+/** Whether a face is only needed by screens opened later (LATER_TYPES). */
+export const isLaterFace = (face: SdfFace): boolean =>
+  Object.entries(TYPE).every(([key, type]) => DRAWN.has(key) || sdfFace(type).name !== face.name || LATER_TYPES.has(key));
+
 /** Every face the type tokens use, except what is drawn on a canvas (DRAWN). */
 export const SDF_FACES: SdfFace[] = [
   ...new Map(

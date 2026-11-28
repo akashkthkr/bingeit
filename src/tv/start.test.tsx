@@ -35,7 +35,9 @@ describe('startApp', () => {
     expect(deps?.said()).toEqual({ text: 'Hello' }); // and what it has to say over them
     deps?.storage().setItem('b', '2');
     deps?.send({ type: 'ready' });
-    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'ready' }]);
+    deps?.send({ type: 'ready' }); // the faces of later screens are loaded once
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'ready' }, { type: 'ready' }]);
     expect(deps?.shown()).toEqual({ screen: { kind: 'tabs' }, keys: true });
     expect([deps?.stacked(), deps?.previewing()]).toEqual([[], false]);
     expect(await deps?.request({ type: 'back' })).toEqual({ picked: 7 });
@@ -62,13 +64,14 @@ describe('startApp', () => {
     const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true, launchedAt: performance.timeOrigin }, s, app, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) }, () => clock);
     // Pressed 40 ms before it reached the worker (ms since 1970, as the page sends it).
     keys.press(39, false, performance.timeOrigin + clock - 40);
-    while (!fetch.mock.calls.some(([url]) => String(url).endsWith('/api/log'))) {
+    const perf = () => fetch.mock.calls.find(([url, init]) => String(url).endsWith('/api/log') && String(init?.body).startsWith('perf:'));
+    while (!perf()) {
       clock += 16;
       const f = frames.shift();
       if (!f) break;
       f(123456789); // the worker's own frame time is ignored
     }
-    const posted = fetch.mock.calls.find(([url]) => String(url).endsWith('/api/log'))?.[1]?.body;
+    const posted = perf()?.[1]?.body;
     expect(String(posted)).toMatch(/^perf: 1 key, .*moving 18 frames, p50 16 ms.*; press to frame p50 56 ms, p95 56 ms, max 56 ms$/);
     keys.press(39, false); // a key without its press time (one from before the app was up) is not timed
     // Home's first row: this thread's starting, step by step, in one line.

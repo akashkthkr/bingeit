@@ -17,9 +17,11 @@ const ATLASES = Object.fromEntries(
 
 export async function startSurface(win: Window & typeof globalThis, dev: boolean, startup?: Startup): Promise<Surface> {
   const canvas = win.document.getElementById('screen') as HTMLCanvasElement & { transferControlToOffscreen(): OffscreenCanvas };
+  // The worker first: its script loads and runs while the files are read.
+  const worker = new AppWorker();
   const read = (files: Record<string, string>) => fontUrls(files, () => new win.XMLHttpRequest() as unknown as Xhr, (blob) => win.URL.createObjectURL(blob));
   const [fonts, atlases] = await Promise.all([read({ [FONT.body]: manrope, [FONT.display]: bricolage, [FONT.logo]: fraunces, [FONT.logoItalic]: frauncesItalic }), read(ATLASES)]);
   startup?.mark('files');
   const tizen = (win as unknown as { tizen?: unknown }).tizen;
-  return startHost({ canvas, worker: new AppWorker(), keys: win.document, storage: win.localStorage, screen: { width: win.innerWidth, height: win.innerHeight }, fonts, atlases, imagesThroughEngine: tizen === undefined, dev, launchedAt: win.performance.timeOrigin });
+  return startHost({ canvas, worker, keys: win.document, storage: win.localStorage, screen: { width: win.innerWidth, height: win.innerHeight }, fonts, atlases, imagesThroughEngine: tizen === undefined, dev, launchedAt: win.performance.timeOrigin });
 }
