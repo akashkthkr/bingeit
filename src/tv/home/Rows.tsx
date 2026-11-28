@@ -11,7 +11,7 @@ import { EASE, SLIDE_MS, WIDEN_MS } from '../../ui/design/motion';
 import { CANVAS, COLOR, LAYOUT, SIZE, TYPE } from '../../ui/design/tokens';
 import { useKeys } from '../keys';
 import type { Hint } from '../images/hint';
-import { textStyle } from '../text';
+import { ascent, textStyle } from '../text';
 import { Hero, heroImages } from './Hero';
 import { Tile } from './Tile';
 import { NO_SLOTS, nextSlots, type Slots } from './slots';
@@ -26,6 +26,8 @@ const SKELETONS = [0, 1, 2, 3, 4, 5];
 const NEAR_TILES = 7;
 /** Between a row's title and its note. */
 const NOTE_GAP = 16;
+/** The note sits on the title's baseline (CSS's align-items: baseline): lower by the difference of their ascents. */
+const NOTE_DROP = ascent(TYPE.rowTitle) - ascent(TYPE.rowNote);
 
 export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty' | 'preload'> & {
   image(url: string, hint?: Hint): string;
@@ -76,13 +78,13 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
   return (
     <View y={state.tops()[i()] as number} w={CANVAS.width} h={SIZE.rowHeight} alpha={i() < state.r() ? 0 : 1} transition={{ alpha: fade }}>
       <Show when={line.title}>
-        <View x={SIZE.gutter} y={SIZE.rowTitleMargin} h={SIZE.rowTitleHeight} display="flex" gap={NOTE_GAP} alignItems="flexEnd">
+        <View x={SIZE.gutter} y={SIZE.rowTitleMargin} h={SIZE.rowTitleHeight} display="flex" gap={NOTE_GAP}>
           <Text color={COLOR.text} {...textStyle(TYPE.rowTitle, line.spec.title)}>
             {line.spec.title}
           </Text>
           <Show when={line.spec.note}>
             {(note) => (
-              <Text color={COLOR.muted} {...textStyle(TYPE.rowNote, note())}>
+              <Text y={NOTE_DROP} color={COLOR.muted} {...textStyle(TYPE.rowNote, note())}>
                 {note()}
               </Text>
             )}

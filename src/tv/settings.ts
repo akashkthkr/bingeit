@@ -17,6 +17,9 @@ export function rendererSettings(canvas: OffscreenCanvas, screen: { width: numbe
     canvas: canvas as unknown as HTMLCanvasElement,
     platform,
     renderEngine: WebGlRenderer,
+    // Text sits in its line as CSS places it (half the leading above the ascent), so it lands where the
+    // page's text does; the renderer's own default centres it by eye, some two units higher.
+    textBaselineMode: 'linebox',
     // Text from atlases (cheap to show on the TV), and on a canvas for what the atlases lack.
     fontEngines: [SdfTextRenderer, CanvasTextRenderer],
     // Already off the main thread: no image workers of its own. Chromium 85 decodes with every option.

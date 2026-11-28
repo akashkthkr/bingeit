@@ -12,8 +12,9 @@ const PAD = 8;
 
 const metrics = FONT_METRICS[TYPE.rank.family] as (typeof FONT_METRICS)[string];
 const size = TYPE.rank.size;
-const ascent = (metrics.ascender / metrics.unitsPerEm) * size;
-const descent = (-metrics.descender / metrics.unitsPerEm) * size;
+// To whole units, as Chromium lays text out: the number's baseline then falls on a pixel row, as the page's does.
+const ascent = Math.round((metrics.ascender / metrics.unitsPerEm) * size);
+const descent = Math.round((-metrics.descender / metrics.unitsPerEm) * size);
 /** CSS centres the font's ascent and descent in the line box (line-height 1: one size tall). */
 const lineTop = SIZE.tileHeight + BELOW - size;
 const baselineInBox = (size - (ascent + descent)) / 2 + ascent;

@@ -203,6 +203,27 @@ worker draws the browse tabs, one more tab at each step of the migration.
 - **One build configuration:** `node scripts/build.mjs --gl` enters through `src/ui/gl.html`; the worker's
   JSX is compiled for the renderer, the page's for the DOM.
 
+## Pixel parity with the DOM screens
+
+The DOM screens are the reference: the WebGL screens must match them pixel for pixel. `scripts/parity/`
+holds the comparison (a Playwright function): both builds in the same state on a laptop, the pixels that
+differ counted per region. Home at launch went from 1.03% of pixels differing to 0.13%; what is left is
+the edges of letters, drawn by two different text engines (the browser's, and distance fields).
+
+What it took, and holds for every screen to come:
+- **Text sits in its line as CSS puts it.** The renderer's default centres text by eye, some two units
+  higher than a page does; `textBaselineMode: 'linebox'` is CSS's rule (half the leading, then the ascent).
+- **`line-height: normal` is whole units.** Chromium rounds the font's ascent and its descent each to a
+  whole unit; a line is their sum (`normalLineHeight`, `ascent` in `src/tv/text.ts`). Unrounded, every line
+  was a fraction short and what followed drifted. The same for the Top 10 ranks' canvas.
+- **Baselines fall on pixel rows.** At a fractional line height (the description's 1.45) Chromium still
+  draws each line on a whole row; the renderer draws between rows. `twoLines` gives the line height and
+  nudge that land two lines on the page's rows.
+- **`align-items: baseline`** is the difference of the two texts' ascents (a row's title and its note).
+- **Tabular digits** (`font-variant-numeric: tabular-nums`, which badges inherit too): a face's tabular
+  twin is the same atlas with the digits re-spaced to the font's `tnum` advance (`src/tv/fonts/tabular.ts`).
+- **CSS letter spacing follows the last letter too**, inside its box (the badges).
+
 ## Risks and how we check them
 
 - **GPU memory:** a texture budget in the renderer, with decoded backdrops limited as in

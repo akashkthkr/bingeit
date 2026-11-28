@@ -10,7 +10,8 @@ import { screenText } from './testing/render';
 function scope() {
   const frames: Array<(t: number) => void> = [];
   const sent: ToHost[] = [];
-  const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('')));
+  // An atlas's data reads as one; everything else is empty.
+  const fetch = vi.fn((url: string, _init?: RequestInit) => Promise.resolve(new Response(url === 'blob:json' ? JSON.stringify({ info: { size: 48 }, chars: [{ id: 48, xoffset: 0, xadvance: 29 }], kernings: [] }) : '')));
   return { frames, sent, fetch, s: { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => frames.push(f), setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch } };
 }
 

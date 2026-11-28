@@ -9,7 +9,7 @@ import { KIND_NAME, runtimeText } from '../../ui/browse/describe';
 import { EASE } from '../../ui/design/motion';
 import { ALPHA, CANVAS, COLOR, SIZE, TYPE } from '../../ui/design/tokens';
 import type { Hint } from '../images/hint';
-import { textStyle } from '../text';
+import { textStyle, twoLines } from '../text';
 
 /** The CSS: rising 12 units into place while fading in, over 280 ms. */
 export const RISE = { distance: 12, duration: 280 } as const;
@@ -20,6 +20,8 @@ const FADE_LEFT = 0.45;
 const FADE_FOOT_FROM = 0.4;
 const FADE_FOOT_TO = 0.72;
 const clear = (rgba: number) => rgba & 0xffffff00;
+/** The description's two lines, on the pixel rows the page draws them on. */
+const DESC = twoLines(TYPE.desc);
 const PIECE_W = SIZE.heroArtWidth / 2;
 const PIECE_H = SIZE.heroArtHeight / 2;
 const QUARTERS: Array<[number, number]> = [
@@ -105,7 +107,7 @@ export function Hero(props: { card: TitleCard; badges?: string[] | undefined; im
         <MetaLine card={props.card} badges={props.badges} />
         <Show when={props.card.description}>
           {(desc) => (
-            <Text marginTop={16} maxWidth={SIZE.descWidth} maxLines={2} overflowSuffix="…" color={COLOR.descText} {...textStyle(TYPE.desc, desc())}>
+            <Text marginTop={16 + DESC.dy} maxWidth={SIZE.descWidth} maxLines={2} overflowSuffix="…" color={COLOR.descText} {...textStyle(TYPE.desc, desc())} lineHeight={DESC.lineHeight}>
               {desc()}
             </Text>
           )}
@@ -141,10 +143,11 @@ export function MetaLine(props: { card: TitleCard; badges?: string[] | undefined
       </For>
       <For each={props.badges ?? []}>
         {(badge) => (
-          // Padding as margins: the binding's flex layout takes one number for padding, not a pair.
+          // Padding as margins: the binding's flex layout takes one number for padding, not a pair. CSS's
+          // letter spacing also follows the last letter, inside the box.
           // The CSS box: 30 high inside a 2 unit border, so 34 in all.
           <View display="flex" alignItems="center" h={SIZE.badgeHeight + 2 * SIZE.badgeBorder} color={0} border={{ width: SIZE.badgeBorder, color: COLOR.line, align: 'inside' }} borderRadius={SIZE.badgeRadius}>
-            <Text marginLeft={SIZE.badgePadding + SIZE.badgeBorder} marginRight={SIZE.badgePadding + SIZE.badgeBorder} color={COLOR.text} {...textStyle(TYPE.badge)}>
+            <Text marginLeft={SIZE.badgePadding + SIZE.badgeBorder} marginRight={SIZE.badgePadding + SIZE.badgeBorder + TYPE.badge.spacing} color={COLOR.text} {...textStyle(TYPE.badge)}>
               {badge}
             </Text>
           </View>

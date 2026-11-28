@@ -57,9 +57,9 @@ export const TYPE = {
   rowTitle: { family: FONT.body, size: 30, weight: 700, spacing: 0 },
   rowNote: { family: FONT.body, size: 22, weight: 500, spacing: 0 },
   /** The hero's line of rating, year, running time and genres; its badges; its description. */
-  meta: { family: FONT.body, size: 26, weight: 400, spacing: 0 },
-  metaStrong: { family: FONT.body, size: 26, weight: 700, spacing: 0 },
-  badge: { family: FONT.body, size: 18, weight: 800, spacing: 1 },
+  meta: { family: FONT.body, size: 26, weight: 400, spacing: 0, tabular: true },
+  metaStrong: { family: FONT.body, size: 26, weight: 700, spacing: 0, tabular: true },
+  badge: { family: FONT.body, size: 18, weight: 800, spacing: 1, tabular: true },
   desc: { family: FONT.body, size: 26, weight: 400, spacing: 0, lineHeight: 1.45 },
   /** A widened tile's name, when the title has no logo. */
   wideName: { family: FONT.display, size: 48, weight: 800, spacing: 0, lineHeight: 1 },
@@ -80,6 +80,10 @@ export const FONT_METRICS: Record<string, { ascender: number; descender: number;
   [FONT.display]: { ascender: 930, descender: -270, lineGap: 0, unitsPerEm: 1000, capHeight: 660, xHeight: 528 },
   [FONT.logo]: { ascender: 1956, descender: -510, lineGap: 0, unitsPerEm: 2000, capHeight: 1400, xHeight: 964 },
 };
+
+/** The width every digit takes where figures line up (CSS's tabular-nums), as a share of the font's size:
+ * the fonts' own `tnum` advance, read in the browser. The WebGL screens space digits by it (fonts/tabular.ts). */
+export const FONT_TABULAR: Record<string, number> = { [FONT.body]: 0.62 };
 
 /** Families with optical sizes (an opsz axis): the browser draws each size's own shapes, within this range. */
 export const FONT_OPSZ: Record<string, [number, number]> = { [FONT.display]: [12, 96], [FONT.logo]: [9, 144] };
