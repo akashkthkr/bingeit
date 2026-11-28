@@ -40,6 +40,14 @@ describe('the worker entry', () => {
     expect(link.shown()).toEqual({ screen: title, keys: false });
     send({ type: 'drop', key: 'title-1' });
     expect(link.stacked()).toEqual([]);
+    // What the page says of a film adds up under its player's key, until the player is dropped.
+    expect(link.film('player-1')).toEqual({});
+    send({ type: 'film', key: 'player-1', status: { started: true, position: 0 } });
+    send({ type: 'film', key: 'player-1', status: { position: 500, cue: 'Hello' } });
+    send({ type: 'film', key: 'player-2', status: { started: false } });
+    expect([link.film('player-1'), link.film('player-2')]).toEqual([{ started: true, position: 500, cue: 'Hello' }, { started: false }]);
+    send({ type: 'drop', key: 'player-1' });
+    expect([link.film('player-1'), link.film('player-2')]).toEqual([{}, { started: false }]);
     // Whether the trailer preview asked for is playing.
     expect(link.previewing()).toBe(false);
     send({ type: 'previewing', on: true });

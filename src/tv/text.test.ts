@@ -65,3 +65,14 @@ describe('textStyle', () => {
     expect(lineRuns(TYPE.desc, 0, 0).runs).toHaveLength(1); // before it is laid out: as one line
   });
 });
+
+describe('two lines under a block that ends between pixel rows', () => {
+  it('fall a row nearer each other when the page\'s rounding puts them so', () => {
+    // An episode's text, 19 at 1.4: lines of 26.59. From a whole unit its baselines are 27 rows apart.
+    expect(twoLines(TYPE.episodeText).lineHeight).toBe(27);
+    // In the player's sheet it starts at 956.8125: baselines on rows 977 and 1003 (976.8 and 1003.4).
+    const between = twoLines(TYPE.episodeText, 956.8125);
+    expect(between.lineHeight).toBe(26);
+    expect(956.8125 + between.dy).toBeCloseTo(lineY(TYPE.episodeText, 956.8125, 26.59375, 26));
+  });
+});

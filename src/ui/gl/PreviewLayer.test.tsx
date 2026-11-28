@@ -10,7 +10,7 @@ afterEach(cleanup);
 function mount() {
   let say: (event: SurfaceEvent) => void = () => {};
   const previewing = vi.fn();
-  const surface: Surface = { show: () => {}, hide: () => {}, drop: () => {}, answer: () => {}, previewing, on: (listener) => ((say = listener), () => {}) };
+  const surface: Surface = { show: () => {}, hide: () => {}, drop: () => {}, answer: () => {}, film: () => {}, previewing, on: (listener) => ((say = listener), () => {}) };
   const failed: string[] = [];
   const trailers: TrailerAvailability = { usable: (card) => card.trailers?.find((id) => !failed.includes(id)), markUnplayable: vi.fn((id: string) => void failed.push(id)) };
   render(() => (

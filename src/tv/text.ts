@@ -76,13 +76,14 @@ export function lineY(type: TypeToken, top: number, css: number = drawnLineHeigh
 /**
  * Two lines of text at a fractional line height (the description: 1.45 of its size), on the rows the page
  * draws them on. The renderer spaces lines evenly, so the two baselines are given as a whole line height
- * and a nudge to the text's top (`dy`). For a text starting on a whole unit.
+ * and a nudge to the text's top (`dy`, from `top`). `top` is where the first line box starts, when not on
+ * a whole unit (under a block that ends between rows): the second line may then fall a row nearer.
  */
-export function twoLines(type: TypeToken & { lineHeight: number }): { lineHeight: number; dy: number } {
+export function twoLines(type: TypeToken & { lineHeight: number }, top = 0): { lineHeight: number; dy: number } {
   const line = layoutUnit(type.size * type.lineHeight);
-  const rows = [baselineRow(type, 0, line), baselineRow(type, line, line)] as const;
+  const rows = [baselineRow(type, top, line), baselineRow(type, top + line, line)] as const;
   const lineHeight = rows[1] - rows[0];
-  return { lineHeight, dy: rows[0] - drawnBaseline(type, lineHeight) };
+  return { lineHeight, dy: rows[0] - drawnBaseline(type, lineHeight) - top };
 }
 
 /**

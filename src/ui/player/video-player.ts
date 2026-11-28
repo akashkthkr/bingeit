@@ -1,4 +1,5 @@
 import { languageName } from '../../shared/languages';
+import type { AudioTrack } from '../../shared/play';
 import { CANVAS } from '../design/tokens';
 
 // One interface over the TV's two ways to play video: Samsung's AVPlay
@@ -10,13 +11,7 @@ export type PlayerEvent =
   | { type: 'ended' }
   | { type: 'error'; message: string };
 
-export interface AudioTrack {
-  index: number;
-  /** "English · AC3 · 5.1" */
-  label: string;
-  language: string;
-  selected: boolean;
-}
+export type { AudioTrack } from '../../shared/play';
 
 export interface VideoPlayer {
   open(url: string): Promise<{ durationMs: number }>;

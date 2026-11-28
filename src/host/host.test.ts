@@ -96,6 +96,23 @@ describe('startHost', () => {
     ]);
   });
 
+  it('tells the worker of a player\'s interface over the film, and what changes in the film', () => {
+    const { sent, worker } = fakeWorker();
+    const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    const card = { id: 'tt1', kind: 'movie' as const, name: 'Dune' };
+    const player = { kind: 'player' as const, key: 'player-1', request: { card, playKey: 'tt1', title: 'Dune', magnet: 'm', release: 'r', subtitles: { kind: 'movie' as const, id: 'tt1' } } };
+    surface.show(player, true);
+    surface.film('player-1', { playing: true, position: 1000 });
+    surface.hide(player);
+    surface.drop('player-1');
+    expect(sent.slice(1).map((s) => s.message)).toEqual([
+      { type: 'show', screen: player, keys: true },
+      { type: 'film', key: 'player-1', status: { playing: true, position: 1000 } },
+      { type: 'show', screen: null, keys: false },
+      { type: 'drop', key: 'player-1' },
+    ]);
+  });
+
   it('sends a sheet\'s answer, or its closing, back to the worker', () => {
     const { sent, worker } = fakeWorker();
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });

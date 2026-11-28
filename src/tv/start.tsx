@@ -2,7 +2,7 @@
 // The worker's start: the renderer on the page's canvas, the fonts, storage, the remote, then the app.
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
-import type { InitMessage, ScreenAsk, SheetAnswer, SheetAsk, SurfaceEvent, TitleScreen, ToHost } from '../shared/host-protocol';
+import type { FilmStatus, InitMessage, ScreenAsk, SheetAnswer, SheetAsk, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
 import { CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, sdfFace, type SdfFace } from '../ui/design/tokens';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { registerFonts, type MakeFace } from './fonts';
@@ -42,7 +42,9 @@ export interface Shown {
 export interface PageLink {
   shown(): Shown;
   /** The screens stacked over the tabs, oldest first. */
-  stacked(): TitleScreen[];
+  stacked(): StackedScreen[];
+  /** What the page has said of the film a player screen is drawn over (nothing yet: an empty record). */
+  film(key: string): Partial<FilmStatus>;
   /** Whether the trailer preview asked for is playing now. */
   previewing(): boolean;
   /** The page's storage, each time the page sends it anew. */
@@ -56,7 +58,8 @@ export interface AppDeps {
   /** The page's storage as last sent: what is watched, kept and liked. */
   storage(): Storage;
   shown(): Shown;
-  stacked(): TitleScreen[];
+  stacked(): StackedScreen[];
+  film(key: string): Partial<FilmStatus>;
   previewing(): boolean;
   /** Tells the page what happened in a screen. */
   send(event: SurfaceEvent): void;
@@ -111,7 +114,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const send = (message: ToHost) => scope.postMessage(message);
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
-    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, previewing: link.previewing, send, ask: (sheet) => link.request({ type: 'sheet', sheet }), request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, send, ask: (sheet) => link.request({ type: 'sheet', sheet }), request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
   });
   return keys;
 }

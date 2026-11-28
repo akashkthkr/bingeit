@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
-import { Keys, createKeyHub, useKeys } from './keys';
+import { Keys, createKeyHub, useAllKeys, useKeys } from './keys';
 
 describe('the key hub', () => {
   it('turns key presses into actions for whoever listens, ignores releases, and times each one', () => {
@@ -59,5 +59,32 @@ describe('the key hub', () => {
     );
     hub.press(13, false);
     expect(heard).toEqual(['select']);
+  });
+
+  it('lets a screen hear every key, also those that are no action of the app\'s', () => {
+    const hub = createKeyHub(() => 0);
+    const heard: Array<string | undefined> = [];
+    const actions: string[] = [];
+    const [enabled, setEnabled] = createSignal(true);
+    const dispose = createRoot((dispose) => {
+      Keys.Provider({
+        value: hub,
+        get children() {
+          useAllKeys((action) => heard.push(action), enabled);
+          useAllKeys((action) => heard.push(`also ${action}`)); // enabled unless told otherwise
+          useKeys((action) => actions.push(action));
+          return undefined;
+        },
+      });
+      return dispose;
+    });
+    hub.press(65, false);
+    hub.press(13, false);
+    setEnabled(false);
+    hub.press(65, false);
+    dispose();
+    hub.press(13, false);
+    expect(heard).toEqual([undefined, 'also undefined', 'select', 'also select', 'also undefined']);
+    expect(actions).toEqual(['select']);
   });
 });

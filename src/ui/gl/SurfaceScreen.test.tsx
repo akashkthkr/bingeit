@@ -17,6 +17,7 @@ function surface() {
     hide: (screen) => void calls.push(`hide ${screenId(screen)}`),
     drop: (key) => void calls.push(`drop ${key}`),
     previewing: () => {},
+    film: () => {},
     on: (l) => ((listener = l), () => void calls.push('stopped')),
     answer: (answer) => void calls.push(`answer ${JSON.stringify(answer)}`),
   };
@@ -132,12 +133,30 @@ describe('SurfaceScreen', () => {
     expect(calls.slice(-3)).toEqual(['stopped', 'hide title-1', 'drop title-1']);
   });
 
+  it('for the player: passes on what its interface asks of the film, and drops it when it leaves', () => {
+    const { it: s, calls, say } = surface();
+    const onFilm = vi.fn();
+    const card = { id: 'tt1', kind: 'movie' as const, name: 'Dune' };
+    const request = { card, playKey: 'tt1', title: 'Dune', magnet: 'm', release: 'r', subtitles: { kind: 'movie' as const, id: 'tt1' } };
+    const { unmount } = render(() => (
+      <KeysActive.Provider value={() => true}>
+        <SurfaceScreen screen={{ kind: 'player', key: 'player-1', request }} surface={s} onFilm={onFilm} />
+      </KeysActive.Provider>
+    ));
+    expect(calls).toEqual(['show player-1 true']);
+    say({ type: 'film', ask: { do: 'pause' } });
+    say({ type: 'open', card }); // nothing to open from a player
+    expect(onFilm.mock.calls).toEqual([[{ do: 'pause' }]]);
+    unmount();
+    expect(calls.slice(-3)).toEqual(['stopped', 'hide player-1', 'drop player-1']);
+  });
+
   it('for a screen that hears of nothing but titles opened: ignores the rest', () => {
     const { it: s, say } = surface();
     const onOpen = vi.fn();
     render(() => <SurfaceScreen screen={tab('home')} surface={s} onOpen={onOpen} />);
     const card = { id: 'tt1', kind: 'movie' as const, name: 'Dune' };
-    for (const event of [{ type: 'up' }, { type: 'resume', card }, { type: 'ready' }, { type: 'back' }, { type: 'person', person: { name: 'Zendaya', role: 'Actor' } }, { type: 'toast', message: 'x' }, { type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [] }, playLabel: 'Play' }] as SurfaceEvent[]) say(event);
+    for (const event of [{ type: 'up' }, { type: 'resume', card }, { type: 'ready' }, { type: 'back' }, { type: 'person', person: { name: 'Zendaya', role: 'Actor' } }, { type: 'toast', message: 'x' }, { type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [] }, playLabel: 'Play' }, { type: 'film', ask: { do: 'close' } }] as SurfaceEvent[]) say(event);
     say({ type: 'play', request: { card, playKey: 'tt1', title: 'Dune', magnet: 'm', release: 'r', subtitles: { kind: 'movie', id: 'tt1' } } });
     say({ type: 'sheet', sheet: { title: 'Versions', sub: '', current: 0, options: [{ value: 0, label: 'No', sub: 'why', off: true }] } });
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, cancelable: true })); // blocked, and nobody to tell

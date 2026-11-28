@@ -1,8 +1,9 @@
 // Messages between the page and the worker (docs/tv-rendering.md). The page decides which screen is on top
 // and still draws some itself (the top bar, search, the player). The worker draws the others on a canvas
-// under the page (the browse tabs, a title's page) and has the remote while focus is in one of them.
-import type { TitleCard, TitleDetail } from './catalog/catalog';
-import type { PlayRequest } from './play';
+// under the page (the browse tabs, a title's page, the player's interface over the film) and has the remote
+// while focus is in one of them.
+import type { Episode, TitleCard, TitleDetail } from './catalog/catalog';
+import type { AudioTrack, PlayRequest, VersionChoice } from './play';
 
 /** The tabs the worker draws. */
 export type BrowseTabId = 'home' | 'movies' | 'tv' | 'anime' | 'mylist';
@@ -51,8 +52,19 @@ export interface TitleScreen {
   bandwidthBps: number;
 }
 
+/** The player's interface, drawn over the film the page plays (the video is the page's: `FilmStatus`, `FilmAsk`). */
+export interface PlayerScreen {
+  kind: 'player';
+  key: string;
+  /** What plays: its names and art, its episode, its version. */
+  request: PlayRequest;
+}
+
+/** A screen stacked over the tabs. */
+export type StackedScreen = TitleScreen | PlayerScreen;
+
 /** A screen the worker draws. */
-export type ScreenAsk = TabScreen | TitleScreen;
+export type ScreenAsk = TabScreen | StackedScreen;
 
 /** What tells one screen from another: a tab's name, a stacked screen's key. */
 export const screenId = (screen: ScreenAsk): string => (screen.kind === 'tab' ? screen.tab : screen.key);
@@ -86,6 +98,8 @@ export interface SheetAsk {
   current: string | number | null;
   /** Wider than a filter's sheet (design units). */
   width?: number;
+  /** Over the film: see-through, and nothing behind it dimmed. */
+  overVideo?: boolean;
 }
 
 /** The choice picked in the sheet (which may itself be "none": null). */
@@ -111,7 +125,68 @@ export interface PreviewingMessage {
   on: boolean;
 }
 
-export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage;
+/**
+ * What the page knows of the film it plays, for the player's interface. The video, its subtitles and the
+ * engine's status stay the page's; the interface hears of each as it changes.
+ */
+export interface FilmStatus {
+  /** The film has opened: its length is known, and it can be sought in. */
+  started: boolean;
+  /** The picture is moving: the first position report after opening. */
+  rolling: boolean;
+  playing: boolean;
+  buffering: boolean;
+  /** It played to its end. */
+  ended: boolean;
+  /** Why it cannot be played, when it cannot. */
+  error: string | undefined;
+  /** Its length, and where it is (ms). */
+  duration: number;
+  position: number;
+  /** In its last seconds: a series offers the next episode. */
+  ending: boolean;
+  audio: AudioTrack[];
+  /** The subtitles on offer (their labels), the one showing, how far its timing is shifted, and its line now. */
+  subtitles: string[];
+  subtitle: number | 'off';
+  offsetMs: number;
+  cue: string | undefined;
+  /** How many subtitle files could not be loaded so far: the interface says so each time. */
+  subtitleFailures: number;
+  /** The engine's download, while anything shows it: the swarm, the parts of the film it holds (as
+   * [from, to] fractions) and the time ready ahead (ms). */
+  swarm: { peers?: number; discovered?: number; downloadBps?: number };
+  cached: Array<[number, number]>;
+  ahead: number | undefined;
+  /** How many seeks asked for are done. */
+  seeks: number;
+}
+
+/** What the film's page hears has changed: each field as it changes, and where the film is with them. */
+export interface FilmMessage {
+  type: 'film';
+  /** The player screen it belongs to. */
+  key: string;
+  status: Partial<FilmStatus>;
+}
+
+/** What the player's interface asks of the page that plays the film. */
+export type FilmAsk =
+  | { do: 'play' }
+  | { do: 'pause' }
+  | { do: 'seek'; ms: number }
+  | { do: 'audio'; index: number }
+  | { do: 'subtitle'; choice: number | 'off' }
+  /** Subtitles this much later (earlier, when negative). */
+  | { do: 'shift'; ms: number }
+  /** The bar shows, or no longer: the page sends the position and the engine's status only while it does. */
+  | { do: 'watch'; on: boolean }
+  | { do: 'episode'; episode: Episode }
+  /** Another version, from the moment being sought when there is one (otherwise from where the film is). */
+  | { do: 'version'; choice: VersionChoice; atMs?: number }
+  | { do: 'close' };
+
+export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage;
 
 /** The worker wrote to storage; the page writes it to localStorage. `null` removes the key. */
 export interface StorageMessage {
@@ -146,6 +221,8 @@ export type SurfaceEvent =
   | { type: 'play'; request: PlayRequest }
   | { type: 'person'; person: { name: string; role: 'Director' | 'Actor' } }
   | { type: 'toast'; message: string }
-  | { type: 'trailer'; title: TitleDetail; playLabel: string };
+  | { type: 'trailer'; title: TitleDetail; playLabel: string }
+  // From the player's interface: what it asks of the film.
+  | { type: 'film'; ask: FilmAsk };
 
 export type ToHost = StorageMessage | SurfaceEvent;
