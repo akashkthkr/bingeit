@@ -318,6 +318,12 @@ export function canvasFont(type: { family: string; size: number; weight: number 
 
 /** Every face the worker registers for its canvases. */
 export const CANVAS_FACES: CanvasFace[] = [...DRAWN].map((key) => canvasFace(TYPE[key as keyof typeof TYPE])).filter((face): face is CanvasFace => face !== undefined);
+/**
+ * Those Home draws (its Top 10 ranks, the top bar's logo), registered before it is drawn; the others once it
+ * is up. Each face reads its font file anew: all eight, with the families themselves, took the TV ~1 s
+ * before Home could be drawn (measured 2026-11-28).
+ */
+export const FIRST_CANVAS_FACES: CanvasFace[] = CANVAS_FACES.filter((face) => (['rank', 'logo', 'logoItalic'] as const).some((key) => canvasFace(TYPE[key])?.name === face.name));
 
 /** The weights each font file covers (variable fonts): a face registered without them would be faked bold. */
 export const FONT_WEIGHTS: Record<string, string> = { [FONT.body]: '400 800', [FONT.display]: '600 800', [FONT.logo]: '900', [FONT.logoItalic]: '900' };

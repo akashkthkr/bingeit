@@ -3,7 +3,7 @@
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
 import type { FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
-import { CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, isLaterFace, sdfFace, type SdfFace } from '../ui/design/tokens';
+import { CANVAS_FACES, FIRST_CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, isLaterFace, sdfFace, type SdfFace } from '../ui/design/tokens';
 import { createCatalog, type Catalog } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
 import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
@@ -129,7 +129,8 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // The atlases, cut from the one file the page read (fonts/atlas-pack.ts), or as the page listed them.
   const atlases = init.atlasPack ? await unpackAtlases(init.atlasPack, (blob) => URL.createObjectURL(blob)) : init.atlases;
   // The faces drawn on a canvas register while the atlases load: neither waits for the other.
-  const registered = registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES).then(() => startup.mark('fonts'));
+  // Home's canvas faces first; the families and the others with the later atlases, once Home is up.
+  const registered = registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, FIRST_CANVAS_FACES, false).then(() => startup.mark('fonts'));
   const canvasFonts = Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
   const faces = SDF_FACES.filter((face) => atlases[`${face.file}.png`] && atlases[`${face.file}.json`]);
@@ -145,13 +146,14 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     return [...some.map(atlasFont), ...twins];
   };
   // Home's faces first; the rest once Home is up (isLaterFace).
-  const firstFaces = withTwins(faces.filter((face) => !isLaterFace(face))).then((fonts) => loadFonts([...canvasFonts, ...fonts] as never));
+  const firstFaces = withTwins(faces.filter((face) => !isLaterFace(face))).then((fonts) => loadFonts(fonts as never));
   await Promise.all([registered, firstFaces.then(() => startup.mark('atlases'))]);
   let laterFaces = false;
   const loadLaterFaces = () => {
     if (laterFaces) return;
     laterFaces = true;
-    void withTwins(faces.filter(isLaterFace)).then((fonts) => loadFonts(fonts as never));
+    void withTwins(faces.filter(isLaterFace)).then((fonts) => loadFonts([...canvasFonts, ...fonts] as never));
+    void registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES.filter((face) => !FIRST_CANVAS_FACES.includes(face)));
   };
   const source = imageSource(init.imagesThroughEngine);
   const send = (message: ToHost) => {

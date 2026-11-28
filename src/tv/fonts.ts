@@ -7,10 +7,11 @@ import type { FontSet } from './platform';
 
 export type MakeFace = (family: string, source: string, descriptors: FontFaceDescriptors) => { load(): Promise<FontFace> };
 
-/** `sized` are cuts of those families at one optical size each, for what the worker draws on a canvas. */
-export async function registerFonts(set: FontSet | undefined, urls: Record<string, string>, weights: Record<string, string>, make: MakeFace = (f, s, d) => new FontFace(f, s, d), sized: CanvasFace[] = []): Promise<void> {
+/** `sized` are cuts of those families at one optical size each, for what the worker draws on a canvas;
+ * the families themselves are registered too unless `families` is false. */
+export async function registerFonts(set: FontSet | undefined, urls: Record<string, string>, weights: Record<string, string>, make: MakeFace = (f, s, d) => new FontFace(f, s, d), sized: CanvasFace[] = [], families = true): Promise<void> {
   const faces: Array<[string, string, FontFaceDescriptors]> = [
-    ...Object.entries(urls).map(([family, url]): [string, string, FontFaceDescriptors] => [family, url, { weight: weights[family] ?? 'normal' }]),
+    ...(families ? Object.entries(urls) : []).map(([family, url]): [string, string, FontFaceDescriptors] => [family, url, { weight: weights[family] ?? 'normal' }]),
     ...sized.filter((face) => urls[face.family]).map((face): [string, string, FontFaceDescriptors] => [face.name, urls[face.family] as string, { weight: weights[face.family] ?? 'normal', variationSettings: `"opsz" ${face.opsz}` }]),
   ];
   await Promise.all(
