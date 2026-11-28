@@ -1,8 +1,8 @@
 /** @jsxImportSource @solidtv/solid */
 // The worker's start: the renderer on the page's canvas, the fonts, storage, the remote, then the app.
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
-import type { JSX } from 'solid-js';
-import type { InitMessage, ToHost } from '../shared/host-protocol';
+import { createMemo, type JSX } from 'solid-js';
+import type { BrowseTabId, InitMessage, SurfaceEvent, ToHost } from '../shared/host-protocol';
 import { FONT_METRICS, FONT_WEIGHTS, SDF_FACES } from '../ui/design/tokens';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { registerFonts, type MakeFace } from './fonts';
@@ -30,8 +30,25 @@ export interface WorkerScope {
   fetch(url: string, init?: RequestInit): Promise<Response>;
 }
 
+/** Which tab the page shows (none while another screen covers the canvas), and whether it has the remote. */
+export interface Shown {
+  tab: BrowseTabId | null;
+  keys: boolean;
+}
+
+/** What the page tells the worker as it goes. */
+export interface PageLink {
+  shown(): Shown;
+  /** The page's storage, each time the page sends it anew. */
+  stored(): Record<string, string> | undefined;
+}
+
 export interface AppDeps {
-  storage: Storage;
+  /** The page's storage as last sent: what is watched, kept and liked. */
+  storage(): Storage;
+  shown(): Shown;
+  /** Tells the page what happened in a tab. */
+  send(event: SurfaceEvent): void;
   /** Where to read an image from (see InitMessage.imagesThroughEngine), at the size it is shown. */
   image(url: string, hint?: Hint): string;
   /** Readies images ahead: decoded and on the GPU while the screen rests (images/prepare.ts). */
@@ -40,7 +57,7 @@ export interface AppDeps {
   fetch(url: string): Promise<Response>;
 }
 
-export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps: AppDeps) => JSX.Element, now: () => number = () => performance.now(), makeFace?: MakeFace): Promise<KeyHub> {
+export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps: AppDeps) => JSX.Element, link: PageLink, now: () => number = () => performance.now(), makeFace?: MakeFace): Promise<KeyHub> {
   const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(Object.keys(init.fonts)))) as never, 'app');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
   const stage = (renderer as unknown as { stage: { shManager: Parameters<typeof registerDefaultShaders>[0]; txManager?: { registerTextureType(name: string, type: unknown): void } } }).stage;
@@ -74,7 +91,10 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   }));
   await loadFonts([...canvasFonts, ...atlasFonts] as never);
   const source = imageSource(init.imagesThroughEngine);
-  const storage = workerStorage(init.storage, (message) => scope.postMessage(message));
-  render(() => <Keys.Provider value={keys}>{app({ storage, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>);
+  const send = (message: ToHost) => scope.postMessage(message);
+  render(() => {
+    const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
+    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, send, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+  });
   return keys;
 }

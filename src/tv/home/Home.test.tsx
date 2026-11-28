@@ -1,4 +1,5 @@
 /** @jsxImportSource @solidtv/solid */
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { WatchEntry } from '../../ui/history/history';
@@ -26,20 +27,19 @@ afterEach(() => {
 
 function mount(overrides: Partial<HomeProps> = {}, lists: Record<string, TitleCard[]> = {}) {
   const keys = createKeyHub(() => 0);
-  let changed = () => {};
-  const library = { myList: vi.fn((): TitleCard[] => []), likes: vi.fn((): TitleCard[] => []), onChange: vi.fn((f: () => void) => ((changed = f), () => {})) };
+  const [kept, setKept] = createSignal<{ list: TitleCard[]; likes: TitleCard[] }>({ list: [], likes: [] });
   const catalog = {
     list: vi.fn((kind: string, id: string, options?: { genre?: string }) => Promise.resolve(lists[`${kind}/${id}${options?.genre ? `/${options.genre}` : ''}`] ?? [])),
     streams: vi.fn(() => Promise.resolve([{ height: 2160, hdr: true, audio: 'eac3' }] as never)),
   };
   const onOpen = vi.fn();
-  const props: HomeProps = { catalog, history: { continueWatching: () => [] }, library, image: (url, hint) => withHint(`img:${url}`, hint ?? {}), onOpen, ...overrides };
+  const props: HomeProps = { catalog, history: () => ({ continueWatching: () => [] }), library: () => ({ myList: () => kept().list, likes: () => kept().likes }), image: (url, hint) => withHint(`img:${url}`, hint ?? {}), onOpen, onUp: () => {}, ...overrides };
   dispose = renderTv(() => (
     <Keys.Provider value={keys}>
       <Home {...props} />
     </Keys.Provider>
   ));
-  return { keys, catalog, library, onOpen, changed: () => changed() };
+  return { keys, catalog, onOpen, keep: setKept };
 }
 
 describe('Home on the WebGL screens', () => {
@@ -186,7 +186,7 @@ describe('Home on the WebGL screens', () => {
       { card: watched, playKey: '9', positionMs: 600_000, durationMs: 6_000_000, savedAt: 1 },
       { card: plain, playKey: '8', positionMs: 0, durationMs: 0, savedAt: 1 },
     ] as WatchEntry[];
-    const { keys, onOpen } = mount({ history: { continueWatching: () => entries } }, { 'series/top': [card('5', { kind: 'series' })] });
+    const { keys, onOpen } = mount({ history: () => ({ continueWatching: () => entries }) }, { 'series/top': [card('5', { kind: 'series' })] });
     await vi.advanceTimersByTimeAsync(REST_MS);
     expect(screenText()).toContain('Continue watching');
     expect(screenText()).toContain('90 min left');
@@ -194,7 +194,7 @@ describe('Home on the WebGL screens', () => {
     await vi.advanceTimersByTimeAsync(REST_MS); // widened without a logo: its name
     keys.press(OK, false);
     expect(onOpen).toHaveBeenCalledWith(plain);
-    keys.press(38, false); // Up from the first row: nothing above yet (the tabs come with the shell)
+    keys.press(38, false); // Up from the first row: to the page's top bar
     keys.press(DOWN, false);
     await vi.advanceTimersByTimeAsync(REST_MS);
     expect(screenText()).toContain('Trending TV');
@@ -202,9 +202,8 @@ describe('Home on the WebGL screens', () => {
   });
 
   it('follows My List and likes into its personal rows', async () => {
-    const { library, changed } = mount({}, { 'series/top/Comedy': [card('c', { kind: 'series' })] });
-    library.myList.mockReturnValue([card('7', { kind: 'series', genres: ['Comedy'] })]);
-    changed();
+    const { keep } = mount({}, { 'series/top/Comedy': [card('c', { kind: 'series' })] });
+    keep({ list: [card('7', { kind: 'series', genres: ['Comedy'] })], likes: [] });
     await vi.advanceTimersByTimeAsync(0);
     expect(screenText()).toContain('Because you watch Comedy');
   });

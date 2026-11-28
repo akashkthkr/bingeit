@@ -27,6 +27,8 @@ import { OnScreen } from './trailer/on-screen';
 import { TrailerFrame } from './trailer/TrailerFrame';
 import type { TabId } from './shell/Nav';
 import { Shell } from './shell/Shell';
+import type { Surface } from '../host/host';
+import { SurfaceTab } from './gl/SurfaceTab';
 import { Splash } from './shell/Splash';
 import { Toast, createToasts } from './shell/Toast';
 
@@ -56,6 +58,8 @@ export interface AppProps {
   connect(): Promise<Health>;
   engine: EngineClient;
   catalog: Catalog;
+  /** The WebGL build: the canvas the worker draws the browse tabs on (docs/tv-rendering.md). */
+  surface?: Surface | undefined;
   createPlayer(): VideoPlayer;
   /** Downloads a subtitle file. */
   fetchText(url: string): Promise<string>;
@@ -164,6 +168,7 @@ export function App(props: AppProps) {
       );
       return <BrowseTab rows={() => [{ id: 'mylist', title: `My List · ${listed().length} ${listed().length === 1 ? 'title' : 'titles'}`, type: 'grid', items: listed() }]} kindChips empty={empty} onOpen={open} onUp={onUp} />;
     }
+    if (props.surface && id === 'home') return <SurfaceTab id={id} surface={props.surface} onUp={onUp} onOpen={open} onResume={resume} onReady={() => setHomeReady(true)} />;
     const kind = TAB_KIND[id];
     if (kind) return <FilterTab catalog={props.catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} preview={preview} onOpen={open} onUp={onUp} />;
     return (

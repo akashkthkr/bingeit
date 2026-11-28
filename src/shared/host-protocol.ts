@@ -1,6 +1,10 @@
-// Messages between the page and the worker that draws the screens (docs/tv-rendering.md). The page is a
-// thin host: it hands over the canvas, forwards the remote, keeps storage and Tizen's APIs, and later
-// places the video and the YouTube player where the worker says. The worker runs the app.
+// Messages between the page and the worker (docs/tv-rendering.md). The page runs the app's shell: the top
+// bar, the title page, search, the player. The worker draws what must never miss a frame, the browse tabs
+// (the top section and the rows), on a canvas under the page, and has the remote while focus is in them.
+import type { TitleCard } from './catalog/catalog';
+
+/** The tabs the worker draws. */
+export type BrowseTabId = 'home' | 'movies' | 'tv' | 'anime' | 'mylist';
 
 /** Everything the worker needs to start: the screen's canvas and what only the page can read. */
 export interface InitMessage {
@@ -31,7 +35,16 @@ export interface KeyMessage {
   up: boolean;
 }
 
-export type ToWorker = InitMessage | KeyMessage;
+/** Which tab to draw (none while another screen covers the canvas) and whether it has the remote. */
+export interface ShowMessage {
+  type: 'show';
+  tab: BrowseTabId | null;
+  keys: boolean;
+  /** localStorage, when the page has changed it since it last sent it (what is watched and kept). */
+  storage?: Record<string, string>;
+}
+
+export type ToWorker = InitMessage | KeyMessage | ShowMessage;
 
 /** The worker wrote to storage; the page writes it to localStorage. `null` removes the key. */
 export interface StorageMessage {
@@ -40,4 +53,7 @@ export interface StorageMessage {
   value: string | null;
 }
 
-export type ToHost = StorageMessage;
+/** What happens in a tab that the page acts on: focus leaving upwards, a title chosen, Home having its first row. */
+export type SurfaceEvent = { type: 'up' } | { type: 'open'; card: TitleCard } | { type: 'resume'; card: TitleCard } | { type: 'ready' };
+
+export type ToHost = StorageMessage | SurfaceEvent;

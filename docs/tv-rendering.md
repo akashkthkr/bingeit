@@ -188,6 +188,21 @@ whatever draws it: a key between rows making nodes (10-83 ms), the tree update a
   `Target.setAutoAttach`) gives a CPU profile per burst of keys: the same proportions as the TV at a
   fiftieth of the cost, without the TV. Development builds expose the stage as `self.bingeit` for it.
 
+## The app in two halves (since 2026-11-27)
+
+The page is no longer a thin host. It runs the app's shell, the DOM screens that are not yet moved: the top
+bar, search, the title page, the player, sheets, the launch screen. Under it lies the canvas, on which the
+worker draws the browse tabs, one more tab at each step of the migration.
+
+- **Who has the remote:** the page, except while focus is in a tab the worker draws: then the page forwards
+  every key (`startHost`). The worker tells the page when focus leaves upwards and when a title is chosen.
+- **Who draws:** a `SurfaceTab` stands where the page would draw a tab. It says which tab is on screen and
+  whether focus is in it; the canvas is hidden while another screen covers it.
+- **What is watched and kept** is written by the page's screens. The page sends its storage along when a
+  tab shows again and it has changed; the worker reads its lists anew.
+- **One build configuration:** `node scripts/build.mjs --gl` enters through `src/ui/gl.html`; the worker's
+  JSX is compiled for the renderer, the page's for the DOM.
+
 ## Risks and how we check them
 
 - **GPU memory:** a texture budget in the renderer, with decoded backdrops limited as in

@@ -1,46 +1,4 @@
-// Entry point of the screens, which run in the TV's web engine.
-import { render } from 'solid-js/web';
-import { createCatalog } from '../shared/catalog/catalog';
-import { rememberLists } from '../shared/catalog/remember';
-import { App } from './App';
-import { createHistory } from './history/history';
-import { createLibrary } from './library/library';
-import { createTrailerAvailability } from './trailer/availability';
-import { applyDesign } from './design/tokens';
-import { choosePlayer, type AvPlayApi } from './player/video-player';
-import { reportingCatalog, sourceErrorLogger } from './reporting';
-import { longTasksOf, startFrameProbe } from './perf/frame-probe';
-import { muteTv, startDevRemote, type TvAudio } from './remote/dev-remote';
-import { registerMediaKeys, type TizenInput } from './remote/keys';
-import { browserDeps, connect, engineClient, jsonFetcher, textFetcher, type TizenApi } from './service-client';
-import './styles.css';
+// Entry point of the screens drawn by the page.
+import { boot } from './boot';
 
-// The design's sizes and the unit for this screen, before anything is drawn.
-applyDesign(document.documentElement);
-
-const tv = globalThis as { tizen?: TizenApi & TizenInput & { tvaudiocontrol?: TvAudio }; webapis?: { avplay?: AvPlayApi } };
-const deps = browserDeps(tv.tizen);
-registerMediaKeys(tv.tizen);
-
-const engine = engineClient(deps);
-// Nobody can open developer tools on the TV: send script errors to the engine's log.
-window.addEventListener('error', (event) => engine.log(`ui error: ${event.message}`));
-window.addEventListener('unhandledrejection', (event) => engine.log(`ui rejection: ${String((event as PromiseRejectionEvent).reason)}`));
-const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(engine.log)), engine.log));
-const createPlayer = choosePlayer.bind(null, tv.webapis, document);
-const start = () => connect(deps);
-const fetchText = textFetcher(deps.fetch);
-const history = createHistory(window.localStorage);
-const library = createLibrary(window.localStorage);
-// Trailers YouTube refuses on this TV, remembered so they are never offered again.
-const trailers = createTrailerAvailability(window.localStorage);
-
-// Development builds: key presses from a laptop (scripts/remote.sh), and muting the TV while it is tested.
-if (import.meta.env.BINGEIT_DEV) {
-  startDevRemote(deps.fetch, document, { mute: () => muteTv(tv.tizen?.tvaudiocontrol, engine.log) });
-  // How smooth each burst of keys is on the TV: one "perf:" line per burst in the engine's log.
-  const frames = { requestAnimationFrame: (f: (t: number) => void) => window.requestAnimationFrame(f), now: () => performance.now() };
-  startFrameProbe(frames, window, engine.log, longTasksOf(globalThis.PerformanceObserver));
-}
-
-render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} />, document.getElementById('root') as HTMLElement);
+boot();

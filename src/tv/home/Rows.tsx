@@ -36,6 +36,7 @@ export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty' | 'p
 export function Rows(props: RowsProps) {
   const state = createBrowseState(props);
   useKeys(state.key, () => props.enabled?.() ?? true);
+  createEffect(on(() => state.settled().card !== undefined, (ready) => ready && props.onReady?.()));
   // What the next moments show is readied before they come (docs/loading.md): decoded, and on the GPU
   // while nothing moves. The focused title's images as soon as focus pauses on it; after each rest, once
   // its motion has ended, those of the titles one key away and the small backdrops further along the row.

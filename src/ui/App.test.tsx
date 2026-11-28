@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
 import { STORE_KEY, createTrailerAvailability } from './trailer/availability';
+import type { SurfaceEvent } from '../shared/host-protocol';
 import { App, SPLASH_MAX_MS, SPLASH_MS, badgeTarget } from './App';
 import { progressOf } from './history/progress';
 import type { VideoPlayer } from './player/video-player';
@@ -94,6 +95,26 @@ describe('App', () => {
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(true);
+  });
+
+  it('in the WebGL build, leaves Home to the canvas under the page and acts on what happens there', async () => {
+    let say: (event: SurfaceEvent) => void = () => {};
+    const surface = { show: vi.fn(), hide: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => ((say = listener), () => {})) };
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} />);
+    await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
+    expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false); // until the worker has Home's first row
+    expect(screen.queryByTestId('hero')).toBeNull(); // the page draws no top section or rows for Home
+    say({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(screen.queryByTestId('splash')).toBeNull();
+    expect(surface.show).toHaveBeenLastCalledWith('home', true);
+    say({ type: 'up' }); // focus to the top bar
+    expect(surface.show).toHaveBeenLastCalledWith('home', false);
+    expect(document.querySelector('.tab.focused')?.textContent).toBe('Home');
+    say({ type: 'open', card });
+    await tick();
+    expect(surface.hide).toHaveBeenCalledWith('home'); // the title's page covers the canvas
+    expect(visible()?.textContent).toContain('Inception');
   });
 
   it('shows the failure when the engine does not start', async () => {

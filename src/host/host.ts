@@ -1,7 +1,7 @@
-// The page's side (docs/tv-rendering.md): it hands the canvas to the worker that draws the screens, then
-// stays almost idle, so nothing on this thread (YouTube's player, later) can cost the screens a frame.
-// It forwards the remote, keeps localStorage for the worker, and owns what only a page has.
-import type { ToHost, ToWorker } from '../shared/host-protocol';
+// The page's side of the canvas (docs/tv-rendering.md): it hands the canvas to the worker that draws the
+// browse tabs, tells it which tab is on screen and whether it has the remote, forwards the remote while
+// it has, keeps localStorage for it, and passes on what happens there.
+import type { BrowseTabId, SurfaceEvent, ToHost, ToWorker } from '../shared/host-protocol';
 import { actionFor } from '../ui/remote/keys';
 
 export interface WorkerLike {
@@ -10,7 +10,7 @@ export interface WorkerLike {
 }
 
 export interface HostDeps {
-  canvas: { transferControlToOffscreen(): OffscreenCanvas };
+  canvas: { transferControlToOffscreen(): OffscreenCanvas; style: { visibility: string } };
   worker: WorkerLike;
   /** Where the remote's keys arrive: the page's document. */
   keys: EventTarget;
@@ -22,6 +22,15 @@ export interface HostDeps {
   dev: boolean;
 }
 
+/** The canvas under the page, as the page's screens use it. */
+export interface Surface {
+  /** This tab is on screen; `keys` when focus is in it. */
+  show(tab: BrowseTabId, keys: boolean): void;
+  /** This tab left the screen: nothing is drawn unless another has been shown since. */
+  hide(tab: BrowseTabId): void;
+  on(listener: (event: SurfaceEvent) => void): () => void;
+}
+
 function snapshot(storage: Storage): Record<string, string> {
   const items: Record<string, string> = {};
   for (let i = 0; i < storage.length; i++) {
@@ -31,10 +40,16 @@ function snapshot(storage: Storage): Record<string, string> {
   return items;
 }
 
-export function startHost(deps: HostDeps): void {
+export function startHost(deps: HostDeps): Surface {
   const canvas = deps.canvas.transferControlToOffscreen();
-  deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: snapshot(deps.storage), fonts: deps.fonts, atlases: deps.atlases, imagesThroughEngine: deps.imagesThroughEngine, dev: deps.dev }, [canvas]);
+  const first = snapshot(deps.storage);
+  let sent = JSON.stringify(first);
+  let shown: BrowseTabId | undefined;
+  let keys = false;
+  deps.canvas.style.visibility = 'hidden';
+  deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: first, fonts: deps.fonts, atlases: deps.atlases, imagesThroughEngine: deps.imagesThroughEngine, dev: deps.dev }, [canvas]);
   const forward = (up: boolean) => (event: Event) => {
+    if (!keys) return; // the page's own screens have the remote
     const keyCode = (event as KeyboardEvent).keyCode;
     // The app's keys are the app's: not the page's (no scrolling, no going back in history).
     if (actionFor({ keyCode }) !== undefined) event.preventDefault();
@@ -42,9 +57,36 @@ export function startHost(deps: HostDeps): void {
   };
   deps.keys.addEventListener('keydown', forward(false));
   deps.keys.addEventListener('keyup', forward(true));
+  const listeners = new Set<(event: SurfaceEvent) => void>();
   deps.worker.addEventListener('message', (event) => {
     const message = event.data;
-    if (message.value === null) deps.storage.removeItem(message.key);
+    if (message.type !== 'storage') for (const listener of [...listeners]) listener(message);
+    else if (message.value === null) deps.storage.removeItem(message.key);
     else deps.storage.setItem(message.key, message.value);
   });
+  const tell = () => {
+    // What the page's screens wrote meanwhile (a title watched, kept or liked) goes with it.
+    const items = snapshot(deps.storage);
+    const now = JSON.stringify(items);
+    const storage = shown !== undefined && now !== sent ? ((sent = now), { storage: items }) : {};
+    deps.worker.postMessage({ type: 'show', tab: shown ?? null, keys, ...storage });
+    deps.canvas.style.visibility = shown === undefined ? 'hidden' : 'visible';
+  };
+  return {
+    show(tab, hasKeys) {
+      shown = tab;
+      keys = hasKeys;
+      tell();
+    },
+    hide(tab) {
+      if (shown !== tab) return;
+      shown = undefined;
+      keys = false;
+      tell();
+    },
+    on(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
 }

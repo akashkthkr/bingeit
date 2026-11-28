@@ -18,6 +18,8 @@ html { overflow: hidden; background: var(--bg); }
 /* The canvas: the design's 1920x1080 in screen-relative units (src/ui/design/tokens.ts), centred. */
 body { margin: 0 auto; width: var(--canvas-w); height: var(--canvas-h); overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--body); -webkit-font-smoothing: antialiased; }
 #root { position: relative; width: var(--canvas-w); height: var(--canvas-h); overflow: hidden; }
+/* The WebGL build: the canvas the worker draws the browse tabs on, under the page's screens. */
+#screen { position: absolute; left: 0; top: 0; width: var(--canvas-w); height: var(--canvas-h); }
 .layer { position: absolute; left: 0; top: 0; width: var(--canvas-w); height: var(--canvas-h); }
 .layer.hidden { display: none; }
 img { display: block; }

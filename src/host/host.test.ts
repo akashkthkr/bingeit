@@ -21,35 +21,77 @@ describe('startHost', () => {
     const { sent, worker } = fakeWorker();
     localStorage.clear();
     localStorage.setItem('bingeit.history', '[]');
-    startHost({ canvas: { transferControlToOffscreen: () => offscreen }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1920, height: 1080 }, fonts: { Manrope: 'blob:1' }, atlases: { 'manrope-400.png': 'blob:2' }, imagesThroughEngine: true, dev: true });
+    startHost({ canvas: { transferControlToOffscreen: () => offscreen, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1920, height: 1080 }, fonts: { Manrope: 'blob:1' }, atlases: { 'manrope-400.png': 'blob:2' }, imagesThroughEngine: true, dev: true });
     expect(sent[0]).toEqual({
       message: { type: 'init', canvas: offscreen, screen: { width: 1920, height: 1080 }, storage: { 'bingeit.history': '[]' }, fonts: { Manrope: 'blob:1' }, atlases: { 'manrope-400.png': 'blob:2' }, imagesThroughEngine: true, dev: true },
       transfer: [offscreen],
     });
   });
 
-  it('forwards every key down and up, keeping the app\'s keys from the page', () => {
+  it('forwards the remote only while focus is in a tab, keeping the app\'s keys from the page', () => {
     const { sent, worker } = fakeWorker();
     const keys = new EventTarget();
-    startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas }, worker, keys, storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys, storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    const early = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
+    keys.dispatchEvent(early); // the page's own screens have the remote
+    expect(early.defaultPrevented).toBe(false);
+    surface.show('home', true);
     const right = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
     keys.dispatchEvent(right);
     const other = new KeyboardEvent('keydown', { keyCode: 999, cancelable: true });
     keys.dispatchEvent(other);
     keys.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 39 }));
+    surface.show('home', false); // focus went to the top bar
+    keys.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 37 }));
     expect(right.defaultPrevented).toBe(true);
     expect(other.defaultPrevented).toBe(false);
     expect(sent.slice(1).map((s) => s.message)).toEqual([
+      { type: 'show', tab: 'home', keys: true },
       { type: 'key', keyCode: 39, up: false },
       { type: 'key', keyCode: 999, up: false },
       { type: 'key', keyCode: 39, up: true },
+      { type: 'show', tab: 'home', keys: false },
     ]);
+  });
+
+  it('shows the canvas only while a tab is on it, and sends storage along when the page has changed it', () => {
+    const { sent, worker } = fakeWorker();
+    const style = { visibility: '' };
+    localStorage.clear();
+    const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    expect(style.visibility).toBe('hidden');
+    surface.show('home', true);
+    expect(style.visibility).toBe('visible');
+    surface.hide('movies'); // another tab's leaving does not hide this one
+    expect(style.visibility).toBe('visible');
+    localStorage.setItem('bingeit.list', '[1]'); // a title kept on its page, which covers the canvas
+    surface.hide('home');
+    expect(style.visibility).toBe('hidden');
+    surface.show('home', true);
+    surface.show('home', true);
+    expect(sent.slice(1).map((s) => s.message)).toEqual([
+      { type: 'show', tab: 'home', keys: true },
+      { type: 'show', tab: null, keys: false },
+      { type: 'show', tab: 'home', keys: true, storage: { 'bingeit.list': '[1]' } },
+      { type: 'show', tab: 'home', keys: true },
+    ]);
+  });
+
+  it('passes on what happens in a tab to those listening', () => {
+    const { worker, say } = fakeWorker();
+    const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    const heard = vi.fn();
+    const stop = surface.on(heard);
+    say({ type: 'up' });
+    stop();
+    say({ type: 'ready' });
+    expect(heard.mock.calls).toEqual([[{ type: 'up' }]]);
   });
 
   it('saves what the worker writes to storage', () => {
     const { worker, say } = fakeWorker();
     const storage = { length: 0, key: vi.fn(), getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn(), clear: vi.fn() } as unknown as Storage;
-    startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas }, worker, keys: new EventTarget(), storage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     say({ type: 'storage', key: 'a', value: '1' });
     say({ type: 'storage', key: 'a', value: null });
     expect(storage.setItem).toHaveBeenCalledWith('a', '1');

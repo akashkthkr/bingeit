@@ -42,7 +42,7 @@ export interface BrowseTabProps {
   /** Shown when there are no rows at all (an empty My List). */
   empty?: JSX.Element;
   /** False while something on top (a sheet) has the remote. */
-  enabled?(): boolean;
+  enabled?: (() => boolean) | undefined;
   /** Fetches images ahead of showing them (preload.ts); the page's own by default. */
   preload?: Preloader | undefined;
   /** Its first title is known: the top section and the first row can be drawn (the launch screen waits for it). */

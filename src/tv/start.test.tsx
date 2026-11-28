@@ -1,5 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 import { Text } from '@solidtv/solid';
+import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToHost } from '../shared/host-protocol';
 import { useKeys } from './keys';
@@ -19,15 +20,21 @@ describe('startApp', () => {
     const { sent, s } = scope();
     let deps: AppDeps | undefined;
     const heard: string[] = [];
+    const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
+    const shown = () => ({ tab: 'home' as const, keys: true });
     const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, fonts: { Manrope: 'blob:manrope' }, atlases: { 'manrope-700.png': 'blob:png', 'manrope-700.json': 'blob:json', 'manrope-400.png': 'blob:only-png' }, imagesThroughEngine: false, dev: false }, s, (d) => {
       deps = d;
       useKeys((action) => heard.push(action));
       return <Text>Hello from the worker</Text>;
-    });
+    }, { shown, stored });
     expect(screenText()).toContain('Hello from the worker');
-    expect(deps?.storage.getItem('a')).toBe('1');
-    deps?.storage.setItem('b', '2');
-    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }]);
+    expect(deps?.storage().getItem('a')).toBe('1');
+    deps?.storage().setItem('b', '2');
+    deps?.send({ type: 'up' });
+    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'up' }]);
+    expect(deps?.shown()).toEqual({ tab: 'home', keys: true });
+    setStored({ a: '9' }); // the page sent its storage anew
+    expect(deps?.storage().getItem('a')).toBe('9');
     keys.press(39, false);
     expect(heard).toEqual(['right']);
     expect(deps?.image('https://images.metahub.space/a')).toBe('https://images.metahub.space/a');
@@ -40,7 +47,7 @@ describe('startApp', () => {
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
     const { frames, fetch, s } = scope();
     let clock = 0;
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true }, s, () => <Text>x</Text>, () => clock);
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true }, s, () => <Text>x</Text>, { shown: () => ({ tab: null, keys: false }), stored: () => undefined }, () => clock);
     keys.press(39, false);
     while (!fetch.mock.calls.some(([url]) => String(url).endsWith('/api/log'))) {
       clock += 16;
