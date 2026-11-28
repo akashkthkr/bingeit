@@ -1,8 +1,10 @@
 // The launch screen in the page's HTML, drawn at the first paint, before any script runs: the TV showed
 // nothing for the first ~1.4 s after launch, until the app's script had run and drawn it (measured
 // 2026-11-28). The page gets the stylesheet inline, the design's custom properties as the app sets them,
-// and the launch screen's markup (src/ui/shell/splash.html, kept the same as Splash by its test). Samsung's
-// webapis.js, which the page waits for, moves below it. The app removes this copy as it draws its own.
+// and the launch screen's markup (src/ui/shell/splash.html, kept the same as Splash by its test). The scripts
+// (Samsung's webapis.js, then the app's) are only asked for once a frame with the launch screen is on the
+// screen: the web engine otherwise runs them, ~1 s of parsing on the TV, before its first paint. The app
+// removes this copy as it draws its own.
 import { build } from 'esbuild';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -27,9 +29,14 @@ export async function withBootSplash(html, assetsDir) {
     .join('\n');
   const vars = Object.entries(designProperties()).map(([name, value]) => `${name}:${value}`).join(';');
   const splash = readFileSync('src/ui/shell/splash.html', 'utf8').trim().replace('<div class="splash"', '<div id="boot-splash" class="splash"');
-  const webapis = /\s*<script src="\$WEBAPIS\/webapis\/webapis\.js"><\/script>/;
-  const tag = html.match(webapis)?.[0].trim();
-  let page = html.replace(webapis, '').replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`).replace('<div id="root"></div>', `<div id="root">${splash}</div>`);
-  if (tag) page = page.replace('</body>', `  ${tag}\n  </body>`);
-  return page;
+  // Every script the page had, in order, loaded after the first frame (dynamic scripts not async run in order).
+  const scripts = [...html.matchAll(/\s*<script (?:defer )?src="([^"]+)"><\/script>/g)];
+  const sources = scripts.map((m) => m[1]);
+  let page = html;
+  for (const m of scripts) page = page.replace(m[0], '');
+  const loader = `<script>requestAnimationFrame(function(){setTimeout(function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});},0);});</script>`;
+  return page
+    .replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`)
+    .replace('<div id="root"></div>', `<div id="root">${splash}</div>`)
+    .replace('</body>', `  ${loader}\n  </body>`);
 }

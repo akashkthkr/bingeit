@@ -8,7 +8,8 @@ const startup = createStartup(() => performance.now(), 'page');
 // What came before this script: the page read, and each script it waited for (Samsung's webapis.js).
 const loaded = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')] as PerformanceResourceTiming[];
 for (const file of loaded) startup.mark(file.name.slice(file.name.lastIndexOf('/') + 1) || 'page', file.responseEnd);
-// And when the launch screen the page holds was first painted.
+// And when the launch screen the page holds was first painted; and whether Samsung's player API had loaded.
 for (const paint of performance.getEntriesByType('paint')) startup.mark(paint.name, paint.startTime);
+if ((window as { webapis?: { avplay?: unknown } }).webapis?.avplay) startup.mark('avplay');
 startup.mark('script');
 void startSurface(window, import.meta.env.BINGEIT_DEV === true, startup).then((surface) => boot(surface, startup));
