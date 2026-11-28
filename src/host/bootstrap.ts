@@ -8,7 +8,7 @@
 import type { InitMessage, ToHost } from '../shared/host-protocol';
 import { actionFor } from '../ui/remote/keys';
 import { readClock } from '../ui/shell/clock-text';
-import { preludeScript } from './worker-prelude';
+import { atlasReader, workerPrelude, workerScript } from './worker-prelude';
 
 /** The launch screen fades out over this long (styles.css: .splash), then goes. */
 export const SPLASH_FADE_MS = 500;
@@ -66,8 +66,10 @@ export interface BootWindow {
   innerHeight: number;
   performance: { timeOrigin: number; now(): number };
   setTimeout(handler: () => void, ms: number): unknown;
+  requestAnimationFrame(callback: () => void): unknown;
   URL: { new (url: string, base: string): { href: string }; createObjectURL(blob: Blob): string };
   Blob: new (parts: BlobPart[], options?: BlobPropertyBag) => Blob;
+  MessageChannel: new () => { port1: MessagePort; port2: MessagePort };
   Worker: new (url: string) => BootedWorker;
   tizen?: { application?: { launch(id: string, ok: () => void, fail: () => void): void } };
 }
@@ -86,7 +88,11 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
   const began = win.performance.now();
   const absolute = (path: string) => new win.URL(path, win.location.href).href;
   const atlases = { first: absolute(files.atlases.first), later: absolute(files.atlases.later) };
-  const worker = new win.Worker(win.URL.createObjectURL(new win.Blob([preludeScript({ worker: absolute(files.worker), atlases: atlases.first })], { type: 'text/javascript' })));
+  const script = (source: string) => win.URL.createObjectURL(new win.Blob([source], { type: 'text/javascript' }));
+  const worker = new win.Worker(script(workerScript(workerPrelude, absolute(files.worker))));
+  // Home's atlases, read by a worker of their own and handed to the drawing worker whole (worker-prelude.ts).
+  const atlasesCome = new win.MessageChannel();
+  new win.Worker(script(workerScript(atlasReader, atlases.first))).postMessage(null, [atlasesCome.port1]);
   const made = win.performance.now();
   // Started from the top of the page (scripts/boot-splash.mjs), it is made while the page is still being
   // read: the canvas is handed over once the page has it.
@@ -146,10 +152,12 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     imagesThroughEngine: win.tizen === undefined,
     dev: files.dev,
     launchedAt: win.performance.timeOrigin,
-    // Read here, where the thread is free while the worker starts (the first reading makes the formatter).
-    clock: readClock(),
+    atlasPort: atlasesCome.port2,
   };
-  worker.postMessage(init, [offscreen]);
+  worker.postMessage(init, [offscreen, atlasesCome.port2]);
+  // The time, read once the page has its first frame (the first reading makes its formatter: ~50 ms on the
+  // TV), while the worker starts: Home's top bar shows it without formatting it there (ui/shell/clock-text.ts).
+  win.requestAnimationFrame(() => win.setTimeout(() => worker.postMessage({ type: 'clock', reading: readClock() }), 0));
   return {
     worker,
     storage: JSON.stringify(storage),

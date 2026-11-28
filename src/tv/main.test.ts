@@ -14,7 +14,11 @@ describe('the worker entry', () => {
     const scope = { onmessage: null as ((e: MessageEvent) => void) | null, postMessage: vi.fn(), requestAnimationFrame: vi.fn(), fetch: vi.fn() };
     listen(scope as never);
     const send = (data: unknown) => scope.onmessage?.({ data } as MessageEvent);
-    send({ type: 'init', canvas: {}, screen: { width: 1, height: 1 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    // The page's reading of the time may come before the start: the clock shows it (ui/shell/clock-text.ts).
+    send({ type: 'clock', reading: { minute: 0, text: 'the page\'s' } });
+    const { clockText } = await import('../ui/shell/clock-text');
+    expect(clockText(new Date(2026, 10, 28, 0, 0))).toBe('the page\'s');
+    send({ type: 'init', canvas: {}, screen: { width: 1, height: 1 }, storage: {}, files: { fonts: {}, atlases: { first: '', later: '' } }, imagesThroughEngine: false, dev: false });
     send({ type: 'key', keyCode: 39, up: false, pressed: 5 }); // before the app is up
     expect(startApp).toHaveBeenCalled();
     start({ press });

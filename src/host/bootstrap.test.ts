@@ -12,6 +12,9 @@ function page() {
   const blobs: Blob[] = [];
   const workers: string[] = [];
   const texts: string[] = [];
+  const frames: Array<() => void> = [];
+  const toReader: Array<{ message: unknown; transfer?: Transferable[] }> = [];
+  const ports = { port1: { name: 'port1' } as unknown as MessagePort, port2: { name: 'port2' } as unknown as MessagePort };
   const keyListeners = new Map<string, (event: Event) => void>();
   const later: Array<() => void> = [];
   const splash = { classList: new Set<string>(), removed: false, remove() { this.removed = true; } };
@@ -23,6 +26,7 @@ function page() {
     },
     // The launch screen's fade and the page's scripts after Home run at once here; their latest time waits.
     setTimeout: (handler: () => void, ms: number) => (ms <= 1000 ? handler() : later.push(handler)),
+    requestAnimationFrame: (callback: () => void) => void frames.push(callback),
     localStorage: storage,
     innerWidth: 1920,
     innerHeight: 1080,
@@ -36,12 +40,17 @@ function page() {
         texts.push(parts.join(''));
       }
     },
+    MessageChannel: class {
+      port1 = ports.port1;
+      port2 = ports.port2;
+    },
     Worker: class {
       constructor(public url: string) {
         workers.push(url);
       }
       postMessage(message: unknown, transfer?: Transferable[]) {
-        posted.push({ message, ...(transfer ? { transfer } : {}) });
+        // The second worker made reads the atlases (worker-prelude.ts).
+        (this.url === 'blob:2' ? toReader : posted).push({ message, ...(transfer ? { transfer } : {}) });
       }
       addEventListener(_type: 'message', listener: (event: MessageEvent<ToHost>) => void) {
         say = listener;
@@ -49,23 +58,28 @@ function page() {
       removeEventListener = removed;
     },
   };
-  return { win, posted, offscreen, style, removed, splash, keyListeners, later, texts, workers, say: (data: ToHost) => say({ data } as MessageEvent<ToHost>) };
+  return { win, posted, offscreen, style, removed, splash, keyListeners, later, texts, workers, frames, toReader, ports, say: (data: ToHost) => say({ data } as MessageEvent<ToHost>) };
 }
 
 describe('bootstrap', () => {
   it('makes the worker at once from its prelude, which reads its own files; hands it the canvas and its start, and keeps what it says until taken', async () => {
-    const { win, posted, offscreen, style, removed, say, texts, workers } = page();
+    const { win, posted, offscreen, style, removed, say, texts, workers, frames, toReader, ports } = page();
     const booted = await bootstrap(win, { worker: './assets/main.js', fonts: { Manrope: './assets/Manrope.woff2' }, atlases: { first: './assets/a-first.pack', later: './assets/a-later.pack' }, dev: true });
-    expect(workers).toEqual(['blob:1']);
-    const prelude = texts[0];
-    expect(prelude).toContain('(self, {"worker":"file:///assets/main.js","atlases":"file:///assets/a-first.pack"})');
+    expect(workers).toEqual(['blob:1', 'blob:2']); // the drawing worker, and the atlases' reader
+    expect(texts[0]).toContain('(self, "file:///assets/main.js")');
+    expect(texts[1]).toContain('(self, "file:///assets/a-first.pack")');
+    expect(toReader).toEqual([{ message: null, transfer: [ports.port1] }]);
     expect(style.visibility).toBe('hidden'); // until one of its screens is shown
     expect(posted).toEqual([
       {
-        message: { type: 'init', canvas: offscreen, screen: { width: 1920, height: 1080 }, storage: { 'bingeit.list': '[]' }, files: { fonts: { Manrope: 'file:///assets/Manrope.woff2' }, atlases: { first: 'file:///assets/a-first.pack', later: 'file:///assets/a-later.pack' } }, imagesThroughEngine: true, dev: true, launchedAt: 1000, clock: { minute: expect.any(Number), text: expect.stringMatching(/\d/) } },
-        transfer: [offscreen],
+        message: { type: 'init', canvas: offscreen, screen: { width: 1920, height: 1080 }, storage: { 'bingeit.list': '[]' }, files: { fonts: { Manrope: 'file:///assets/Manrope.woff2' }, atlases: { first: 'file:///assets/a-first.pack', later: 'file:///assets/a-later.pack' } }, imagesThroughEngine: true, dev: true, launchedAt: 1000, atlasPort: ports.port2 },
+        transfer: [offscreen, ports.port2],
       },
     ]);
+    // Its first frame drawn, the page reads the time for Home's top bar.
+    frames.splice(0).forEach((frame) => frame());
+    expect(posted[1]?.message).toEqual({ type: 'clock', reading: { minute: expect.any(Number), text: expect.stringMatching(/\d/) } });
+    posted.splice(1);
     expect(booted.storage).toBe('{"bingeit.list":"[]"}');
     expect(booted.times).toEqual({ began: 2500, made: 2500 });
     say({ type: 'ready' });

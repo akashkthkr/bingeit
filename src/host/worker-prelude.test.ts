@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { preludeScript, workerPrelude, type PreludeScope } from './worker-prelude';
+import { atlasReader, workerPrelude, workerScript, type ReaderScope } from './worker-prelude';
 
-function scope(read: 'ok' | 'empty' | 'error') {
+function reader(read: 'ok' | 'empty' | 'error') {
   const opened: string[] = [];
-  const s: PreludeScope = {
+  let finish = () => {};
+  const scope: ReaderScope = {
     XMLHttpRequest: class {
       responseType: XMLHttpRequestResponseType = '';
       response: unknown = null;
@@ -13,38 +14,57 @@ function scope(read: 'ok' | 'empty' | 'error') {
         opened.push(url);
       }
       send() {
-        if (read === 'error') return this.onerror?.();
-        this.response = read === 'ok' ? new ArrayBuffer(8) : null;
-        this.onload?.();
+        finish = () => {
+          if (read === 'error') return this.onerror?.();
+          this.response = read === 'ok' ? new ArrayBuffer(8) : null;
+          this.onload?.();
+        };
       }
     },
-    importScripts: vi.fn(),
+    onmessage: null,
+    close: vi.fn(),
   };
-  return { s, opened };
+  const port = { postMessage: vi.fn() } as unknown as MessagePort & { postMessage: ReturnType<typeof vi.fn> };
+  return { scope, opened, port, finish: () => finish() };
 }
 
-describe('the worker\'s prelude', () => {
-  it('asks for Home\'s atlases, then reads and runs the worker\'s script', async () => {
-    const { s, opened } = scope('ok');
-    workerPrelude(s, { worker: 'file:///assets/main.js', atlases: 'file:///assets/atlases-first.pack' });
-    expect(opened).toEqual(['file:///assets/atlases-first.pack']);
-    expect(s.importScripts).toHaveBeenCalledWith('file:///assets/main.js');
-    expect((await s.bootAtlases)?.byteLength).toBe(8);
+describe('the workers\' first lines', () => {
+  it('run the drawing worker\'s script', () => {
+    const scope = { importScripts: vi.fn() };
+    workerPrelude(scope, 'file:///assets/main.js');
+    expect(scope.importScripts).toHaveBeenCalledWith('file:///assets/main.js');
   });
 
-  it('gives no atlases should they not read', async () => {
+  it('read the atlases at once, and post them whole on the page\'s port, whichever comes first', () => {
+    const early = reader('ok');
+    atlasReader(early.scope, 'file:///a.pack');
+    expect(early.opened).toEqual(['file:///a.pack']);
+    early.finish(); // read before the port came
+    early.scope.onmessage?.({ ports: [early.port] });
+    const [bytes, transfer] = early.port.postMessage.mock.calls[0] as [ArrayBuffer, ArrayBuffer[]];
+    expect([bytes.byteLength, transfer]).toEqual([8, [bytes]]);
+    expect(early.scope.close).toHaveBeenCalled();
+    const late = reader('ok');
+    atlasReader(late.scope, 'file:///a.pack');
+    late.scope.onmessage?.({ ports: [late.port] }); // the port first: nothing to post yet
+    expect(late.port.postMessage).not.toHaveBeenCalled();
+    late.finish();
+    expect(late.port.postMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('post null should the atlases not read', () => {
     for (const read of ['empty', 'error'] as const) {
-      const { s } = scope(read);
-      workerPrelude(s, { worker: 'w', atlases: 'a' });
-      expect(await s.bootAtlases).toBeUndefined();
+      const { scope, port, finish } = reader(read);
+      atlasReader(scope, 'a');
+      finish();
+      scope.onmessage?.({ ports: [port] });
+      expect(port.postMessage).toHaveBeenCalledWith(null, []);
     }
   });
 
-  it('is a script of its own, run on the worker\'s scope', () => {
-    const script = preludeScript({ worker: 'file:///w.js', atlases: 'file:///a.pack' });
-    const { s, opened } = scope('ok');
-    new Function('self', script)(s);
-    expect(opened).toEqual(['file:///a.pack']);
-    expect(s.importScripts).toHaveBeenCalledWith('file:///w.js');
+  it('are scripts of their own, run on the worker\'s scope', () => {
+    const scope = { importScripts: vi.fn() };
+    new Function('self', workerScript(workerPrelude, 'file:///w.js'))(scope);
+    expect(scope.importScripts).toHaveBeenCalledWith('file:///w.js');
   });
 });

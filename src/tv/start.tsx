@@ -11,7 +11,7 @@ import { jsonFetcher } from '../ui/service-client';
 import { warmHome } from './home/warm';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { createStartup, patientLog } from '../shared/startup';
-import { knowClock, warmClock } from '../ui/shell/clock-text';
+import { warmClock } from '../ui/shell/clock-text';
 import { registerFonts, type MakeFace } from './fonts';
 import { decodeAtlas, type LuminancePixels } from './fonts/atlas-binary';
 import { unpack } from './fonts/atlas-pack';
@@ -42,8 +42,6 @@ export interface WorkerScope {
   requestAnimationFrame(callback: (time: number) => void): unknown;
   setTimeout(handler: (...args: unknown[]) => void, ms?: number): unknown;
   fetch(url: string, init?: RequestInit): Promise<Response>;
-  /** Home's atlases, as the worker's prelude read them before its script ran (host/worker-prelude.ts). */
-  bootAtlases?: Promise<ArrayBuffer | undefined>;
 }
 
 /** Which screen the page shows (none while one of its own covers the canvas), and whether it has the remote. */
@@ -104,12 +102,16 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // Development builds: how long this thread's part of starting takes, from the page's launch.
   const launchedAt = init.launchedAt ?? performance.timeOrigin;
   const startup = createStartup(() => performance.timeOrigin + now() - launchedAt, 'worker', launchedAt);
-  // The time as the page read it, for Home's first frame.
-  if (init.clock) knowClock(init.clock);
   // This thread was made at its origin; its script had run by the time this module was evaluated.
   startup.mark('created', performance.timeOrigin - launchedAt);
   startup.mark('evaluated', performance.timeOrigin + EVALUATED - launchedAt);
   startup.mark('worker');
+  const fetch = (url: string, options?: RequestInit) => scope.fetch(url, options);
+  const engine = engineClient({ fetch });
+  // The catalog, and Home's lists asked for first of all: they come over the network while the renderer is
+  // made and the atlases load.
+  const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(fetch), sourceErrorLogger(engine.log)), engine.log));
+  warmHome(catalog, init.storage);
   const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(Object.keys(init.files.fonts)))) as never, 'app');
   startup.mark('renderer');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
@@ -119,11 +121,6 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // (images/decoder-thread.ts). Not under test: the DOM renderer has no textures.
   useSizedImages(stage, DecoderWorker);
   gentleUploads(stage.txManager as UploadingManager | undefined);
-  const fetch = (url: string, options?: RequestInit) => scope.fetch(url, options);
-  const engine = engineClient({ fetch });
-  // The catalog, and Home's lists asked for now: they come over the network while the fonts load.
-  const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(fetch), sourceErrorLogger(engine.log)), engine.log));
-  warmHome(catalog, init.storage);
   // Development builds: one "perf:" line per burst of keys in the engine's log, as the DOM screens did.
   // A worker's frame timestamps use another clock origin than performance.now(): frames are stamped with
   // the same clock as the keys instead.
@@ -137,14 +134,15 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
     probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
   }
-  // A pack of atlases (fonts/atlas-pack.ts), read: undefined should it not read.
-  const readPack = (url: string) => scope.fetch(url).then((res) => (res.ok ? res.arrayBuffer() : undefined)).catch(() => undefined);
-  // Home's atlases, asked for by the prelude before this script was read (or here, without it).
-  const firstPack = await (scope.bootAtlases ?? readPack(init.files.atlases.first));
-  startup.mark('assets');
   // The faces drawn on a canvas register while the atlases load: neither waits for the other.
   // Home's canvas faces first; the families and the others with the later atlases, once Home is up.
   const registered = registerFonts(scope.fonts, init.files.fonts, FONT_WEIGHTS, makeFace, FIRST_CANVAS_FACES, false).then(() => startup.mark('fonts'));
+  // A pack of atlases (fonts/atlas-pack.ts), read: undefined should it not read.
+  const readPack = (url: string) => scope.fetch(url).then((res) => (res.ok ? res.arrayBuffer() : undefined)).catch(() => undefined);
+  // Home's atlases, as their own worker read them (host/worker-prelude.ts), or read here without it.
+  const fromPort = (port: MessagePort) => new Promise<ArrayBuffer | undefined>((resolve) => (port.onmessage = (event: MessageEvent<ArrayBuffer | null>) => resolve(event.data ?? undefined)));
+  const firstPack = await (init.atlasPort ? fromPort(init.atlasPort) : readPack(init.files.atlases.first));
+  startup.mark('assets');
   const canvasFonts = Object.entries(init.files.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine; each atlas ready as
   // it comes (fonts/atlas-binary.ts): its data made, its field one byte a pixel, both as the renderer takes

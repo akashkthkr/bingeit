@@ -5,6 +5,7 @@ import type { FilmStatus, SheetAnswer, StackedScreen, SurfaceEvent, ToWorker } f
 import { TvApp } from './App';
 import type { KeyHub } from './keys';
 import { startApp, type Shown, type WorkerScope } from './start';
+import { knowClock } from '../ui/shell/clock-text';
 
 export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<ToWorker>) => void) | null }): void {
   let keys: KeyHub | undefined;
@@ -27,7 +28,8 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
     });
   scope.onmessage = (event) => {
     const message = event.data;
-    if (message.type === 'init') {
+    if (message.type === 'clock') knowClock(message.reading);
+    else if (message.type === 'init') {
       void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, said, request, film: (key) => films()[key] ?? {} }).then((hub) => {
         keys = hub;
         for (const [code, up, pressed] of waiting.splice(0)) hub.press(code, up, pressed);

@@ -28,11 +28,13 @@ describe('startApp, a face that does not load', () => {
     const face = SDF_FACES.find((f) => !isLaterFace(f)) as (typeof SDF_FACES)[number];
     const glyphs = encodeAtlas({ chars: [{ id: 48, x: 0, y: 0, width: 2, height: 3, xoffset: 0, yoffset: 0, xadvance: 29 }], kernings: [], info: { size: 48 }, common: { scaleW: 4, scaleH: 2 }, distanceField: {} });
     const l8 = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
-    const bootAtlases = Promise.resolve(packFiles([[`${face.file}.glyphs`, glyphs], [`${face.file}.l8`, l8], [`${face.file}.tnum.glyphs`, glyphs]]).buffer);
+    const pack = packFiles([[`${face.file}.glyphs`, glyphs], [`${face.file}.l8`, l8], [`${face.file}.tnum.glyphs`, glyphs]]).buffer;
+    const s0 = vi.fn((url: string) => Promise.resolve(new Response(url === 'file:///first.pack' ? pack : '')));
     vi.mocked(loadFonts).mockClear();
-    const s = { postMessage: () => {}, requestAnimationFrame: () => {}, setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch: vi.fn(() => Promise.resolve(new Response(''))), bootAtlases };
+    const s = { postMessage: () => {}, requestAnimationFrame: () => {}, setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch: s0 };
     await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, () => <Text>x</Text>, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
-    const fonts = vi.mocked(loadFonts).mock.calls[0]?.[0] as unknown as Array<{ fontFamily: string; atlasUrl: string; atlasData: { chars: unknown[] }; atlasPixels(): { luminance: Uint8Array; width: number; height: number } }>;
+    // (The test before may still load its later faces, none: its call is not this one.)
+    const fonts = vi.mocked(loadFonts).mock.calls.map(([some]) => some).find((some) => some.length > 0) as unknown as Array<{ fontFamily: string; atlasUrl: string; atlasData: { chars: unknown[] }; atlasPixels(): { luminance: Uint8Array; width: number; height: number } }>;
     expect(fonts.map((f) => [f.fontFamily, f.atlasUrl])).toEqual([[face.name, `atlas:${face.file}`], [face.name + TABULAR, `atlas:${face.file}`]]);
     expect(fonts[0]?.atlasData.chars).toHaveLength(1);
     const pixels = fonts[0]?.atlasPixels();
