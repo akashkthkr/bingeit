@@ -15,6 +15,8 @@ export interface BootFiles {
   /** The atlases' pack. */
   pack: string;
   dev: boolean;
+  /** The engine's Tizen app id: launched now, so it answers by the time Home is drawn. */
+  service?: string;
 }
 
 export interface BootedWorker {
@@ -40,7 +42,7 @@ export interface BootWindow {
   URL: { createObjectURL(blob: Blob): string };
   XMLHttpRequest: new () => unknown;
   Worker: new (url: string) => BootedWorker;
-  tizen?: unknown;
+  tizen?: { application?: { launch(id: string, ok: () => void, fail: () => void): void } };
 }
 
 /** The page's storage, item by item. */
@@ -62,6 +64,15 @@ export async function workerFrom(url: string, win: Pick<BootWindow, 'URL' | 'XML
 }
 
 export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Booted> {
+  // The engine first: it takes ~1.5 s to answer, which the launch screen waits for. The app's script
+  // launches it again, which does nothing once it runs.
+  if (files.service) {
+    try {
+      win.tizen?.application?.launch(files.service, () => {}, () => {});
+    } catch {
+      // the app's script tries again
+    }
+  }
   const xhr = () => new win.XMLHttpRequest() as Xhr;
   const [worker, fonts, atlasPack] = await Promise.all([workerFrom(files.worker, win), fontUrls(files.fonts, xhr, (blob) => win.URL.createObjectURL(blob)), readBlob(files.pack, xhr)]);
   const heard: Array<MessageEvent<ToHost>> = [];

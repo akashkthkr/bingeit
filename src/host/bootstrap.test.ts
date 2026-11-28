@@ -68,10 +68,16 @@ describe('bootstrap', () => {
     expect(removed).toHaveBeenCalled();
   });
 
-  it('starts without the atlases should their pack not read, and reads posters itself on the TV', async () => {
+  it('starts without the atlases should their pack not read, and reads posters itself on the TV, where it launches the engine first', async () => {
     const { win, posted } = page(['./assets/atlases.pack']);
-    win.tizen = {};
-    await bootstrap(win, { worker: './w.js', fonts: {}, pack: './assets/atlases.pack', dev: false });
+    const launch = vi.fn();
+    win.tizen = { application: { launch } };
+    await bootstrap(win, { worker: './w.js', fonts: {}, pack: './assets/atlases.pack', dev: false, service: 'BingeItWGL.Engine' });
+    expect(launch).toHaveBeenCalledWith('BingeItWGL.Engine', expect.any(Function), expect.any(Function));
+    launch.mock.calls[0]?.[1](); // launched, or failed: nothing to do
+    launch.mock.calls[0]?.[2]();
+    win.tizen = { application: { launch: () => { throw new Error('not allowed'); } } };
+    await bootstrap(win, { worker: './w.js', fonts: {}, pack: './assets/atlases.pack', dev: false, service: 'BingeItWGL.Engine' }); // the app's script tries again
     expect(posted[0]?.message).toMatchObject({ atlases: {}, imagesThroughEngine: false, dev: false });
     expect('atlasPack' in (posted[0]?.message as object)).toBe(false);
   });

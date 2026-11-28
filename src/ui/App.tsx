@@ -103,6 +103,9 @@ export function App(props: AppProps) {
   const longest = setTimeout(() => setHomeReady(true), SPLASH_MAX_MS);
   let fade: ReturnType<typeof setTimeout> | undefined;
   props.startup?.mark('app');
+  // The WebGL build: Home's first row may be there before the engine answers (the worker starts with the
+  // page, the engine is launched by it): heard from the start, not only by Home's screen once it is shown.
+  if (props.surface) onCleanup(props.surface.on((event) => event.type === 'ready' && setHomeReady(true)));
   createEffect(() => homeReady() && props.startup?.mark('home'));
   createEffect(() => !health.loading && props.startup?.mark('engine'));
   createEffect(() => {

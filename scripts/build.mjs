@@ -66,6 +66,7 @@ if (gl) {
     fonts: { [FONT.body]: one(/^Manrope-[\w-]+\.woff2$/, 'Manrope'), [FONT.display]: one(/^BricolageGrotesque-[\w-]+\.woff2$/, 'Bricolage'), [FONT.logo]: one(/^Fraunces-(?!Italic)[\w-]+\.woff2$/, 'Fraunces'), [FONT.logoItalic]: one(/^Fraunces-Italic-[\w-]+\.woff2$/, 'Fraunces Italic') },
     pack: './assets/atlases.pack',
     dev,
+    service: `${identity.package}.Engine`,
   };
   const bundled = await esbuild({ stdin: { contents: `import { bootstrap } from './src/host/bootstrap'; window.bootSurface = bootstrap(window, ${JSON.stringify(files)});`, resolveDir: '.', loader: 'ts' }, bundle: true, write: false, format: 'iife', target: 'chrome85', minify: true, logLevel: 'warning' });
   boot = bundled.outputFiles[0].text.trim();
