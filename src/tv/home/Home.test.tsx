@@ -8,7 +8,7 @@ import { Keys, createKeyHub } from '../keys';
 import { renderTv, screenText } from '../testing/render';
 import { Home, type HomeProps } from './Home';
 import { Rows } from './Rows';
-import { createReady } from './Wide';
+import { createReady, widen } from './Wide';
 
 const card = (id: string, extra: Partial<TitleCard> = {}): TitleCard => ({ id, kind: 'movie', name: `Title ${id}`, poster: `p/${id}`, background: `b/${id}`, ...extra });
 const RIGHT = 39;
@@ -122,6 +122,35 @@ describe('Home on the WebGL screens', () => {
     expect(full.alpha(false, 'a')).toBe(0); // ready, not widened
     expect(full.alpha(true, 'b')).toBe(0); // the next title's: not yet
     expect(full.alpha(true, undefined)).toBe(0);
+  });
+
+  it('opens on a picture that is ready, fades in one that comes late, and fades out as the tile closes', () => {
+    let turnEnds = () => {};
+    const picture = createReady((run) => (turnEnds = run));
+    expect(picture.fade(false)).toBe(widen);
+    picture.loaded({ src: 'a' }); // readied long before the tile opens
+    picture.opens();
+    expect([picture.alpha(true, 'a'), picture.fade(true)]).toEqual([1, false]); // there at once
+    picture.opens();
+    picture.loaded({ src: 'b' }); // the next title's, heard of within the turn it opened: it was ready
+    expect([picture.alpha(true, 'b'), picture.fade(true)]).toEqual([1, false]);
+    turnEnds();
+    picture.loaded({ src: 'c' }); // this one came after
+    expect([picture.alpha(true, 'c'), picture.fade(true)]).toEqual([1, { duration: 300 }]);
+    expect(picture.fade(false)).toBe(widen);
+  });
+
+  it('draws the poster again over a widened tile, to dissolve into its picture', async () => {
+    const { keys } = mount({}, { 'movie/top': [card('1'), { id: '2', kind: 'movie', name: 'No poster' }] });
+    await vi.advanceTimersByTimeAsync(REST_MS);
+    const posters = () => [...document.querySelectorAll('#app *')].filter((el) => /img:p\/1/.test(el.outerHTML.slice(0, el.outerHTML.indexOf('>')))).length;
+    expect(posters()).toBe(2); // the tile's, and the widened view's over it
+    keys.press(RIGHT, false);
+    await vi.advanceTimersByTimeAsync(REST_MS);
+    expect(posters()).toBe(1); // a title without a poster has none to dissolve
+    keys.press(LEFT, false);
+    await vi.advanceTimersByTimeAsync(REST_MS);
+    expect(posters()).toBe(2);
   });
 
   it('widens one tile of a long row, the tiles far off the screen simply placed', async () => {

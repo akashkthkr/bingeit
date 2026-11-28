@@ -2,10 +2,12 @@
 // What a tile shows widened to 16:9 at rest: the backdrop, a shade at its foot, the logo or name. One per
 // row, made once and moved to the tile that widens: tiles themselves stay posters, so a row is a third
 // of the nodes, and nothing is made at a rest. The widening is a reveal on the GPU: the backdrop is drawn
-// at its own scale and more of it is shown as the tile grows (cover, anchored left), never stretched,
-// while it fades in over the poster; its rounded corner travels with the edge.
+// at its own scale and more of it is shown as the tile grows (cover, anchored left), never stretched; its
+// rounded corner travels with the edge. The tile opens on its picture: a backdrop that is ready is whole
+// from the first frame, and the poster, drawn again on top, dissolves into it. Fading a ready picture in
+// showed an empty widened tile first, which reads as loading.
 import { Show, Text, View, type ElementNode } from '@solidtv/solid';
-import { createSignal } from 'solid-js';
+import { createEffect, createSignal, on } from 'solid-js';
 import { smallBackdrop } from '../../shared/catalog/backdrop';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { Progress } from '../../ui/browse/Tile';
@@ -39,10 +41,40 @@ export function wideImages(card: TitleCard, image: Image): { small: string | und
 }
 
 /** Whether a node's image is ready to draw: a node hears of its image whether or not it is showing it.
- * `alpha` is how much of the image to show: none until it is both wanted and ready. */
-export function createReady(): { alpha(wanted: boolean, src: string | undefined): number; loaded(node: Pick<ElementNode, 'src'>): void } {
+ * - `alpha` is how much of the image to show: none until it is both wanted and ready.
+ * - `fade` is how that changes: at once for an image that was ready when the tile opened (`opens`), a fade
+ *   for one that came after, and with the tile as it closes. An image already loaded is heard of within
+ *   the turn it is asked for, so one heard of after that turn (`later`) came late. */
+export function createReady(later: (run: () => void) => unknown = (run) => setTimeout(run, 0)): {
+  alpha(wanted: boolean, src: string | undefined): number;
+  fade(open: boolean): typeof widen | typeof sharpen | false;
+  opens(): void;
+  loaded(node: Pick<ElementNode, 'src'>): void;
+} {
   const [has, setHas] = createSignal<string | undefined>(undefined);
-  return { alpha: (wanted, src) => (wanted && src !== undefined && has() === src ? 1 : 0), loaded: (node) => void setHas(node.src as string) };
+  const [late, setLate] = createSignal(false);
+  let opening = false;
+  return {
+    alpha: (wanted, src) => (wanted && src !== undefined && has() === src ? 1 : 0),
+    fade: (open) => (!open ? widen : late() ? sharpen : false),
+    opens() {
+      opening = true;
+      setLate(false);
+      later(() => (opening = false));
+    },
+    loaded(node) {
+      setLate(!opening);
+      setHas(node.src as string);
+    },
+  };
+}
+
+/** A backdrop of the widened view, shown once it is both wanted and ready. */
+function Picture(props: { src: string | undefined; open: boolean; w: number }) {
+  const ready = createReady();
+  createEffect(on(() => props.open, (open) => open && ready.opens()));
+  // The transition before the alpha it governs: they are applied in this order.
+  return <View w={props.w} h={SIZE.tileHeight} src={props.src ?? ''} textureOptions={cover} borderRadius={R} transition={{ w: widen, alpha: ready.fade(props.open) }} alpha={ready.alpha(props.open, props.src)} onEvent={{ loaded: ready.loaded }} />;
 }
 
 export interface WideProps {
@@ -58,21 +90,27 @@ export interface WideProps {
 export function Wide(props: WideProps) {
   const w = () => (props.open ? SIZE.tileWideWidth : SIZE.tileWidth);
   const images = () => wideImages(props.card, props.image);
-  const full = createReady();
+  let poster: ElementNode | undefined;
+  createEffect(
+    on(
+      () => props.open,
+      (open) => {
+        if (!open || !props.card.poster) return;
+        // There by now: made with the card, before this runs.
+        const over = poster as ElementNode;
+        over.alpha = 1;
+        over.animate({ alpha: 0 }, widen).start();
+      },
+      { defer: true },
+    ),
+  );
   return (
     <View x={props.x} h={SIZE.tileHeight}>
-      {/* The small backdrop, there at once, under the full one: a widened tile is never part empty. */}
-      <View w={w()} h={SIZE.tileHeight} src={images().small ?? ''} textureOptions={cover} borderRadius={R} alpha={props.open ? 1 : 0} transition={{ w: widen, alpha: widen }} />
-      <View
-        w={w()}
-        h={SIZE.tileHeight}
-        src={images().backdrop ?? ''}
-        textureOptions={cover}
-        borderRadius={R}
-        alpha={full.alpha(props.open, images().backdrop)}
-        transition={{ w: widen, alpha: props.open ? sharpen : widen }}
-        onEvent={{ loaded: full.loaded }}
-      />
+      {/* The small backdrop, fetched ahead, under the full one: a widened tile is never part empty. */}
+      <Picture src={images().small} open={props.open} w={w()} />
+      <Picture src={images().backdrop} open={props.open} w={w()} />
+      {/* The poster again, over the picture, dissolving into it as the tile opens. */}
+      <Show when={props.card.poster}>{(src) => <View ref={(node) => (poster = node)} w={SIZE.tileWidth} h={SIZE.tileHeight} src={props.image(src())} borderRadius={R} alpha={0} />}</Show>
       <View y={SIZE.tileHeight * (1 - WIDE_SHADE)} w={w()} h={SIZE.tileHeight * WIDE_SHADE} alpha={props.open ? ALPHA.wideShade : 0} transition={{ w: widen, alpha: widen }}>
         <View w={w()} h={SIZE.tileHeight * WIDE_SHADE} colorTop={clear(COLOR.wideShade)} colorBottom={COLOR.wideShade} borderRadius={[0, 0, R, R]} transition={{ w: widen }} />
       </View>

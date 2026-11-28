@@ -179,6 +179,11 @@ whatever draws it: a key between rows making nodes (10-83 ms), the tree update a
 - **Fading an image in when it is ready.** A node hears its image has loaded whether or not it is showing
   it, as soon as the image is set. So the view records which image it has ready and shows it only when it
   is both wanted and ready (`createReady`), rather than animating on the event.
+- **A widened tile opens on its picture.** A backdrop that was ready when the tile opened is shown at once,
+  not faded in: a loaded image is heard of within the turn it is asked for, so `createReady` tells an image
+  that was there (`opens`, then `loaded` in the same turn) from one that came late, which fades in. The
+  poster is drawn again over the picture and dissolves into it. The transition is set before the alpha it
+  governs: the binding applies a node's properties in the order they are written.
 - **A worker profile on a laptop.** A debugger attached to the drawing worker (Chrome's protocol,
   `Target.setAutoAttach`) gives a CPU profile per burst of keys: the same proportions as the TV at a
   fiftieth of the cost, without the TV. Development builds expose the stage as `self.bingeit` for it.
