@@ -8,7 +8,11 @@ import { createHistory } from './history/history';
 import { createLibrary } from './library/library';
 import { createTrailerAvailability } from './trailer/availability';
 import { applyDesign } from './design/tokens';
+import { loadWhenStill } from './later-script';
 import { choosePlayer, type AvPlayApi } from './player/video-player';
+
+/** Samsung's web APIs (AVPlay among them), from the TV's own files. */
+export const WEBAPIS = '$WEBAPIS/webapis/webapis.js';
 import { reportingCatalog, sourceErrorLogger } from './reporting';
 import { longTasksOf, startFrameProbe } from './perf/frame-probe';
 import { muteTv, startDevRemote, type TvAudio } from './remote/dev-remote';
@@ -32,7 +36,9 @@ export function boot(surface?: Surface, startup?: Startup): void {
   window.addEventListener('error', (event) => engine.log(`ui error: ${event.message}`));
   window.addEventListener('unhandledrejection', (event) => engine.log(`ui rejection: ${String((event as PromiseRejectionEvent).reason)}`));
   const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(engine.log)), engine.log));
-  const createPlayer = choosePlayer.bind(null, tv.webapis, document);
+  // Samsung's player API, as it is when a film starts: the WebGL build's page reads it after Home is up.
+  const createPlayer = choosePlayer.bind(null, tv, document);
+  if (surface && tv.tizen && !tv.webapis) loadWhenStill(document, WEBAPIS);
   const start = () => connect(deps);
   const fetchText = textFetcher(deps.fetch);
   const history = createHistory(window.localStorage);
@@ -53,10 +59,10 @@ export function boot(surface?: Surface, startup?: Startup): void {
     }
   }
 
-  // The launch screen the page's HTML drew before any script ran (scripts/build.mjs) gives way to the app's
-  // own, the same, in this same task: no frame is drawn between.
-  document.getElementById('boot-splash')?.remove();
+  // The launch screen the page's HTML drew before any script ran (scripts/build.mjs): the app keeps it, and
+  // fades it out when Home is ready (App's `bootSplash`).
+  const bootSplash = document.getElementById('boot-splash') ?? undefined;
   // Since when it has been on the screen (the page's first frame, noted by its loader).
   const bootFrame = (window as { bootFrame?: number }).bootFrame;
-  render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} surface={surface} startup={import.meta.env.BINGEIT_DEV ? startup : undefined} splashShownMs={bootFrame === undefined ? 0 : performance.now() - bootFrame} />, document.getElementById('root') as HTMLElement);
+  render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} surface={surface} startup={import.meta.env.BINGEIT_DEV ? startup : undefined} splashShownMs={bootFrame === undefined ? 0 : performance.now() - bootFrame} bootSplash={bootSplash} />, document.getElementById('root') as HTMLElement);
 }

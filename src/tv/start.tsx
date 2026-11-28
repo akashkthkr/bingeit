@@ -184,6 +184,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   let homeShown!: () => void;
   const shown = new Promise<void>((resolve) => (homeShown = resolve));
   const firstScreenIn = shown.then(() => settled(stage.txManager as LoadingTextures | undefined, scope.requestAnimationFrame.bind(scope), scope.setTimeout.bind(scope)));
+  void firstScreenIn.then(() => scope.postMessage({ type: 'settled' }));
   let drawable = false;
   let readyHeld = false;
   const send = (message: ToHost) => {

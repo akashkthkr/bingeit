@@ -32,6 +32,8 @@ export interface Surface {
   film(key: string, status: Partial<FilmStatus>): void;
   /** Something to say over the worker's screens, as one of its own messages. */
   say(text: string): void;
+  /** When the page's loader showed Home itself, before the app's script took over (bootstrap.ts), if it did. */
+  revealedAt?: number | undefined;
 }
 
 export function startHost(deps: HostDeps): Surface {
@@ -91,7 +93,15 @@ export function startHost(deps: HostDeps): Surface {
     worker.postMessage({ type: 'show', screen: shown ?? null, keys, ...storage });
     deps.canvas.style.visibility = shown === undefined ? 'hidden' : 'visible';
   };
+  const revealedAt = deps.booted.revealedAt();
+  // Home shown already: the worker has the tabs, with the remote, until the app's screens say otherwise.
+  if (revealedAt !== undefined) {
+    shown = { kind: 'tabs' };
+    keys = true;
+    deps.canvas.style.visibility = 'visible';
+  }
   return {
+    revealedAt,
     show(screen, hasKeys) {
       shown = screen;
       keys = hasKeys;

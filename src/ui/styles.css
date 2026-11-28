@@ -382,7 +382,9 @@ img.fade.still { transition: none; }
 
 /* Launch screen: the logo and tagline while Home loads */
 .splash { position: absolute; inset: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px;
-  background: radial-gradient(80% 80% at 50% 45%, #1b1826, var(--bg)); transition: opacity 500ms ease-out; }
+  background: radial-gradient(80% 80% at 50% 45%, #1b1826, var(--bg)); transition: opacity 500ms ease-out;
+  /* A layer of its own from the first frame: its fade then costs no new painting (it was painted anew). */
+  will-change: opacity; }
 .splash.gone { opacity: 0; pointer-events: none; }
 .splash .word.big { font-size: 150px; }
 .tagline { font-family: Fraunces, Georgia, serif; font-style: italic; font-weight: 900; font-size: 40px; color: var(--muted); letter-spacing: 0.5px; }

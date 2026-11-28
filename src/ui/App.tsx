@@ -84,6 +84,10 @@ export interface AppProps {
   autoplayTrailers?: boolean;
   /** How long the launch screen has been on the screen already (the page's own, drawn before any script). */
   splashShownMs?: number;
+  /** The launch screen the page's HTML drew before any script ran: kept and faded out, not drawn again. Drawn
+   * again, the same, it was painted anew on the TV (a full screen of gradient and big type, in software: ~1 s
+   * of two threads' time while the worker started; traced 2026-11-28). */
+  bootSplash?: HTMLElement | undefined;
 }
 
 export function App(props: AppProps) {
@@ -99,9 +103,11 @@ export function App(props: AppProps) {
   // The launch screen: at least SPLASH_MS, until the engine answers (the page's own screens need it) and
   // until Home has its first row to show (or SPLASH_MAX_MS, should the lists not come); then a fade; then
   // gone. Home filling in piece by piece is not seen.
-  const [splash, setSplash] = createSignal<'on' | 'leaving' | 'gone'>('on');
+  // The WebGL build's loader may have shown Home already (host/bootstrap.ts): no launch screen then.
+  const revealedAt = props.surface?.revealedAt;
+  const [splash, setSplash] = createSignal<'on' | 'leaving' | 'gone'>(revealedAt === undefined ? 'on' : 'gone');
   const [minimumShown, setMinimumShown] = createSignal(false);
-  const [homeReady, setHomeReady] = createSignal(false);
+  const [homeReady, setHomeReady] = createSignal(revealedAt !== undefined);
   // At least SPLASH_MS on the screen in all, counted from when the page itself first drew it.
   const minimum = setTimeout(() => setMinimumShown(true), Math.max(0, SPLASH_MS - (props.splashShownMs ?? 0)));
   const longest = setTimeout(() => setHomeReady(true), SPLASH_MAX_MS);
@@ -110,7 +116,19 @@ export function App(props: AppProps) {
   // The WebGL build: Home's first row may be there before the engine answers (the worker starts with the
   // page, the engine is launched by it): heard from the start, not only by Home's screen once it is shown.
   if (props.surface) onCleanup(props.surface.on((event) => event.type === 'ready' && setHomeReady(true)));
-  createEffect(() => homeReady() && props.startup?.mark('home'));
+  createEffect(() => {
+    // (Shown by the loader, it fades and goes there.)
+    const boot = revealedAt === undefined ? props.bootSplash : undefined;
+    if (!boot) return;
+    boot.classList.toggle('gone', splash() !== 'on');
+    if (splash() === 'gone') boot.remove();
+  });
+  if (revealedAt !== undefined) {
+    props.startup?.mark('home', revealedAt);
+    props.startup?.mark('shown', revealedAt);
+    props.startup?.report(props.engine.log);
+  }
+  createEffect(() => homeReady() && revealedAt === undefined && props.startup?.mark('home'));
   createEffect(() => !health.loading && props.startup?.mark('engine'));
   createEffect(() => {
     // The WebGL build's Home is the worker's and needs no engine (only a trailer or a film does): it is shown
@@ -528,7 +546,7 @@ export function App(props: AppProps) {
         </Match>
       </Switch>
       <Toast toasts={toasts} />
-      <Show when={splash() !== 'gone'}>
+      <Show when={splash() !== 'gone' && !props.bootSplash}>
         <Splash leaving={splash() === 'leaving'} />
       </Show>
     </Trailers.Provider>

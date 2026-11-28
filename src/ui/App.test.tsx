@@ -112,6 +112,37 @@ describe('App', () => {
     expect(screen.getByTestId('preview-spot').querySelector('iframe')?.getAttribute('src')).toContain('/trailer.html?mode=kept');
   });
 
+  it('draws no launch screen when the page\'s loader showed Home already, and times starting from then', async () => {
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn(() => () => {}), revealedAt: 1234 };
+    const startup = { mark: vi.fn(), report: vi.fn() };
+    const boot = document.createElement('div');
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} startup={startup} bootSplash={boot} />);
+    expect(screen.queryByTestId('splash')).toBeNull();
+    expect(startup.mark).toHaveBeenCalledWith('shown', 1234);
+    expect(startup.report).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
+    expect(boot.classList.contains('gone')).toBe(false); // the loader's to fade, not the app's
+    expect(surface.show).toHaveBeenCalledWith({ kind: 'tabs' }, true);
+  });
+
+  it('keeps the launch screen the page drew, fades it out once Home is ready, then removes it', async () => {
+    const listeners: Array<(event: SurfaceEvent) => void> = [];
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => {})) };
+    const boot = document.createElement('div');
+    boot.className = 'splash';
+    document.body.append(boot);
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} bootSplash={boot} />);
+    expect(screen.queryByTestId('splash')).toBeNull(); // not drawn again
+    await vi.advanceTimersByTimeAsync(SPLASH_MS);
+    expect(boot.classList.contains('gone')).toBe(false);
+    [...listeners].forEach((listener) => listener({ type: 'ready' }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(boot.classList.contains('gone')).toBe(true);
+    expect(boot.isConnected).toBe(true); // fading
+    await vi.advanceTimersByTimeAsync(600);
+    expect(boot.isConnected).toBe(false);
+  });
+
   it('in the WebGL build, leaves Home to the canvas under the page and acts on what happens there', async () => {
     const listeners: Array<(event: SurfaceEvent) => void> = [];
     // As the host does: those listening when it happens hear it, and a screen that is gone no longer listens.

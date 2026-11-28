@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SCRIPT_MAX_MS, SCRIPT_STILL_MS } from './later-script';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -39,6 +40,25 @@ describe('screens entry point', () => {
     expect(frame).not.toHaveBeenCalled();
   });
 
+  it('over the WebGL screens on the TV, reads Samsung\'s player API once the remote is still, unless it is there', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<div id="root"></div>';
+    document.head.innerHTML = '';
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    vi.stubGlobal('tizen', { tvinputdevice: { registerKey: vi.fn() }, application: { launch: vi.fn() } });
+    const { boot, WEBAPIS } = await import('./boot');
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn(() => () => {}) };
+    boot(surface as never);
+    await vi.advanceTimersByTimeAsync(SCRIPT_STILL_MS);
+    expect([...document.head.querySelectorAll('script')].map((s) => s.getAttribute('src'))).toContain(WEBAPIS);
+    document.head.innerHTML = '';
+    vi.stubGlobal('webapis', { avplay: {} });
+    boot(surface as never);
+    await vi.advanceTimersByTimeAsync(SCRIPT_MAX_MS);
+    expect(document.head.querySelectorAll('script')).toHaveLength(0);
+    vi.useRealTimers();
+  });
+
   it('renders the app, registers media keys and starts connecting', async () => {
     document.body.innerHTML = '<div id="root"><div id="boot-splash" class="splash"></div></div>'; // as the page's HTML holds it
     vi.stubGlobal('bootFrame', performance.now() - 5000); // on the screen a while already: its minimum is up
@@ -47,8 +67,9 @@ describe('screens entry point', () => {
     vi.stubGlobal('tizen', { tvinputdevice: { registerKey }, application: { launch } });
     vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
     await import('./main');
-    expect(document.querySelector('#root [data-testid="splash"]')?.textContent).toContain('Keep watching');
-    expect(document.getElementById('boot-splash')).toBeNull(); // the app's own took its place
+    // The launch screen the page drew is kept, not drawn again: one, until Home is ready.
+    expect(document.querySelectorAll('#root .splash')).toHaveLength(1);
+    expect(document.getElementById('boot-splash')).not.toBeNull();
     expect(registerKey).toHaveBeenCalled();
     expect(launch).toHaveBeenCalled();
     window.dispatchEvent(new ErrorEvent('error', { message: 'boom' }));

@@ -200,7 +200,9 @@ export function createHtmlVideoPlayer(video: HTMLVideoElement): VideoPlayer {
 }
 
 /** Samsung's player on the TV; a <video> element in a desktop browser during development. */
-export function choosePlayer(webapis: { avplay?: AvPlayApi } | undefined, doc: Document): VideoPlayer {
+/** `tv`: where Samsung's web APIs are, read when a film starts (the WebGL build's page reads them late). */
+export function choosePlayer(tv: { webapis?: { avplay?: AvPlayApi } | undefined }, doc: Document): VideoPlayer {
+  const webapis = tv.webapis;
   if (webapis?.avplay) return createAvPlayer(webapis.avplay);
   const video = doc.createElement('video');
   video.className = 'fallback-video';

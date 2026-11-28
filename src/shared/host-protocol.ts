@@ -286,6 +286,9 @@ export interface PreviewSpot {
 }
 
 export type SurfaceEvent =
+  // Home's first screen has its pictures (images/prepare.ts: settled): the page's own scripts are read then,
+  // so their first frame does not wait behind those pictures' copies to the GPU (scripts/boot-splash.mjs).
+  | { type: 'settled' }
   | { type: 'open'; card: TitleCard }
   | { type: 'resume'; card: TitleCard }
   | { type: 'ready' }

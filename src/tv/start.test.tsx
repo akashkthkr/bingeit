@@ -68,7 +68,8 @@ describe('startApp', () => {
   });
 
   it('takes the fonts and atlases when the page sends them after the start, and shows Home should a face not load', async () => {
-    const { s, sent } = scope();
+    const scopeFrames = scope();
+    const { s, sent } = scopeFrames;
     // The tabular twin is made here from the face's data, which does not read: the face fails.
     s.fetch.mockImplementation(() => Promise.reject(new Error('unreadable')));
     let came: (assets: AssetsMessage) => void = () => {};
@@ -82,6 +83,12 @@ describe('startApp', () => {
     came({ type: 'assets', fonts: {}, atlases: { 'manrope-700.png': 'blob:png', 'manrope-700.json': 'blob:json' } });
     await started;
     await vi.waitFor(() => expect(sent).toContainEqual({ type: 'ready' })); // Home is shown all the same
+    // Two frames on, nothing left loading (no textures here): its first screen is settled.
+    const { frames } = scopeFrames;
+    frames.splice(0).forEach((f) => f(0));
+    await Promise.resolve();
+    frames.splice(0).forEach((f) => f(0));
+    await vi.waitFor(() => expect(sent).toContainEqual({ type: 'settled' }));
   });
 
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {

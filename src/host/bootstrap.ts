@@ -5,11 +5,21 @@
 // (`init`) at once, then the fonts and the atlas pack once read (`assets`), and keeps what it says until
 // the app's script listens (host.ts takes it over).
 import type { AssetsMessage, InitMessage, ToHost } from '../shared/host-protocol';
+import { actionFor } from '../ui/remote/keys';
 import { fontUrls, readBlob, type Xhr } from './fonts';
+
+/** The launch screen fades out over this long (styles.css: .splash), then goes. */
+export const SPLASH_FADE_MS = 500;
+/** The page's own scripts are read by then at the latest. */
+export const PAGE_SCRIPTS_MAX_MS = 6000;
+/** And this long after Home is shown at the latest: its first pictures are on the GPU by then (~0.5 s on
+ * the TV), and opening a title waits for the page's scripts. */
+export const PAGE_AFTER_HOME_MS = 1000;
 
 export interface BootFiles {
   /** The worker's script (a file of the package). */
   worker: string;
+
   /** Each font family's file. */
   fonts: Record<string, string>;
   /** The atlases' pack. */
@@ -29,16 +39,25 @@ export interface Booted {
   worker: BootedWorker;
   /** The storage it was started with, as sent. */
   storage: string;
-  /** Stops keeping what the worker says, and hands over what it has said so far. */
+  /** Stops keeping what the worker says (and forwarding the remote), and hands over what it has said so far. */
   release(): Array<MessageEvent<ToHost>>;
+  /**
+   * Resolves once the page's own scripts may be read: Home's first screen has its pictures, or Home has been
+   * shown PAGE_AFTER_HOME_MS, or it was released, or PAGE_SCRIPTS_MAX_MS have gone by (should the worker never
+   * be ready, the page still comes to say so).
+   */
+  pageMay: Promise<void>;
+  /** When Home was shown, on the page's clock, should it have been before the app's script took over. */
+  revealedAt(): number | undefined;
 }
 
 export interface BootWindow {
-  document: { getElementById(id: string): unknown };
+  document: { getElementById(id: string): unknown; addEventListener(type: string, listener: (event: Event) => void): void; removeEventListener(type: string, listener: (event: Event) => void): void };
   localStorage: Storage;
   innerWidth: number;
   innerHeight: number;
-  performance: { timeOrigin: number };
+  performance: { timeOrigin: number; now(): number };
+  setTimeout(handler: () => void, ms: number): unknown;
   URL: { createObjectURL(blob: Blob): string };
   XMLHttpRequest: new () => unknown;
   Worker: new (url: string) => BootedWorker;
@@ -74,14 +93,43 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     }
   }
   const xhr = () => new win.XMLHttpRequest() as Xhr;
-  // The fonts and the pack are read while the worker is made and starts: it gets the canvas at once, and
-  // them when they are read (InitMessage.assetsFollow). Reading the pack held the canvas back ~0.6 s.
-  const assets = Promise.all([fontUrls(files.fonts, xhr, (blob) => win.URL.createObjectURL(blob)), readBlob(files.pack, xhr)]);
+  // The worker's script first: the pack (8.6 MB) took the page's thread ~0.4 s as it came in, which held
+  // the worker back when read alongside. The fonts and the pack are read while the worker starts: it gets
+  // the canvas at once, and them when they are read (InitMessage.assetsFollow).
   const worker = await workerFrom(files.worker, win);
-  const heard: Array<MessageEvent<ToHost>> = [];
-  const keep = (event: MessageEvent<ToHost>) => void heard.push(event);
-  worker.addEventListener('message', keep);
+  const assets = Promise.all([fontUrls(files.fonts, xhr, (blob) => win.URL.createObjectURL(blob)), readBlob(files.pack, xhr)]);
   const canvas = win.document.getElementById('screen') as { transferControlToOffscreen(): OffscreenCanvas; style: { visibility: string } };
+  // Home is shown from here the moment the worker has it ready, and the remote goes to it, before the app's
+  // script is read (that script then takes over: host.ts). Waiting for it, Home waited for the page's script.
+  let may!: () => void;
+  const pageMay = new Promise<void>((resolve) => (may = resolve));
+  win.setTimeout(() => may(), PAGE_SCRIPTS_MAX_MS);
+  let revealedAt: number | undefined;
+  const forward = (up: boolean) => (event: Event) => {
+    const keyCode = (event as KeyboardEvent).keyCode;
+    if (actionFor({ keyCode }) !== undefined) event.preventDefault();
+    worker.postMessage({ type: 'key', keyCode, up, pressed: win.performance.timeOrigin + event.timeStamp });
+  };
+  const down = forward(false);
+  const up = forward(true);
+  const reveal = () => {
+    revealedAt = win.performance.now();
+    worker.postMessage({ type: 'show', screen: { kind: 'tabs' }, keys: true });
+    canvas.style.visibility = 'visible';
+    const splash = win.document.getElementById('boot-splash') as { classList: { add(name: string): void }; remove(): void } | null;
+    splash?.classList.add('gone');
+    win.setTimeout(() => splash?.remove(), SPLASH_FADE_MS);
+    win.document.addEventListener('keydown', down);
+    win.document.addEventListener('keyup', up);
+    win.setTimeout(() => may(), PAGE_AFTER_HOME_MS);
+  };
+  const heard: Array<MessageEvent<ToHost>> = [];
+  const keep = (event: MessageEvent<ToHost>) => {
+    heard.push(event);
+    if (event.data.type === 'settled') may();
+    if (event.data.type === 'ready' && revealedAt === undefined) reveal();
+  };
+  worker.addEventListener('message', keep);
   const offscreen = canvas.transferControlToOffscreen();
   canvas.style.visibility = 'hidden';
   const storage = snapshot(win.localStorage);
@@ -106,7 +154,12 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     storage: JSON.stringify(storage),
     release() {
       worker.removeEventListener('message', keep);
+      win.document.removeEventListener('keydown', down);
+      win.document.removeEventListener('keyup', up);
+      may();
       return heard.splice(0);
     },
+    pageMay,
+    revealedAt: () => revealedAt,
   };
 }

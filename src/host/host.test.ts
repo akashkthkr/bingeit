@@ -4,7 +4,7 @@ import { snapshot, type Booted } from './bootstrap';
 import { startHost } from './host';
 
 /** A worker the page's HTML started, which said `early` before the app's script listened. */
-const started = (worker: Booted['worker'], early: Array<MessageEvent<ToHost>> = []): Booted => ({ worker, storage: JSON.stringify(snapshot(localStorage)), release: () => early.splice(0) });
+const started = (worker: Booted['worker'], early: Array<MessageEvent<ToHost>> = [], revealedAt?: number): Booted => ({ worker, storage: JSON.stringify(snapshot(localStorage)), release: () => early.splice(0), pageMay: Promise.resolve(), revealedAt: () => revealedAt });
 
 function fakeWorker() {
   const sent: Array<{ message: ToWorker; transfer?: Transferable[] }> = [];
@@ -31,6 +31,17 @@ describe('startHost', () => {
     expect(heard).toEqual([]);
     await new Promise((r) => setTimeout(r, 0));
     expect(heard).toEqual(['ready', 'back']);
+  });
+
+  it('takes over a Home the page\'s loader already showed: the remote stays the worker\'s, the canvas shown', () => {
+    const { sent, worker } = fakeWorker();
+    const keys = new EventTarget();
+    const canvas = { style: { visibility: 'hidden' } };
+    const surface = startHost({ canvas, booted: started(worker, [], 1234), keys, storage: localStorage });
+    expect(surface.revealedAt).toBe(1234);
+    expect(canvas.style.visibility).toBe('visible');
+    keys.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 40 }));
+    expect(sent.at(-1)?.message).toMatchObject({ type: 'key', keyCode: 40, up: false });
   });
 
   it('forwards the remote only while focus is in a screen the worker draws, keeping the app\'s keys from the page', () => {

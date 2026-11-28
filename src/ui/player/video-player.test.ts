@@ -191,9 +191,9 @@ describe('createHtmlVideoPlayer (<video> fallback)', () => {
 describe('choosePlayer', () => {
   it('uses AVPlay on a TV and a <video> element elsewhere', async () => {
     const api = fakeAvPlay();
-    await choosePlayer({ avplay: api }, document).open('u');
+    await choosePlayer({ webapis: { avplay: api } }, document).open('u');
     expect(api.open).toHaveBeenCalledWith('u');
-    choosePlayer(undefined, document);
+    choosePlayer({}, document);
     expect(document.body.firstElementChild?.className).toBe('fallback-video');
   });
 });

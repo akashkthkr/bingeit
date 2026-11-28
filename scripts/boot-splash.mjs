@@ -29,7 +29,9 @@ export async function withBootSplash(html, assetsDir, boot = '') {
   const splash = readFileSync('src/ui/shell/splash.html', 'utf8').trim().replace('<div class="splash"', '<div id="boot-splash" class="splash"');
   // Every script the page had, in order, loaded after the first frame (dynamic scripts not async run in order).
   const scripts = [...html.matchAll(/\s*<script (?:defer )?src="([^"]+)"><\/script>/g)];
-  const sources = scripts.map((m) => m[1]);
+  // The WebGL build reads Samsung's webapis.js later, when the page is still (boot.tsx): only playing a film
+  // needs it, and reading it held the page's thread 356 ms just after Home appeared (traced on the TV).
+  const sources = scripts.map((m) => m[1]).filter((src) => !boot || !src.includes('webapis'));
   let page = html;
   for (const m of scripts) page = page.replace(m[0], '');
   // It notes when that frame came (window.bootFrame): the app's starting steps include it (main.gl.tsx).
@@ -38,7 +40,10 @@ export async function withBootSplash(html, assetsDir, boot = '') {
   // are asked for once it has handed the worker its start: reading them takes the page's thread, which the
   // start's replies (the files it reads, making the worker) wait for.
   const load = `function(){${JSON.stringify(sources)}.forEach(function(src){var s=document.createElement('script');s.src=src;s.async=false;document.head.appendChild(s);});}`;
-  const loader = `<script>${boot}requestAnimationFrame(function(){window.bootFrame=performance.now();var load=${load};if(window.bootSurface)window.bootSurface.then(load,load);else setTimeout(load,0);});</script>`;
+  // In the WebGL build they are asked for once Home is shown and its first screen has its pictures
+  // (bootstrap.ts: `pageMay`): read before, they took the TV's CPU from the worker's own start and Home came
+  // ~0.8 s later (measured 2026-11-28); the loader shows Home and hands it the remote meanwhile.
+  const loader = `<script>${boot}requestAnimationFrame(function(){window.bootFrame=performance.now();var load=${load};if(window.bootSurface)window.bootSurface.then(function(b){return b.pageMay}).then(load,load);else setTimeout(load,0);});</script>`;
   return page
     .replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">${splash}</div>`)
