@@ -1,6 +1,6 @@
 /** @jsxImportSource @solidtv/solid */
 // Movies, TV or Anime on the WebGL screens (the DOM's FilterTab): filter chips above the rows; while
-// filtering, the matches as a grid. A chip's choices open as a sheet on the page (`ask`).
+// filtering, the matches as a grid. A chip's choices open as a sheet over the tab (`ask`).
 import { Text, View } from '@solidtv/solid';
 import { createMemo, createSignal } from 'solid-js';
 import type { Catalog, Kind, TitleCard } from '../../shared/catalog/catalog';
@@ -16,7 +16,7 @@ import { Chips } from './Chips';
 export interface KindTabProps extends Pick<RowsProps, 'progressOf' | 'badgesOf' | 'image' | 'prepare' | 'enabled' | 'onReady' | 'onPreview' | 'onOpen' | 'onUp'> {
   catalog: Pick<Catalog, 'list' | 'person'>;
   kind: Kind;
-  /** Offers a chip's choices on the page; resolves with the one picked, or nothing when it was closed. */
+  /** Offers a chip's choices in a sheet; resolves with the one picked, or nothing when it was closed. */
   ask(sheet: SheetAsk): Promise<SheetAnswer | undefined>;
 }
 

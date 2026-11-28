@@ -11,9 +11,9 @@ import { MetaLine } from '../home/Hero';
 import type { Hint } from '../images/hint';
 import { Paragraph } from '../Paragraph';
 import { sized } from '../sized';
-import { lineY, normalLineHeight, textStyle } from '../text';
+import { lineY, linesOf, normalLineHeight, textStyle } from '../text';
 import { playMark } from './drawn';
-import { NAME_LINE, infoLayout, linesOf, logoBox } from './layout';
+import { NAME_LINE, infoLayout, logoBox } from './layout';
 
 /** A button grows a little when focused (the CSS: scale 1.05 over 120 ms). */
 const GROW = { scale: 1.05, duration: 120 };

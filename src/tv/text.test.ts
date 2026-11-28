@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TYPE } from '../ui/design/tokens';
-import { ascent, baselineRow, drawnLineHeight, layoutUnit, lineRuns, lineY, normalLineHeight, textStyle, twoLines } from './text';
+import { ascent, baselineRow, drawnLineHeight, layoutUnit, lineRuns, lineY, linesOf, normalLineHeight, textStyle, twoLines } from './text';
 
 describe('textStyle', () => {
   it('draws from the atlas of the family, weight and optical size', () => {
@@ -63,5 +63,9 @@ describe('textStyle', () => {
     expect([upper.from, upper.to, lower.from, lower.to]).toEqual([28 - 38, 74.5, 74.5, 141 + 38]);
     expect(lineRuns(TYPE.desc, 0, 2).runs).toHaveLength(1);
     expect(lineRuns(TYPE.desc, 0, 0).runs).toHaveLength(1); // before it is laid out: as one line
+  });
+
+  it('counts a text\'s lines from its height once laid out', () => {
+    expect([linesOf(152, 38), linesOf(37, 38), linesOf(0, 38)]).toEqual([4, 1, 1]);
   });
 });

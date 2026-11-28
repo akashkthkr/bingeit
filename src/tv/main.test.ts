@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { SurfaceEvent } from '../shared/host-protocol';
 import type { PageLink } from './start';
 
 const press = vi.fn();
@@ -44,13 +45,13 @@ describe('the worker entry', () => {
     expect(link.previewing()).toBe(false);
     send({ type: 'previewing', on: true });
     expect(link.previewing()).toBe(true);
-    // Something is asked of the page (a sheet of choices), and its answer (or its closing) comes back.
-    const sheet = { title: 'Genre', sub: '', options: [], current: null };
-    const first = link.request({ type: 'sheet', sheet });
-    expect(scope.postMessage).toHaveBeenCalledWith({ type: 'sheet', sheet });
-    send({ type: 'answer', answer: { picked: 'Drama' } });
-    expect(await first).toEqual({ picked: 'Drama' });
-    const second = link.request({ type: 'sheet', sheet });
+    // Something is asked of the page (the full trailer), and its answer (or its closing) comes back.
+    const trailer: SurfaceEvent = { type: 'trailer', title: { id: 'tt1', kind: 'movie', name: 'Dune', genres: [], cast: [], episodes: [] }, playLabel: 'Play the film' };
+    const first = link.request(trailer);
+    expect(scope.postMessage).toHaveBeenCalledWith(trailer);
+    send({ type: 'answer', answer: { picked: 'play' } });
+    expect(await first).toEqual({ picked: 'play' });
+    const second = link.request(trailer);
     send({ type: 'answer' });
     expect(await second).toBeUndefined();
     send({ type: 'answer' }); // none asked: ignored

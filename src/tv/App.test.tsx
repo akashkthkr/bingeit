@@ -1,24 +1,25 @@
 /** @jsxImportSource @solidtv/solid */
+import type { ElementNode } from '@solidtv/solid';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SurfaceEvent, TitleScreen } from '../shared/host-protocol';
 import { TvApp } from './App';
 import { Keys, createKeyHub } from './keys';
 import type { Shown } from './start';
-import { renderTv, screenText } from './testing/render';
+import { nodes, renderTv, screenText, textNode } from './testing/render';
 
 let dispose = () => {};
 afterEach(() => dispose());
 
 describe('TvApp', () => {
-  it('draws Home while the page shows it, takes the remote while focus is in it, and tells the page what happens', async () => {
+  it('draws Home while the page shows it, takes the remote while focus is in it, and tells the page what happens; a screen\'s sheet and its messages are drawn here too', async () => {
     const fetch = vi.fn((url: string) =>
       url.includes('/catalog/movie/top')
         ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt1', name: 'Dune', poster: 'https://images.metahub.space/poster/small/tt1/img' }, { id: 'tt7', name: 'Tenet', trailers: [{ source: 'yt7' }] }] })))
         : url.includes('/meta/movie/tt1')
           ? Promise.resolve(new Response(JSON.stringify({ meta: { id: 'tt1', name: 'Dune', cast: ['Zendaya'], trailers: [{ source: 'yt1' }] } })))
           : url.includes('/stream/movie/tt1')
-            ? Promise.resolve(new Response(JSON.stringify({ streams: [{ infoHash: 'ABC', title: 'Dune.1080p\n👤 300 💾 2 GB' }] })))
+            ? Promise.resolve(new Response(JSON.stringify({ streams: [{ infoHash: 'ABC', title: 'Dune.1080p\n👤 300 💾 2 GB' }, { infoHash: 'DEF', title: 'Dune.1080p.DTS\n👤 30 💾 9 GB' }] })))
             : Promise.reject(new Error('offline')),
     );
     const entry = (id: string, name: string) => ({ card: { id, kind: 'movie', name }, positionMs: 600000, durationMs: 6000000, at: 1 });
@@ -34,11 +35,10 @@ describe('TvApp', () => {
     const all: SurfaceEvent[] = [];
     // Where previews play is told apart, below.
     const sent = { get list() { return all.filter((event) => event.type !== 'preview'); } };
-    const ask = vi.fn(() => Promise.resolve(undefined));
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp storage={storage} shown={shown} stacked={stacked} previewing={previewing} send={(event) => all.push(event)} ask={ask} request={request} fetch={fetch} image={(url) => url} prepare={() => {}} engine={{ log: vi.fn() } as never} />
+        <TvApp storage={storage} shown={shown} stacked={stacked} previewing={previewing} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={() => {}} engine={{ log: vi.fn() } as never} />
       </Keys.Provider>
     ));
     await vi.waitFor(() => expect(screenText()).toContain('Dune'));
@@ -58,8 +58,26 @@ describe('TvApp', () => {
     setShown(tab('movies', true));
     await vi.waitFor(() => expect(screenText()).toContain('Top 10 films right now'));
     await new Promise((done) => setTimeout(done, 20)); // its rows' lists, already fetched for Home, arrive
-    keys.press(13, false); // a chip: its choices are offered on the page
-    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'Genre' }));
+    // A chip: its choices in a sheet over the tab. The sheet alone hears the remote, while focus is in its tab.
+    const told = sent.list.length;
+    const sheetIsOpen = () => screenText().includes('Pick one. Back closes without changing anything.');
+    keys.press(13, false);
+    expect(sheetIsOpen()).toBe(true);
+    keys.press(40, false); // down the sheet, not into the tab's rows
+    keys.press(10009, false); // Back: closed without a choice
+    await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
+    keys.press(13, false); // still on the chip: its sheet again
+    expect(sheetIsOpen()).toBe(true);
+    const over = (textNode('Genre').parent as ElementNode).parent as ElementNode;
+    setShown(tab('movies', false)); // focus in the top bar: the sheet waits
+    keys.press(10009, false);
+    setShown(tab('home', true)); // another tab on top: it stays with its own, out of sight
+    expect([sheetIsOpen(), over.alpha]).toEqual([true, 0]);
+    setShown(tab('movies', true));
+    expect(over.alpha).toBe(1);
+    keys.press(10009, false);
+    await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
+    expect(sent.list).toHaveLength(told); // none of it is the page's to act on
     keys.press(40, false);
     keys.press(13, false);
     expect(sent.list[sent.list.length - 1]).toMatchObject({ type: 'open', card: { id: 'tt1' } });
@@ -87,13 +105,25 @@ describe('TvApp', () => {
     expect(request).toHaveBeenLastCalledWith({ type: 'trailer', title: expect.objectContaining({ id: 'tt1' }), playLabel: 'Play the film' });
     await vi.waitFor(() => expect(sent.list[sent.list.length - 1]).toMatchObject({ type: 'play', request: { playKey: 'tt1', magnet: expect.stringContaining('btih:abc') } })); // its Play button
     keys.press(13, false); // the trailer again, closed without playing
-    keys.press(39, false); // My List
+    keys.press(39, false); // My List: the message is drawn here
     keys.press(13, false);
-    expect(sent.list[sent.list.length - 1]).toEqual({ type: 'toast', message: 'Added Dune to My List' });
+    expect(screenText()).toContain('Added Dune to My List');
     keys.press(39, false);
-    keys.press(39, false); // Versions: offered on the page
+    keys.press(39, false); // Versions: in a sheet over the title's page
     keys.press(13, false);
-    await vi.waitFor(() => expect(ask).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Versions' })));
+    await vi.waitFor(() => expect(screenText()).toContain('Green dots'));
+    keys.press(40, false);
+    keys.press(40, false);
+    keys.press(13, false); // the version with DTS sound: a message says why, and the sheet stays
+    expect(nodes((node) => (node as { text?: string }).text === 'DTS sound: this TV plays it silently')).toHaveLength(2); // its own line, and the message
+    expect(screenText()).toContain('Green dots');
+    const played = () => sent.list.filter((event) => event.type === 'play');
+    expect(played()).toHaveLength(1);
+    keys.press(38, false);
+    keys.press(13, false); // the one above it: picked, and played
+    await vi.waitFor(() => expect(played()).toHaveLength(2));
+    expect(played()[1]).toMatchObject({ request: { magnet: expect.stringContaining('btih:abc'), label: expect.any(String) } });
+    await vi.waitFor(() => expect(screenText()).not.toContain('Green dots'));
     keys.press(40, false); // Cast & crew
     keys.press(13, false);
     expect(sent.list[sent.list.length - 1]).toEqual({ type: 'person', person: { name: 'Zendaya', role: 'Actor' } });

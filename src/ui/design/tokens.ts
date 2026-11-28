@@ -38,6 +38,19 @@ export const COLOR = {
   button: 0xffffff24,
   titleShade: 0x0a0a10db,
   onFace: 0xffffffff,
+  /** A side sheet: the dimming behind it, its ground (see-through over the video), the shadow it casts. */
+  scrim: 0x0000008c,
+  sheet: 0x14141cff,
+  sheetOverVideo: 0x0c0c129e,
+  sheetShadow: 0x00000080,
+  /** On a focused option (white ground): its second line, and a version's dots, lit and not. */
+  onLightMuted: 0x333333ff,
+  goodOnLight: 0x1b8f52ff,
+  dotOnLight: 0x0000002e,
+  /** A version's dot that is not lit. */
+  dot: 0xffffff2e,
+  /** A message's ground. */
+  toast: 0x14141cf2,
 } as const;
 
 /** Opacities: the hero's backdrop, under its fades, and a widened tile's foot shade. */
@@ -95,6 +108,15 @@ export const TYPE = {
   face: { family: FONT.display, size: 52, weight: 800, spacing: 0 },
   personName: { family: FONT.body, size: 21, weight: 700, spacing: 0 },
   personRole: { family: FONT.body, size: 18, weight: 400, spacing: 0 },
+  /** A side sheet: its title and the line under it; an option, its tick, its second line, what is on its right. */
+  sheetTitle: { family: FONT.display, size: 44, weight: 800, spacing: -1 },
+  sheetSub: { family: FONT.body, size: 22, weight: 400, spacing: 0, lineHeight: 1.4 },
+  sheetOption: { family: FONT.body, size: 26, weight: 600, spacing: 0 },
+  sheetTick: { family: FONT.body, size: 26, weight: 800, spacing: 0 },
+  sheetOptionSub: { family: FONT.body, size: 19, weight: 500, spacing: 0 },
+  sheetRight: { family: FONT.body, size: 20, weight: 600, spacing: 0 },
+  /** A message ("Added to My List"). */
+  toast: { family: FONT.body, size: 24, weight: 600, spacing: 0 },
   /** The outlined number beside a Top 10 poster; an episode's number on its still (both drawn on a canvas). */
   rank: { family: FONT.display, size: 420, weight: 800, spacing: -14, lineHeight: 1 },
   episodeNumber: { family: FONT.display, size: 40, weight: 800, spacing: 0 },
@@ -222,6 +244,33 @@ export const SIZE = {
   /** One option in a side sheet, and how many show before it scrolls. */
   sheetOptionHeight: 68,
   sheetVisibleOptions: 9,
+  /** A side sheet: its width and padding; the space under its title and under the line after it. */
+  sheetWidth: 640,
+  sheetPadX: 56,
+  sheetPadY: 72,
+  sheetTitleBottom: 8,
+  sheetSubBottom: 28,
+  /** Its shadow: how far to the left it is cast, and how far it blurs. */
+  sheetShadowOffset: 30,
+  sheetShadowBlur: 80,
+  /** An option: its padding and corners; between its tick, its words and what is on its right; the tick's
+   * column; between its two lines; a version's dots and the space between them. */
+  sheetOptionPadX: 24,
+  sheetOptionPadY: 10,
+  sheetOptionRadius: 14,
+  sheetOptionGap: 16,
+  sheetTickWidth: 28,
+  sheetTwoGap: 4,
+  sheetDot: 10,
+  sheetDotGap: 5,
+  /** A message: how far under the top it sits, its padding and corners. */
+  toastTop: 80,
+  toastPadX: 30,
+  toastPadY: 18,
+  toastRadius: 14,
+  /** What arrives slides in from this far to the right (a sheet), or rises this far (a message, the hero's text). */
+  slideIn: 80,
+  rise: 12,
   /** Search results are smaller posters, five across, each with its name beneath. */
   searchTileWidth: 200,
   searchTileHeight: 300,

@@ -14,7 +14,7 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
   const [stacked, setStacked] = createSignal<TitleScreen[]>([]);
   const [previewing, setPreviewing] = createSignal(false);
   const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
-  // One thing asked of the page at a time (a sheet, the full trailer): the page answers it, or closes it.
+  // One thing asked of the page at a time (the full trailer): the page answers it, or closes it.
   let answered: ((answer: SheetAnswer | undefined) => void) | undefined;
   const request = (event: SurfaceEvent) =>
     new Promise<SheetAnswer | undefined>((resolve) => {

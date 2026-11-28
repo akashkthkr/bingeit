@@ -2,7 +2,7 @@
 // The worker's start: the renderer on the page's canvas, the fonts, storage, the remote, then the app.
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
-import type { InitMessage, ScreenAsk, SheetAnswer, SheetAsk, SurfaceEvent, TitleScreen, ToHost } from '../shared/host-protocol';
+import type { InitMessage, ScreenAsk, SheetAnswer, SurfaceEvent, TitleScreen, ToHost } from '../shared/host-protocol';
 import { CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, sdfFace, type SdfFace } from '../ui/design/tokens';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { registerFonts, type MakeFace } from './fonts';
@@ -47,8 +47,8 @@ export interface PageLink {
   previewing(): boolean;
   /** The page's storage, each time the page sends it anew. */
   stored(): Record<string, string> | undefined;
-  /** Asks the page for something it answers (a sheet's choice, the full trailer's Play): resolves with the
-   * answer, or nothing when it was closed. */
+  /** Asks the page for something it answers (the full trailer's Play): resolves with the answer, or nothing
+   * when it was closed. */
   request(event: SurfaceEvent): Promise<SheetAnswer | undefined>;
 }
 
@@ -60,8 +60,6 @@ export interface AppDeps {
   previewing(): boolean;
   /** Tells the page what happened in a screen. */
   send(event: SurfaceEvent): void;
-  /** Offers choices in a sheet on the page; resolves with the one picked, or nothing when it was closed. */
-  ask(sheet: SheetAsk): Promise<SheetAnswer | undefined>;
   request(event: SurfaceEvent): Promise<SheetAnswer | undefined>;
   /** Where to read an image from (see InitMessage.imagesThroughEngine), at the size it is shown. */
   image(url: string, hint?: Hint): string;
@@ -111,7 +109,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const send = (message: ToHost) => scope.postMessage(message);
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
-    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, previewing: link.previewing, send, ask: (sheet) => link.request({ type: 'sheet', sheet }), request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, previewing: link.previewing, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
   });
   return keys;
 }

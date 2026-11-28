@@ -64,7 +64,7 @@ describe('KindTab on the WebGL screens', () => {
     expect(screenText()).toContain('4K');
   });
 
-  it('offers a chip\'s choices on the page; the one picked filters the tab to a grid with a summary line; Clear undoes it', async () => {
+  it('offers a chip\'s choices in a sheet; the one picked filters the tab to a grid with a summary line; Clear undoes it', async () => {
     const { list, asked, press, pick } = mount();
     await vi.advanceTimersByTimeAsync(0);
     press(OK);

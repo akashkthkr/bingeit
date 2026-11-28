@@ -2,9 +2,10 @@
 // The WebGL screens, under the page (docs/tv-rendering.md): the browse tabs, and the title pages stacked
 // over them. The page says which is on screen and whether focus is in it; what happens here that the page
 // acts on goes back to it. A tab is made when first shown and kept, so coming back finds it where it was
-// left; a title's page is kept until the page drops it.
+// left; a title's page is kept until the page drops it. Over them, drawn here too: the sheet of choices a
+// screen asks for, which has the remote while it is open, and the messages they show.
 import { For, View } from '@solidtv/solid';
-import { createEffect, createMemo, createSignal, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
 import { createCatalog, type Kind, type TitleCard } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
 import { screenId, type BrowseTabId, type PreviewSpot, type TitleScreen } from '../shared/host-protocol';
@@ -13,13 +14,17 @@ import { progressOf } from '../ui/history/progress';
 import { createLibrary } from '../ui/library/library';
 import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
 import { jsonFetcher } from '../ui/service-client';
+import { createToasts } from '../ui/shell/toasts';
 import { createTrailerAvailability } from '../ui/trailer/availability';
 import { badgeLookup } from './browse/badges';
 import { Empty, KindTab } from './browse/KindTab';
 import { Home } from './home/Home';
 import { Rows } from './home/Rows';
+import { Sheet } from './sheet/Sheet';
+import { createSheets } from './sheet/sheets';
 import type { AppDeps } from './start';
 import { TitlePage } from './title/TitlePage';
+import { Toast } from './Toast';
 
 /** As it crosses to the page: a plain copy (the rows hold their titles in a store). */
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -35,6 +40,13 @@ export function TvApp(deps: AppDeps) {
     return screen ? screenId(screen) : undefined;
   });
   const on = (id: string) => shown() === id;
+  /** Whether the remote is this screen's or its sheet's: it is on top and the page says focus is in it. */
+  const focusIn = (id: string) => on(id) && deps.shown().keys;
+  // A screen's sheet of choices, and the messages: drawn here, over the screens. While its sheet is open a
+  // screen hears no keys: the sheet alone does.
+  const sheets = createSheets();
+  const toasts = createToasts();
+  const hasKeys = (id: string) => focusIn(id) && !sheets.of(id);
   // Trailers found not to play on this TV, as the page remembers them.
   const trailers = createMemo(() => createTrailerAvailability(deps.storage()));
   const [visited, setVisited] = createSignal<BrowseTabId[]>(['home']);
@@ -60,13 +72,13 @@ export function TvApp(deps: AppDeps) {
     const here = {
       image: deps.image,
       prepare: deps.prepare,
-      enabled: () => on(id) && deps.shown().keys,
+      enabled: () => hasKeys(id),
       onUp: () => deps.send({ type: 'up' }),
       onOpen: (card: TitleCard) => deps.send({ type: 'open', card: plain(card) }),
       onPreview: (spot: PreviewSpot | undefined) => setSpots((was) => ({ ...was, [id]: spot })),
     };
     const kind = KIND[id];
-    if (kind) return <KindTab {...here} catalog={catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} ask={deps.ask} />;
+    if (kind) return <KindTab {...here} catalog={catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} ask={(sheet) => sheets.ask(id, sheet)} />;
     if (id === 'mylist') {
       const rows = () => [{ id: 'mylist', title: `My List · ${listed().length} ${listed().length === 1 ? 'title' : 'titles'}`, type: 'grid' as const, items: listed() }];
       return <Rows {...here} rows={rows} kindChips empty={<Empty strong="Your list is empty." line="On a title's page, choose ＋ My List to keep it here." />} />;
@@ -74,8 +86,10 @@ export function TvApp(deps: AppDeps) {
     return <Home {...here} catalog={catalog} history={() => mine().history} library={() => mine().library} onReady={() => deps.send({ type: 'ready' })} onResume={(card) => deps.send({ type: 'resume', card: plain(card) })} />;
   }
 
-  /** A title's page: what it asks of the app goes to the page, which plays, shows messages and keeps the stack. */
+  /** A title's page: what it asks of the app goes to the page, which plays and keeps the stack. */
   function titlePage(screen: TitleScreen): JSX.Element {
+    // Dropped by the page with its sheet still open: the sheet goes with it.
+    onCleanup(() => sheets.close(screen.key));
     return (
       <TitlePage
         catalog={catalog}
@@ -86,11 +100,11 @@ export function TvApp(deps: AppDeps) {
         trailers={trailers()}
         image={deps.image}
         prepare={deps.prepare}
-        enabled={() => on(screen.key) && deps.shown().keys}
+        enabled={() => hasKeys(screen.key)}
         previewing={deps.previewing}
-        ask={deps.ask}
+        ask={(sheet) => sheets.ask(screen.key, sheet)}
         progressOf={progress}
-        toast={(message) => deps.send({ type: 'toast', message })}
+        toast={toasts.show}
         onPreview={(spot) => setSpots((was) => ({ ...was, [screen.key]: spot }))}
         onPlay={(request) => deps.send({ type: 'play', request: plain(request) })}
         onTrailer={(title, playLabel, play) => void deps.request({ type: 'trailer', title: plain(title), playLabel }).then((answer) => answer && play())}
@@ -105,6 +119,15 @@ export function TvApp(deps: AppDeps) {
     <>
       <For each={visited()}>{(id) => <View alpha={on(id) ? 1 : 0}>{tab(id)}</View>}</For>
       <For each={deps.stacked()}>{(screen) => <View alpha={on(screen.key) ? 1 : 0}>{titlePage(screen)}</View>}</For>
+      {/* Each sheet over the screen that asked for it, with it; an option that cannot be picked says why. */}
+      <For each={sheets.open()}>
+        {(asked) => (
+          <View alpha={on(asked.owner) ? 1 : 0}>
+            <Sheet sheet={asked.sheet} enabled={() => focusIn(asked.owner)} onPick={(picked) => asked.answer({ picked })} onBlocked={toasts.show} onClose={() => asked.answer()} />
+          </View>
+        )}
+      </For>
+      <Toast toasts={toasts} />
     </>
   );
 }

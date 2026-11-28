@@ -1,20 +1,7 @@
-import { Show, createSignal } from 'solid-js';
+import { Show } from 'solid-js';
+import type { Toasts } from './toasts';
 
-/** Short confirmations ("Added to My List"), one at a time, gone after a few seconds. */
-export function createToasts(durationMs = 2600) {
-  const [text, setText] = createSignal<string | undefined>(undefined);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return {
-    text,
-    show(message: string): void {
-      clearTimeout(timer);
-      setText(message);
-      timer = setTimeout(() => setText(undefined), durationMs);
-    },
-  };
-}
-
-export type Toasts = ReturnType<typeof createToasts>;
+export { createToasts, type Toasts } from './toasts';
 
 export function Toast(props: { toasts: Toasts }) {
   return (

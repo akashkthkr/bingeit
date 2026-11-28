@@ -31,7 +31,7 @@ export interface Surface {
   /** A stacked screen is gone for good (Back from it). */
   drop(key: string): void;
   on(listener: (event: SurfaceEvent) => void): () => void;
-  /** What a screen asked for (a sheet, the full trailer) was answered, or closed without a choice. */
+  /** What a screen asked the page for (the full trailer) was answered, or closed without an answer. */
   answer(answer?: SheetAnswer): void;
   /** Whether the trailer preview a screen asked for is playing now. */
   previewing(on: boolean): void;

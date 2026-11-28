@@ -108,6 +108,9 @@ export function lineRuns(type: TypeToken & { lineHeight: number }, top: number, 
   return { lineHeight, runs: runs.map(({ y, from, to }) => ({ y, from, to })) };
 }
 
+/** How many lines a text was drawn on, from its height once laid out. */
+export const linesOf = (height: number, line: number): number => Math.max(1, Math.round(height / line));
+
 /** The style for `text` (by default, text the atlases hold: the app's own words). */
 export function textStyle(type: TypeToken, text = ''): TextStyle {
   const lineHeight = type.lineHeight === undefined ? normalLineHeight(type) : type.size * type.lineHeight;

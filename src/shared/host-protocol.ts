@@ -66,7 +66,8 @@ export interface ShowMessage {
   storage?: Record<string, string>;
 }
 
-/** A list of choices the worker asks the page to offer in a sheet (a filter chip's, a title's versions). */
+/** A list of choices a screen the worker draws offers in a sheet, drawn by the worker over it (a filter
+ * chip's, a title's versions). */
 export interface SheetAsk {
   title: string;
   sub: string;
@@ -86,14 +87,17 @@ export interface SheetAsk {
   current: string | number | null;
   /** Wider than a filter's sheet (design units). */
   width?: number;
+  /** Over the video: no dimming behind it, and a see-through sheet. */
+  overVideo?: boolean;
 }
 
-/** The choice picked in the sheet (which may itself be "none": null). */
+/** The choice picked in a sheet (which may itself be "none": null), or what the page answers the worker
+ * with ("play", from the full trailer). */
 export interface SheetAnswer {
   picked: string | number | null;
 }
 
-/** The sheet the worker asked for was answered, or closed without a choice. */
+/** What the worker asked the page for (the full trailer) was answered, or closed without an answer. */
 export interface AnswerMessage {
   type: 'answer';
   answer?: SheetAnswer;
@@ -121,7 +125,7 @@ export interface StorageMessage {
 }
 
 /** What happens in a tab that the page acts on: focus leaving upwards, a title chosen, Home having its first
- * row, a chip's choices to offer, where a trailer preview plays (nowhere, once focus moves on). */
+ * row, where a trailer preview plays (nowhere, once focus moves on). */
 /** Where a trailer preview plays: over the widened tile of the title focus has rested on (design units). */
 export interface PreviewSpot {
   card: TitleCard;
@@ -138,14 +142,12 @@ export type SurfaceEvent =
   | { type: 'open'; card: TitleCard }
   | { type: 'resume'; card: TitleCard }
   | { type: 'ready' }
-  | { type: 'sheet'; sheet: SheetAsk }
   | { type: 'preview'; spot?: PreviewSpot }
-  // From a title's page: Back; something to play; a person's titles; a message to show; the full trailer,
-  // answered with "play" when its Play button is pressed.
+  // From a title's page: Back; something to play; a person's titles; the full trailer, answered with "play"
+  // when its Play button is pressed.
   | { type: 'back' }
   | { type: 'play'; request: PlayRequest }
   | { type: 'person'; person: { name: string; role: 'Director' | 'Actor' } }
-  | { type: 'toast'; message: string }
   | { type: 'trailer'; title: TitleDetail; playLabel: string };
 
 export type ToHost = StorageMessage | SurfaceEvent;
