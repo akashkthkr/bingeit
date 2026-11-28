@@ -211,10 +211,12 @@ describe('a film\'s page on the WebGL screens', () => {
 
   it('opens on the backdrop the top section already holds, stretched, until its own pieces are all there', async () => {
     const lit = { ...film, background: 'b/1' };
-    const ready = vi.fn((src: string) => src.includes('"size":[375,422]'));
+    // The top section's pieces: cut as they are, without a size (home/Hero.tsx).
+    const topSection = (src: string) => src.includes('"crop"') && !src.includes('"size"');
+    const ready = vi.fn(topSection);
     mount(lit, detailOf(lit), { prepare: Object.assign(vi.fn(), { ready }) });
     await vi.advanceTimersByTimeAsync(0);
-    const held = () => nodes((node) => String(node.src ?? '').includes('"size":[375,422]'));
+    const held = () => nodes((node) => topSection(String(node.src ?? '')));
     expect(held().map((piece) => [piece.x, piece.y, piece.w, piece.h])).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((k) => [(k % 4) * 480, Math.floor(k / 4) * 540, 480, 540]));
     await vi.advanceTimersByTimeAsync(20); // its own pieces are made a frame later
     const own = nodes((node) => String(node.src ?? '').includes('"size":[320,360]'));

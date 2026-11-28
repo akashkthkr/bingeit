@@ -23,7 +23,10 @@ const clear = (rgba: number) => rgba & 0xffffff00;
 /** The description's two lines, on the pixel rows the page draws them on. */
 const DESC = twoLines(TYPE.desc);
 /** The backdrop goes to the GPU in pieces, each a texture of its own: a copy that fits well inside a frame
- * on the TV (a 750x422 piece took 4-13 ms there, and now and then 30-50). Eight of 375x422. */
+ * on the TV (a 750x422 piece took 4-13 ms there, and now and then 30-50). Eight, drawn 375x422 each: cut
+ * from the picture as it is (480x540 of a 1920x1080 one) and scaled by the GPU, for free. Resized to
+ * 375x422 on the image thread, each cost it 100-250 ms there, and at launch two titles' pieces (the
+ * focused one's and the next's, readied) held Home's posters ~2 s (measured on the TV, 2026-11-28). */
 const COLS = 4;
 const ROWS = 2;
 /** How the backdrop is cut: its pieces come in rows, left to right. */
@@ -36,7 +39,7 @@ type Image = (url: string, hint?: Hint) => string;
 
 /** The images the hero shows for a title, exactly as it asks for them (and as they are prepared ahead). */
 export function heroImages(card: TitleCard, image: Image): { art: string[]; logo: string | undefined } {
-  const art = card.background ? PIECES.map(([i, j]) => image(card.background as string, { crop: [i / COLS, j / ROWS, 1 / COLS, 1 / ROWS], size: [PIECE_W, PIECE_H] })) : [];
+  const art = card.background ? PIECES.map(([i, j]) => image(card.background as string, { crop: [i / COLS, j / ROWS, 1 / COLS, 1 / ROWS] })) : [];
   return { art, logo: card.logo ? image(card.logo, { fit: [SIZE.heroLogoMaxWidth, SIZE.heroLogoMaxHeight] }) : undefined };
 }
 

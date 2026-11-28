@@ -21,7 +21,7 @@ import { watchWorkerTasks, type TaskScope } from './perf/long-tasks';
 import { probeStage, type ProbedStage } from './perf/stage-probe';
 import { withHint, type Hint } from './images/hint';
 import { useSizedImages } from './images/decoder-thread';
-import { createPreparer, type Preparer, type TextureManagerLike } from './images/prepare';
+import { createPreparer, settled, type LoadingTextures, type Preparer, type TextureManagerLike } from './images/prepare';
 import { gentleUploads, type UploadingManager } from './images/upload-policy';
 import { DecoderWorker } from './images/decoder-worker';
 import { imageSource } from './images/source';
@@ -177,9 +177,13 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     void withTwins(faces.filter(isLaterFace))
       .then((fonts) => loadFonts([...canvasFonts, ...fonts] as never))
       .catch(() => undefined);
-    void registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES.filter((face) => !FIRST_CANVAS_FACES.includes(face)));
+    void registerFonts(scope.fonts, files.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES.filter((face) => !FIRST_CANVAS_FACES.includes(face)));
   };
   const source = imageSource(init.imagesThroughEngine);
+  // Readying images ahead waits until Home's first screen has its own pictures (images/prepare.ts).
+  let homeShown!: () => void;
+  const shown = new Promise<void>((resolve) => (homeShown = resolve));
+  const firstScreenIn = shown.then(() => settled(stage.txManager as LoadingTextures | undefined, scope.requestAnimationFrame.bind(scope), scope.setTimeout.bind(scope)));
   let drawable = false;
   let readyHeld = false;
   const send = (message: ToHost) => {
@@ -187,6 +191,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     if (message.type === 'ready' && !drawable) return void (readyHeld = true);
     scope.postMessage(message);
     if (message.type !== 'ready') return;
+    homeShown();
     // Home has its first row: this thread's part of starting is done; the faces of later screens load now.
     loadLaterFaces();
     if (!init.dev) return;
@@ -195,7 +200,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   };
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
-    return <Keys.Provider value={keys}>{app({ catalog, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+    return <Keys.Provider value={keys}>{app({ catalog, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined, firstScreenIn) })}</Keys.Provider>;
   });
   void textUp.then(() => {
     drawable = true;

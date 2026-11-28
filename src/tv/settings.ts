@@ -5,6 +5,12 @@ import { SdfTextRenderer, WebGlRenderer } from '@solidtv/renderer/webgl';
 import { CANVAS, LAYOUT, SIZE } from '../ui/design/tokens';
 import type { WebPlatform } from '@solidtv/renderer/platform';
 
+/** Images load this far beyond the screen: four tiles to the right, one to the left, the next row below; so
+ * they are ready before a row slides them in. The rows make their tiles and rows as far out (home/making.ts). */
+export const TILES_AHEAD = 4;
+export const TILES_BEHIND = 1;
+export const BOUNDS_BELOW = SIZE.rowHeight;
+
 export function rendererSettings(canvas: OffscreenCanvas, screen: { width: number; height: number }, platform: typeof WebPlatform): Partial<RendererMainSettings> {
   return {
     // Everything is laid out on the 1920x1080 design canvas and scaled to the screen: the design tokens
@@ -31,9 +37,8 @@ export function rendererSettings(canvas: OffscreenCanvas, screen: { width: numbe
     imageDecodeConcurrency: 64,
     createImageBitmapSupport: 'full',
     premultiplyAlphaHonored: true,
-    // Images load this far beyond the screen (design units): four tiles to the right, one to the left, the
-    // next row below; so they are ready before a row slides them in.
-    boundsMargin: [SIZE.rowTitleHeight, 4 * LAYOUT.tileStep, SIZE.rowHeight, LAYOUT.tileStep],
+    // Images load this far beyond the screen (design units; above, right, below, left).
+    boundsMargin: [SIZE.rowTitleHeight, TILES_AHEAD * LAYOUT.tileStep, BOUNDS_BELOW, TILES_BEHIND * LAYOUT.tileStep],
     // On a still frame, images are copied to the GPU for this long (ms) and the rest wait for the next:
     // the renderer's 10 left no room once a copy ran long, and a key pressed then waited for it.
     textureProcessingTimeLimit: 5,

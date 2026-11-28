@@ -7,12 +7,15 @@ import { AIM_MS, BADGES_REST_MS, CALM_MS, PREVIEW_REST_MS, REST_MS, WIDEN_MS } f
 import { LAYOUT, SIZE } from '../../ui/design/tokens';
 import { withHint } from '../images/hint';
 import { Keys, createKeyHub } from '../keys';
-import { renderTv, screenText, slidingWithoutSize } from '../testing/render';
+import { nodes, renderTv, screenText, slidingWithoutSize } from '../testing/render';
 import { Home, type HomeProps } from './Home';
+import { SLICE_MS, STILL_MS, screenOfTiles } from './making';
 import { Rows } from './Rows';
 import { createReady, widen } from './Wide';
 
 const card = (id: string, extra: Partial<TitleCard> = {}): TitleCard => ({ id, kind: 'movie', name: `Title ${id}`, poster: `p/${id}`, background: `b/${id}`, ...extra });
+/** How many of a row's titles have a tile, by their posters' addresses. */
+const madeTiles = (poster: string) => new Set(nodes((node) => typeof node.src === 'string' && node.src.startsWith(poster)).map((node) => node.src)).size;
 const RIGHT = 39;
 const LEFT = 37;
 const DOWN = 40;
@@ -85,14 +88,14 @@ describe('Home on the WebGL screens', () => {
     expect(prepare).toHaveBeenLastCalledWith([
       'img:b/2#size=800x450',
       'img:l/2#fit=380x110',
-      'img:b/2#crop=0,0,0.25,0.5&size=375x422',
-      'img:b/2#crop=0.25,0,0.25,0.5&size=375x422',
-      'img:b/2#crop=0.5,0,0.25,0.5&size=375x422',
-      'img:b/2#crop=0.75,0,0.25,0.5&size=375x422',
-      'img:b/2#crop=0,0.5,0.25,0.5&size=375x422',
-      'img:b/2#crop=0.25,0.5,0.25,0.5&size=375x422',
-      'img:b/2#crop=0.5,0.5,0.25,0.5&size=375x422',
-      'img:b/2#crop=0.75,0.5,0.25,0.5&size=375x422',
+      'img:b/2#crop=0,0,0.25,0.5',
+      'img:b/2#crop=0.25,0,0.25,0.5',
+      'img:b/2#crop=0.5,0,0.25,0.5',
+      'img:b/2#crop=0.75,0,0.25,0.5',
+      'img:b/2#crop=0,0.5,0.25,0.5',
+      'img:b/2#crop=0.25,0.5,0.25,0.5',
+      'img:b/2#crop=0.5,0.5,0.25,0.5',
+      'img:b/2#crop=0.75,0.5,0.25,0.5',
       'img:l/2#fit=480x100',
     ]);
     keys.press(RIGHT, false);
@@ -222,6 +225,22 @@ describe('Home on the WebGL screens', () => {
     expect(screenText()).toContain('SERIES'); // its poster's chip, Home mixing kinds
   });
 
+  it('makes only its first screen at once: the rows on it and the next one, and the rest once that screen is drawn', async () => {
+    const twenty = (key: string) => Array.from({ length: 20 }, (_, k) => card(`${key}${k}`));
+    const lists = Object.fromEntries(['movie/top', 'movie/top/Drama', 'series/top', 'series/top/Crime', 'anime/kitsu-anime-trending', 'movie/imdbRating'].map((key) => [key, twenty(key)]));
+    mount({}, lists);
+    await vi.advanceTimersByTimeAsync(0); // the lists have come; no frame drawn yet
+    const later = ['TV for you', 'Top 10 TV right now', 'Trending anime', 'Highest rated films'];
+    for (const title of ['Top 10 films right now', 'Films for you', 'Trending TV']) expect(screenText()).toContain(title);
+    for (const title of later) expect(screenText()).not.toContain(title);
+    // In each, the tiles on screen and four more.
+    expect(madeTiles('img:p/movie/top/Drama')).toBe(10);
+    await vi.advanceTimersByTimeAsync(2000);
+    for (const title of later) expect(screenText()).toContain(title);
+    expect(madeTiles('img:p/movie/top/Drama')).toBe(20);
+    expect(madeTiles('img:p/movie/imdbRating')).toBe(20);
+  });
+
   it('follows My List and likes into its personal rows', async () => {
     const { keep } = mount({}, { 'series/top/Comedy': [card('c', { kind: 'series' })] });
     keep({ list: [card('7', { kind: 'series', genres: ['Comedy'] })], likes: [] });
@@ -286,5 +305,104 @@ describe('Rows on the WebGL screens', () => {
     keys.press(38, false);
     keys.press(38, false);
     expect(onUp).toHaveBeenCalled();
+  });
+});
+
+describe('Rows made a screen at a time', () => {
+  const NAMES = 'ABCDEFGHIJKL'.split('');
+  /** Twelve rows of twenty titles, the second a Top 10. */
+  function mountRows() {
+    const keys = createKeyHub(() => 0);
+    dispose = renderTv(() => (
+      <Keys.Provider value={keys}>
+        <Rows
+          rows={() => NAMES.map((name, k) => ({ id: name, title: `Row ${name}`, ...(k === 1 ? { type: 'top10' as const } : {}), items: Array.from({ length: k === 1 ? 10 : 20 }, (_, t) => card(`${name}${t}`)) }))}
+          image={(url) => url}
+          onOpen={() => {}}
+          onUp={() => {}}
+        />
+      </Keys.Provider>
+    ));
+    const press = (code: number, times = 1) => {
+      for (let k = 0; k < times; k++) keys.press(code, false);
+    };
+    const rows = () => NAMES.filter((name) => nodes((node) => (node as { text?: string }).text === `Row ${name}`).length > 0);
+    const tiles = (name: string) => madeTiles(`p/${name}`);
+    return { press, rows, tiles };
+  }
+
+  it('makes at once the rows on screen and the next below, each with the tiles on screen and four more', () => {
+    const { rows, tiles } = mountRows();
+    expect(rows()).toEqual(['A', 'B', 'C']);
+    expect(tiles('A')).toBe(10); // six on screen (the sixth in part), four beyond
+    expect(tiles('B')).toBe(9); // a Top 10's wider tiles: five on screen
+    expect([screenOfTiles(LAYOUT.tileStep), screenOfTiles(LAYOUT.rankedStep)]).toEqual([10, 9]);
+    expect(tiles('C')).toBe(10);
+    expect(tiles('D')).toBe(0);
+  });
+
+  it('makes the rest a slice at a time once the first screen is drawn, the nearest the focus first', () => {
+    const { rows, tiles } = mountRows();
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersByTime(SLICE_MS - 1);
+    expect(tiles('A')).toBe(10); // the first slice comes a while after the first frame
+    vi.advanceTimersByTime(1);
+    expect(tiles('A')).toBe(20); // the focused row first
+    vi.advanceTimersByTime(SLICE_MS);
+    expect(tiles('B')).toBe(10);
+    vi.advanceTimersByTime(SLICE_MS);
+    expect([tiles('C'), tiles('D')]).toEqual([20, 0]);
+    vi.advanceTimersByTime(SLICE_MS);
+    expect(rows()).toEqual(['A', 'B', 'C', 'D']); // a row and its first screen of tiles in one slice
+    expect(tiles('D')).toBe(10);
+    vi.advanceTimersByTime(SLICE_MS);
+    expect(tiles('D')).toBe(20); // the rest of its tiles in the next
+    vi.advanceTimersByTime(SLICE_MS * 16);
+    expect(rows()).toEqual(NAMES); // all made within two seconds
+    expect(NAMES.map(tiles)).toEqual(NAMES.map((_, k) => (k === 1 ? 10 : 20)));
+  });
+
+  it('makes no slice while keys come, until the remote has been still a while', () => {
+    const { press, tiles } = mountRows();
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersByTime(SLICE_MS);
+    expect(tiles('A')).toBe(20);
+    press(0); // any key at all, even one that is no action of the app's
+    vi.advanceTimersByTime(STILL_MS - 1);
+    expect(tiles('B')).toBe(9);
+    press(LEFT); // at the first tile: focus stays, the wait starts again
+    vi.advanceTimersByTime(STILL_MS - 1);
+    expect(tiles('B')).toBe(9);
+    vi.advanceTimersByTime(1);
+    expect(tiles('B')).toBe(10);
+    vi.advanceTimersByTime(SLICE_MS);
+    expect(tiles('C')).toBe(20);
+  });
+
+  it('draws a tile made by a later slice under its row\'s widened view, as one made with the row', () => {
+    const { press, tiles } = mountRows();
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersByTime(SLICE_MS);
+    expect(tiles('A')).toBe(20); // the row's widened views were made before its tiles past the tenth
+    press(RIGHT, 15);
+    // In the order they are drawn: the tile (its poster), then the view widened over it (its backdrop).
+    const tags = [...document.querySelectorAll('#app *')].map((el) => el.outerHTML.slice(0, el.outerHTML.indexOf('>')));
+    const at = (src: string) => tags.findIndex((tag) => tag.includes(src));
+    expect(at('b/A15')).toBeGreaterThan(-1);
+    expect(at('p/A15')).toBeLessThan(at('b/A15'));
+  });
+
+  it('makes what a key could bring on screen with the key that moves focus there, before any slice', () => {
+    const { press, rows, tiles } = mountRows();
+    press(RIGHT, 3);
+    expect(tiles('A')).toBe(13); // a screen past the focused tile
+    press(DOWN, 3); // to D: the screen shows D and E; one key away, C or F
+    expect(rows()).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+    expect([tiles('D'), tiles('E'), tiles('F')]).toEqual([10, 10, 10]);
+    press(RIGHT, 2);
+    expect(tiles('D')).toBe(12);
+    press(38, 3); // back up to A: nothing made is unmade
+    expect(rows()).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+    expect(tiles('A')).toBe(13);
   });
 });

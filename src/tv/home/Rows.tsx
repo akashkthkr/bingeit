@@ -1,7 +1,7 @@
 /** @jsxImportSource @solidtv/solid */
 // Home, Movies, TV and Anime on the WebGL screens (the DOM's BrowseTab, with the same behaviour from
 // browse-state): the focused title fixed at the top, rows of posters sliding beneath it under one still
-// focus ring.
+// focus ring. Made a screen at a time (making.ts).
 import { For, Show, Text, View } from '@solidtv/solid';
 import { createEffect, on, type JSX } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
@@ -14,6 +14,7 @@ import { useKeys } from '../keys';
 import type { Hint } from '../images/hint';
 import { ascent, textStyle } from '../text';
 import { Hero, heroImages } from './Hero';
+import { createMaking, type Making } from './making';
 import { Strip } from './Strip';
 import { wideImages } from './Wide';
 
@@ -47,6 +48,7 @@ export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty' | 'p
 export function Rows(props: RowsProps) {
   const state = createBrowseState(props);
   useKeys(state.key, () => props.enabled?.() ?? true);
+  const making = createMaking(state, !!props.header);
   createEffect(on(() => state.settled().card !== undefined, (ready) => ready && props.onReady?.()));
   // The preview belongs to the tile focus has rested on, while focus is still there (the DOM's .pv). The
   // focused row always sits at the top of the rows, its focused tile at the gutter.
@@ -99,15 +101,21 @@ export function Rows(props: RowsProps) {
           <Show when={state.rows().length === 0 && props.empty}>
             <View y={props.header ? props.header.height : 0}>{props.empty}</View>
           </Show>
-          <For each={state.rows()}>{(line, i) => <Row line={line} i={i} state={state} props={props} />}</For>
+          <For each={state.rows()}>
+            {(line, i) => (
+              <Show when={making.row(line)}>
+                <Row line={line} i={i} state={state} making={making} props={props} />
+              </Show>
+            )}
+          </For>
         </View>
       </View>
     </View>
   );
 }
 
-function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBrowseState>; props: RowsProps }) {
-  const { line, i, state, props } = p;
+function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBrowseState>; making: Making; props: RowsProps }) {
+  const { line, i, state, making, props } = p;
   const step = state.stepOf(line);
   const wide = state.wideIn(line, i);
   const top10 = line.spec.type === 'top10';
@@ -139,6 +147,7 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
           kindChips={!!props.kindChips}
           progressOf={props.progressOf}
           image={props.image}
+          made={making.tiles(line)}
         />
       </View>
     </View>

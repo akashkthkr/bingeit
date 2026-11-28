@@ -68,6 +68,15 @@ whenever focus moves. Work at P2 and below runs only while the viewer is at rest
   - posters and small backdrops are cheap (~0.5 MB decoded each) and kept for the screen's life.
 - **Virtualisation:** each row mounts only the tiles in view plus a margin (about 3 each side). The
   scheduler works on URLs, not on mounted tiles, so preparing ahead doesn't need the DOM.
+  - **Built for the WebGL rows (2026-11-28, `src/tv/home/making.ts`; checked in tests, not yet on the TV):**
+    made all at once, Home's rows held the worker ~2 s at launch and no poster was asked for until the end
+    of it. Now the first screen is made with the rows: the rows on it and those one key away, the next row
+    below (the renderer's margin), each with the tiles on screen and four beyond. The rest follows once that
+    screen is drawn, a slice every 80 ms (a row with its first screen of tiles, or a row's next screen of
+    tiles), nearest the focus first, and only once the remote has been still 700 ms (a rest and its motion).
+    A key that moves focus makes what the next key could bring on screen (at most a row, or one tile). A
+    row's tiles are made from its first, in order, and nothing made is unmade: once all is made, Home is
+    what it was.
 
 ## Widening, step by step
 

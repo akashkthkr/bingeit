@@ -36,6 +36,9 @@ export interface StripProps {
   kindChips?: boolean | undefined;
   progressOf?: ((card: TitleCard) => Progress | undefined) | undefined;
   image(url: string, hint?: Hint): string;
+  /** How many of its tiles are made, from the first (the rows make theirs a screen at a time: making.ts); all
+   * when not given. Each stays at its own place: those not made yet leave theirs empty. */
+  made?: number | undefined;
 }
 
 export function Strip(props: StripProps) {
@@ -45,28 +48,33 @@ export function Strip(props: StripProps) {
   /** The row's two widened views: one opens on the focused tile as the other closes on the tile focus left. */
   const views = createMemo<Slots>((was) => nextSlots(was, props.wide), NO_SLOTS);
   const width = () => rank + Math.max(SKELETONS.length, props.items?.length ?? 0) * props.step + LAYOUT.wideExtra;
+  const made = (list: TitleCard[]) => (props.made === undefined || props.made >= list.length ? list : list.slice(0, props.made));
   return (
     <>
       {/* Sized to hold every tile: a sliding node keeps the box it is given (docs/tv-rendering.md). */}
       <View x={SIZE.gutter - (props.grid ? 0 : props.col * props.step)} y={SIZE.trackInset} w={width()} h={SIZE.tileHeight} transition={{ x: slide }}>
-        <Show when={props.items} fallback={<For each={SKELETONS}>{(k) => <View x={k * LAYOUT.tileStep} w={SIZE.tileWidth} h={SIZE.tileHeight} color={COLOR.surface} borderRadius={SIZE.tileRadius} />}</For>}>
-          {(list) => (
-            <For each={list()}>
-              {(card, c) => (
-                <Tile
-                  card={card}
-                  x={place(c(), props.wide >= 0 && c() > props.wide)}
-                  wide={props.wide === c()}
-                  near={Math.abs(c() - props.col) <= NEAR_TILES}
-                  rank={props.top10 ? c() + 1 : undefined}
-                  progress={props.progressOf?.(card)}
-                  kindChip={!!props.kindChips}
-                  image={props.image}
-                />
-              )}
-            </For>
-          )}
-        </Show>
+        {/* A container made once, as big as the strip: tiles made later are drawn under the widened views all
+            the same (a node made later is drawn later). */}
+        <View w={width()} h={SIZE.tileHeight}>
+          <Show when={props.items} fallback={<For each={SKELETONS}>{(k) => <View x={k * LAYOUT.tileStep} w={SIZE.tileWidth} h={SIZE.tileHeight} color={COLOR.surface} borderRadius={SIZE.tileRadius} />}</For>}>
+            {(list) => (
+              <For each={made(list())}>
+                {(card, c) => (
+                  <Tile
+                    card={card}
+                    x={place(c(), props.wide >= 0 && c() > props.wide)}
+                    wide={props.wide === c()}
+                    near={Math.abs(c() - props.col) <= NEAR_TILES}
+                    rank={props.top10 ? c() + 1 : undefined}
+                    progress={props.progressOf?.(card)}
+                    kindChip={!!props.kindChips}
+                    image={props.image}
+                  />
+                )}
+              </For>
+            )}
+          </Show>
+        </View>
         {/* Over the tiles: what the focused tile shows wide, and what the one before it showed, closing. */}
         <For each={[0, 1] as const}>
           {(k) => {
