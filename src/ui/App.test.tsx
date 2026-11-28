@@ -99,6 +99,16 @@ describe('App', () => {
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(true);
   });
 
+  it('in the WebGL build, loads the preview player once the app is up and still, while trailers play by themselves', async () => {
+    let say: (event: SurfaceEvent) => void = () => {};
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => ((say = listener), () => {})) };
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} autoplayTrailers />);
+    await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
+    say({ type: 'ready' });
+    await vi.advanceTimersByTimeAsync(600 + PLAYER_QUIET_MS);
+    expect(screen.getByTestId('preview-spot').querySelector('iframe')?.getAttribute('src')).toContain('/trailer.html?mode=kept');
+  });
+
   it('in the WebGL build, leaves Home to the canvas under the page and acts on what happens there', async () => {
     const listeners: Array<(event: SurfaceEvent) => void> = [];
     // As the host does: those listening when it happens hear it, and a screen that is gone no longer listens.
@@ -115,7 +125,7 @@ describe('App', () => {
     await vi.advanceTimersByTimeAsync(600);
     expect(screen.queryByTestId('splash')).toBeNull();
     await vi.advanceTimersByTimeAsync(PLAYER_QUIET_MS);
-    expect(screen.getByTestId('preview-spot').querySelector('iframe')?.getAttribute('src')).toContain('/trailer.html?mode=kept'); // then one player, kept
+    expect(screen.getByTestId('preview-spot').querySelector('iframe')).toBeNull(); // trailers do not play by themselves: no player until one is asked for
     // The tabs and their top bar are the worker's: one screen to the page, which draws nothing for them and
     // does not know which tab is selected. The remote is theirs once the launch screen has gone.
     // It is told once of each change: not again when the launch screen, already fading, is gone.
@@ -152,14 +162,15 @@ describe('App', () => {
     say({ type: 'back' });
     expect(surface.drop).toHaveBeenLastCalledWith('title-3');
     expect(surface.show).toHaveBeenLastCalledWith(title, true);
-    // The full trailer: its interface is the worker's, over the player kept for previews, which stays the
-    // page's (under the canvas) and plays the trailer whole.
+    // The full trailer: its interface is the worker's, over the page's player (loaded now, as it is asked
+    // for), under the canvas, which plays the trailer whole.
+    const trailer = { type: 'trailer' as const, title: { ...card, genres: [], cast: [], episodes: [], trailers: ['yt1'] }, playLabel: 'Play the film' };
+    say(trailer);
+    await tick();
     const frame = screen.getByTestId('preview-spot').querySelector('iframe') as HTMLIFrameElement;
     const posted: unknown[] = [];
     vi.spyOn(frame.contentWindow as Window, 'postMessage').mockImplementation((message: unknown) => void posted.push(message));
     window.dispatchEvent(new MessageEvent('message', { data: { source: 'bingeit-trailer', state: 'ready' }, source: frame.contentWindow }));
-    const trailer = { type: 'trailer' as const, title: { ...card, genres: [], cast: [], episodes: [], trailers: ['yt1'] }, playLabel: 'Play the film' };
-    say(trailer);
     await tick();
     expect(surface.show).toHaveBeenLastCalledWith({ kind: 'trailer', key: 'trailer-1', name: 'Inception', logo: undefined, playLabel: 'Play the film' }, true);
     expect(visible()?.textContent).toBe(''); // the page draws nothing for it

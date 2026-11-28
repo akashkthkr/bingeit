@@ -66,8 +66,8 @@ export interface PageLink {
 }
 
 export interface AppDeps {
-  /** Whether tiles play trailer previews; TILE_PREVIEWS when not said (tests say). */
-  tilePreviews?: boolean;
+  /** Whether trailers play by themselves; AUTOPLAY_TRAILERS when not said (tests say). */
+  autoplayTrailers?: boolean;
   /** The catalog, made before the fonts load so Home's lists are already on their way (home/warm.ts). */
   catalog?: Catalog;
   /** The page's storage as last sent: what is watched, kept and liked. */

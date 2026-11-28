@@ -33,6 +33,7 @@ import { PreviewLayer, type WholeTrailer } from './gl/PreviewLayer';
 import { SurfaceScreen } from './gl/SurfaceScreen';
 import { TrailerHost } from './gl/TrailerHost';
 import { Splash } from './shell/Splash';
+import { AUTOPLAY_TRAILERS } from './design/motion';
 import type { Startup } from '../shared/startup';
 import { Toast, createToasts } from './shell/Toast';
 
@@ -78,6 +79,8 @@ export interface AppProps {
   trailers?: TrailerAvailability;
   /** Development builds: starting, timed step by step (shared/startup.ts). */
   startup?: Startup | undefined;
+  /** Whether trailers play by themselves (AUTOPLAY_TRAILERS when not said). */
+  autoplayTrailers?: boolean;
 }
 
 export function App(props: AppProps) {
@@ -497,7 +500,7 @@ export function App(props: AppProps) {
         </Match>
         <Match when={!health.loading}>
           {/* The WebGL build: trailer previews play in one kept player, over or under what the worker draws. */}
-          <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} whole={wholeTrailer} after={() => splash() === 'gone'} />}</Show>
+          <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} whole={wholeTrailer} after={() => (props.autoplayTrailers ?? AUTOPLAY_TRAILERS) && splash() === 'gone'} />}</Show>
           <For each={stack()}>
             {(entry, i) => {
               const top = () => i() === stack().length - 1 && splash() !== 'on';

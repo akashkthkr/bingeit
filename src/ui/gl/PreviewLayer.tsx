@@ -30,7 +30,8 @@ export interface WholeTrailer {
 }
 
 /**
- * The player loads once the app is up (`after`) and the remote has then been still this long. Loading it is
+ * The player loads once the app is up (`after`) and the remote has then been still this long, or at once for
+ * the full trailer (`whole`); without `after`, at once. Loading it is
  * about a second of YouTube's script on the page's thread, which is where the remote's keys arrive and which
  * starting the worker needs too: at launch it held the worker back ~0.9 s (measured on the TV, 2026-11-28).
  */
@@ -47,6 +48,8 @@ export function PreviewLayer(props: { surface: Surface; engine: string; whole?: 
       window.removeEventListener('keydown', wait, true);
     }, PLAYER_QUIET_MS);
   };
+  // Asked for the full trailer: the player loads now, still or not.
+  createEffect(() => props.whole?.() && setLoadPlayer(true));
   createEffect(() => {
     if (loadPlayer() || !props.after?.()) return;
     window.addEventListener('keydown', wait, true);

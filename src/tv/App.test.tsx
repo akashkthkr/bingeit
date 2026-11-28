@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 describe('TvApp', () => {
-  it('asks the page for no tile\'s preview while tiles play none (TILE_PREVIEWS)', async () => {
+  it('asks the page for no preview while trailers do not play by themselves (AUTOPLAY_TRAILERS)', async () => {
     vi.useFakeTimers();
     const fetch = vi.fn((url: string) => (url.includes('/catalog/movie/top') ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt7', name: 'Tenet', trailers: [{ source: 'yt7' }] }] }))) : Promise.reject(new Error('offline'))));
     const all: SurfaceEvent[] = [];
@@ -70,7 +70,7 @@ describe('TvApp', () => {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp tilePreviews storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} said={() => undefined} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} now={() => new Date(2026, 10, 27, 14, 5)} />
+        <TvApp autoplayTrailers storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} said={() => undefined} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} now={() => new Date(2026, 10, 27, 14, 5)} />
       </Keys.Provider>
     ));
     const press = (...codes: number[]) => codes.forEach((code) => keys.press(code, false));
