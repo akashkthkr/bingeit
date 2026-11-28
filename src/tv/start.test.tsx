@@ -54,8 +54,14 @@ describe('startApp', () => {
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
     const { frames, fetch, s } = scope();
     let clock = 0;
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true }, s, () => <Text>x</Text>, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) }, () => clock);
-    keys.press(39, false);
+    let deps: AppDeps | undefined;
+    const app = (d: AppDeps) => {
+      deps = d;
+      return <Text>x</Text>;
+    };
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true, launchedAt: performance.timeOrigin }, s, app, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) }, () => clock);
+    // Pressed 40 ms before it reached the worker (ms since 1970, as the page sends it).
+    keys.press(39, false, performance.timeOrigin + clock - 40);
     while (!fetch.mock.calls.some(([url]) => String(url).endsWith('/api/log'))) {
       clock += 16;
       const f = frames.shift();
@@ -63,6 +69,11 @@ describe('startApp', () => {
       f(123456789); // the worker's own frame time is ignored
     }
     const posted = fetch.mock.calls.find(([url]) => String(url).endsWith('/api/log'))?.[1]?.body;
-    expect(String(posted)).toMatch(/^perf: 1 key, .*moving 18 frames, p50 16 ms/);
+    expect(String(posted)).toMatch(/^perf: 1 key, .*moving 18 frames, p50 16 ms.*; press to frame p50 56 ms, p95 56 ms, max 56 ms$/);
+    keys.press(39, false); // a key without its press time (one from before the app was up) is not timed
+    // Home's first row: this thread's starting, step by step, in one line.
+    deps?.send({ type: 'ready' });
+    const lines = fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/log')).map(([, init]) => String(init?.body));
+    expect(lines.at(-1)).toMatch(/^start \(worker, ms since launch\): worker \d+, fonts \d+, atlases \d+, home \d+$/);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { QUIET_MS, longTasksOf, startFrameProbe, summarise } from './frame-probe';
+import { QUIET_MS, createFrameProbe, longTasksOf, startFrameProbe, summarise } from './frame-probe';
 
 
 describe('summarise', () => {
@@ -71,5 +71,22 @@ describe('longTasksOf', () => {
     deliver({ getEntries: () => [{ duration: 64, name: 'self' }, { duration: 120, name: 'cross-origin-descendant' }] });
     expect(seen).toEqual([[64, 'self'], [120, 'cross-origin-descendant']]);
     expect(() => longTasksOf(undefined)(() => {})).not.toThrow();
+  });
+});
+
+describe('createFrameProbe', () => {
+  it('times each key from its press to the first frame drawn after it, where the press time is known', () => {
+    let now = 1000;
+    const queued: Array<(t: number) => void> = [];
+    const frames = { requestAnimationFrame: (f: (t: number) => void) => queued.push(f), now: () => now };
+    const lines: string[] = [];
+    const probe = createFrameProbe(frames, (line) => lines.push(line), () => {});
+    probe.key(1000, 2, 900); // waited 100 ms before it reached the screens
+    probe.key(1010, 2); // no press time: not timed
+    while (lines.length === 0) {
+      now += 16;
+      queued.shift()?.(now);
+    }
+    expect(lines[0]).toMatch(/; press to frame p50 116 ms, p95 116 ms, max 116 ms$/);
   });
 });

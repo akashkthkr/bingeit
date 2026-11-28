@@ -3,7 +3,8 @@
 // without the physical remote.
 import { ENGINE } from '../service-client';
 
-const POLL_MS = 300;
+/** After a failed request (the engine restarting), before asking again. */
+const RETRY_MS = 300;
 
 /** Not a key: tells the screens to mute the TV (scripts/remote.sh mute). The TV's own mute key never reaches apps. */
 export const DEV_MUTE = 900001;
@@ -35,19 +36,25 @@ export function muteTv(audio: TvAudio | undefined, log: (message: string) => voi
   log(`dev: ${why}; volume ${audio.getVolume()}`);
 }
 
+/**
+ * Asks the engine for keys; it holds the request until one comes, so a key reaches the screens as soon as
+ * this page is free to take it. Each key carries when the engine got it (`pressed`, ms since 1970): a key
+ * from the laptop is timed from there, as a real one is from the remote (host.ts).
+ */
 export function startDevRemote(get: (url: string) => Promise<Response>, target: EventTarget, commands: DevCommands): () => void {
   let stopped = false;
   async function poll(): Promise<void> {
+    let wait = 0;
     try {
-      const codes = (await (await get(`${ENGINE}/api/remote`)).json()) as number[];
-      for (const keyCode of codes) {
-        if (keyCode === DEV_MUTE) commands.mute();
-        else target.dispatchEvent(new KeyboardEvent('keydown', { keyCode, bubbles: true, cancelable: true }));
+      const keys = (await (await get(`${ENGINE}/api/remote`)).json()) as Array<{ code: number; at: number }>;
+      for (const { code, at } of keys) {
+        if (code === DEV_MUTE) commands.mute();
+        else target.dispatchEvent(Object.assign(new KeyboardEvent('keydown', { keyCode: code, bubbles: true, cancelable: true }), { pressed: at }));
       }
     } catch {
-      // the engine is restarting
+      wait = RETRY_MS; // the engine is restarting
     }
-    if (!stopped) setTimeout(() => void poll(), POLL_MS);
+    if (!stopped) setTimeout(() => void poll(), wait);
   }
   void poll();
   return () => {

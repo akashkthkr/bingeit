@@ -5,18 +5,22 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('startDevRemote', () => {
-  it('replays queued key presses as keydown events, polling until stopped', async () => {
+  it('replays the keys the engine passes on as keydown events, each with when it came, asking again until stopped', async () => {
     const get = vi
       .fn()
-      .mockResolvedValueOnce(new Response('[13,40]'))
+      .mockResolvedValueOnce(new Response('[{"code":13,"at":5},{"code":40,"at":6}]'))
       .mockRejectedValueOnce(new Error('restarting'))
-      .mockResolvedValue(new Response('[]'));
-    const seen: number[] = [];
-    document.addEventListener('keydown', (e) => seen.push(e.keyCode));
-    const stop = startDevRemote(get, document, { mute: vi.fn() });
+      .mockImplementation(() => Promise.resolve(new Response('[]')));
+    const seen: Array<[number, number]> = [];
+    const target = new EventTarget();
+    target.addEventListener('keydown', (e) => seen.push([(e as KeyboardEvent).keyCode, (e as unknown as { pressed: number }).pressed]));
+    const stop = startDevRemote(get, target, { mute: vi.fn() });
     await vi.advanceTimersByTimeAsync(0);
-    expect(seen).toEqual([13, 40]);
-    await vi.advanceTimersByTimeAsync(700);
+    expect(seen).toEqual([[13, 5], [40, 6]]);
+    expect(get).toHaveBeenCalledTimes(2); // asked again at once
+    await vi.advanceTimersByTimeAsync(299);
+    expect(get).toHaveBeenCalledTimes(2); // after a failure, a pause
+    await vi.advanceTimersByTimeAsync(1);
     expect(get).toHaveBeenCalledTimes(3);
     stop();
     await vi.advanceTimersByTimeAsync(1000);
@@ -26,7 +30,7 @@ describe('startDevRemote', () => {
 
 describe('startDevRemote commands', () => {
   it('runs the mute command instead of pressing a key', async () => {
-    const get = vi.fn().mockResolvedValueOnce(new Response(`[${DEV_MUTE},13]`)).mockResolvedValue(new Response('[]'));
+    const get = vi.fn().mockResolvedValueOnce(new Response(`[{"code":${DEV_MUTE},"at":1},{"code":13,"at":1}]`)).mockImplementation(() => new Promise(() => {}));
     const seen: number[] = [];
     const target = new EventTarget();
     target.addEventListener('keydown', (e) => seen.push((e as KeyboardEvent).keyCode));

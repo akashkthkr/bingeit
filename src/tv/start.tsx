@@ -5,6 +5,7 @@ import { createMemo, type JSX } from 'solid-js';
 import type { FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
 import { CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, sdfFace, type SdfFace } from '../ui/design/tokens';
 import { createFrameProbe } from '../ui/perf/frame-probe';
+import { createStartup } from '../shared/startup';
 import { registerFonts, type MakeFace } from './fonts';
 import { tabularAtlasUrl } from './fonts/tabular';
 import { TABULAR } from './text';
@@ -79,6 +80,9 @@ export interface AppDeps {
 }
 
 export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps: AppDeps) => JSX.Element, link: PageLink, now: () => number = () => performance.now(), makeFace?: MakeFace): Promise<KeyHub> {
+  // Development builds: how long this thread's part of starting takes, from the page's launch.
+  const startup = createStartup(() => performance.timeOrigin + now() - (init.launchedAt ?? performance.timeOrigin), 'worker');
+  startup.mark('worker');
   const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(Object.keys(init.fonts)))) as never, 'app');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
   const stage = (renderer as unknown as { stage: { shManager: Parameters<typeof registerDefaultShaders>[0]; txManager?: { registerTextureType(name: string, type: unknown): void } } }).stage;
@@ -93,7 +97,9 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // A worker's frame timestamps use another clock origin than performance.now(): frames are stamped with
   // the same clock as the keys instead.
   const probe = init.dev ? createFrameProbe({ requestAnimationFrame: (f) => scope.requestAnimationFrame(() => f(now())), now }, engine.log, watchWorkerTasks(scope as TaskScope, now)) : undefined;
-  const keys = createKeyHub(now, probe ? (at, ms) => probe.key(at, ms) : undefined);
+  // A key's press time comes from the page as milliseconds since 1970; on this thread's clock it is that
+  // less this thread's origin.
+  const keys = createKeyHub(now, probe ? (at, ms, pressed) => probe.key(at, ms, pressed === undefined ? undefined : pressed - performance.timeOrigin) : undefined);
   if (init.dev) {
     // For looking inside from a debugger attached to the worker.
     (scope as { bingeit?: unknown }).bingeit = { stage };
@@ -101,6 +107,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
   }
   await registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES);
+  startup.mark('fonts');
   const canvasFonts = Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
   const faces = SDF_FACES.filter((face) => init.atlases[`${face.file}.png`] && init.atlases[`${face.file}.json`]);
@@ -114,8 +121,16 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
       .map(async (face) => ({ ...atlasFont(face), fontFamily: face.name + TABULAR, atlasDataUrl: await tabularAtlasUrl(init.atlases[`${face.file}.json`] as string, FONT_TABULAR[face.family] as number, fetch, (blob) => URL.createObjectURL(blob)) })),
   );
   await loadFonts([...canvasFonts, ...atlasFonts, ...twins] as never);
+  startup.mark('atlases');
   const source = imageSource(init.imagesThroughEngine);
-  const send = (message: ToHost) => scope.postMessage(message);
+  const send = (message: ToHost) => {
+    // Home has its first row: this thread's part of starting is done.
+    if (message.type === 'ready' && init.dev) {
+      startup.mark('home');
+      startup.report(engine.log);
+    }
+    scope.postMessage(message);
+  };
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
     return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;

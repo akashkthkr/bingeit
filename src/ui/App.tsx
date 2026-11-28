@@ -33,6 +33,7 @@ import { PreviewLayer, type WholeTrailer } from './gl/PreviewLayer';
 import { SurfaceScreen } from './gl/SurfaceScreen';
 import { TrailerHost } from './gl/TrailerHost';
 import { Splash } from './shell/Splash';
+import type { Startup } from '../shared/startup';
 import { Toast, createToasts } from './shell/Toast';
 
 /** Until the engine measures the real connection: the TV downloaded at up to ~200 Mbps. */
@@ -75,6 +76,8 @@ export interface AppProps {
   now?: () => Date;
   /** Which trailers play on this TV (remembered); by default each title's first, nothing remembered. */
   trailers?: TrailerAvailability;
+  /** Development builds: starting, timed step by step (shared/startup.ts). */
+  startup?: Startup | undefined;
 }
 
 export function App(props: AppProps) {
@@ -96,8 +99,13 @@ export function App(props: AppProps) {
   const minimum = setTimeout(() => setMinimumShown(true), SPLASH_MS);
   const longest = setTimeout(() => setHomeReady(true), SPLASH_MAX_MS);
   let fade: ReturnType<typeof setTimeout> | undefined;
+  props.startup?.mark('app');
+  createEffect(() => homeReady() && props.startup?.mark('home'));
+  createEffect(() => !health.loading && props.startup?.mark('engine'));
   createEffect(() => {
     if (splash() !== 'on' || !minimumShown() || health.loading || !homeReady()) return;
+    props.startup?.mark('shown');
+    props.startup?.report(props.engine.log);
     setSplash('leaving');
     fade = setTimeout(() => setSplash('gone'), FADE_MS);
   });

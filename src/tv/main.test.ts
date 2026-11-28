@@ -15,14 +15,14 @@ describe('the worker entry', () => {
     listen(scope as never);
     const send = (data: unknown) => scope.onmessage?.({ data } as MessageEvent);
     send({ type: 'init', canvas: {}, screen: { width: 1, height: 1 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
-    send({ type: 'key', keyCode: 39, up: false }); // before the app is up
+    send({ type: 'key', keyCode: 39, up: false, pressed: 5 }); // before the app is up
     expect(startApp).toHaveBeenCalled();
     start({ press });
     await Promise.resolve();
     send({ type: 'key', keyCode: 37, up: true });
     expect(press.mock.calls).toEqual([
-      [39, false],
-      [37, true],
+      [39, false, 5],
+      [37, true, undefined],
     ]);
     // What the page shows, and its storage when it has changed, reach the app as they come.
     const link = vi.mocked(startApp).mock.calls[0]?.[3] as PageLink;

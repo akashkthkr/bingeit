@@ -12,7 +12,7 @@ describe('screens entry point', () => {
     vi.stubEnv('BINGEIT_DEV', true as unknown as string);
     let remote = true;
     // The first poll asks to mute the TV; nothing else answers.
-    const fetch = vi.fn((url: string) => (url.endsWith('/api/remote') && remote ? ((remote = false), Promise.resolve(new Response('[900001]'))) : new Promise(() => {})));
+    const fetch = vi.fn((url: string) => (url.endsWith('/api/remote') && remote ? ((remote = false), Promise.resolve(new Response('[{"code":900001,"at":1}]'))) : new Promise(() => {})));
     vi.stubGlobal('fetch', fetch);
     const setMute = vi.fn();
     vi.stubGlobal('tizen', { tvaudiocontrol: { setMute, isMute: () => true, setVolume: vi.fn(), getVolume: () => 7 } });

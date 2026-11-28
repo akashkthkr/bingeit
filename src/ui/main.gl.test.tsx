@@ -9,7 +9,7 @@ vi.mock('./boot', () => ({ boot }));
 describe('the WebGL build\'s entry point', () => {
   it('starts the canvas under the page, then the page\'s screens over it', async () => {
     await import('./main.gl');
-    await vi.waitFor(() => expect(boot).toHaveBeenCalledWith(surface));
-    expect(startSurface).toHaveBeenCalledWith(window, false);
+    await vi.waitFor(() => expect(boot).toHaveBeenCalledWith(surface, expect.objectContaining({ mark: expect.any(Function) })));
+    expect(startSurface).toHaveBeenCalledWith(window, false, expect.objectContaining({ report: expect.any(Function) }));
   });
 });

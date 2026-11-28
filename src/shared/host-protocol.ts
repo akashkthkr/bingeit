@@ -26,6 +26,8 @@ export interface InitMessage {
   imagesThroughEngine: boolean;
   /** A development build: dev remote, frame probe. */
   dev: boolean;
+  /** When the page was launched (its performance.timeOrigin): development builds time starting from it. */
+  launchedAt?: number;
 }
 
 /** A key from the remote, as the page received it. */
@@ -33,6 +35,8 @@ export interface KeyMessage {
   type: 'key';
   keyCode: number;
   up: boolean;
+  /** When the remote's key was pressed (milliseconds since 1970): to time a key to the frame that shows it. */
+  pressed?: number;
 }
 
 /** The tabs under their top bar. Which tab is selected, and whether focus is in the bar or in the tab, is

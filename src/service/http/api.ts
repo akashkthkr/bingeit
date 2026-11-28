@@ -8,8 +8,12 @@ const MAX_BODY = 65536;
 /** What the screens reported, newest last: lets a developer see the TV's player from a laptop. */
 const LOG_LIMIT = 200;
 const uiLog: Array<{ at: number; message: string }> = [];
-/** Development builds only: key presses sent from a laptop, collected by the screens. */
-const remoteKeys: number[] = [];
+/** Development builds only: key presses sent from a laptop, each with when it came (ms since 1970). */
+const remoteKeys: Array<{ code: number; at: number }> = [];
+/** The screens' request for keys, held until a key comes so it reaches them at once (not on a poll). */
+let waiter: { res: http.ServerResponse; timer: ReturnType<typeof setTimeout> } | undefined;
+/** How long a request for keys is held when none are waiting; the screens ask again straight away. */
+const HOLD_MS = 20000;
 
 // Every extension pickVideoFile can choose (metadata.ts).
 const TYPES: Record<string, string> = {
@@ -137,8 +141,25 @@ async function log(req: http.IncomingMessage, res: http.ServerResponse): Promise
 async function pressKeys(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   const text = await readBody(req);
   const codes = text === undefined ? [] : text.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
-  remoteKeys.push(...codes);
+  const at = Date.now();
+  remoteKeys.push(...codes.map((code) => ({ code, at })));
+  if (waiter && remoteKeys.length > 0) answerWaiter();
   send(res, 200, { queued: codes.length });
+}
+
+function answerWaiter(): void {
+  const { res, timer } = waiter as NonNullable<typeof waiter>;
+  waiter = undefined;
+  clearTimeout(timer);
+  send(res, 200, remoteKeys.splice(0));
+}
+
+/** Keys waiting, at once; otherwise the request is held until one comes, or `?hold=` ms (HOLD_MS) pass. */
+function takeKeys(req: http.IncomingMessage, res: http.ServerResponse): void {
+  if (remoteKeys.length > 0) return send(res, 200, remoteKeys.splice(0));
+  if (waiter) answerWaiter(); // a newer request replaces the one held (a reloaded page)
+  const hold = Number(new URL(String(req.url), 'http://x').searchParams.get('hold') ?? HOLD_MS);
+  waiter = { res, timer: setTimeout(answerWaiter, Math.min(hold, HOLD_MS)) };
 }
 
 export interface RouteOptions {
@@ -151,7 +172,7 @@ export async function handleEngineRoute(req: http.IncomingMessage, res: http.Ser
   const method = String(req.method);
   if (options.devRemote && path === '/api/remote') {
     if (method === 'POST') await pressKeys(req, res);
-    else send(res, 200, remoteKeys.splice(0));
+    else takeKeys(req, res);
     return true;
   }
   if (method === 'GET' && path === '/api/status') send(res, 200, engine.status());

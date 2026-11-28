@@ -24,8 +24,12 @@ export function summarise(gaps: readonly number[]): { frames: number; p50: numbe
 /** `watchLongTasks` hands each main-thread task over 50 ms to the callback (PerformanceObserver 'longtask'). */
 /** The probe's core: told when a key arrived and how long its handlers took, it times the frames after. */
 export interface FrameProbe {
-  /** A key arrived, at `at` (the frames' clock), and its handlers took `handledMs`. */
-  key(at: number, handledMs: number): void;
+  /**
+   * A key arrived, at `at` (the frames' clock), and its handlers took `handledMs`. `pressed`, on the same
+   * clock, is when the remote's key was pressed, where known: the first frame after is when its effect is
+   * drawn, and the time between is what the viewer waits.
+   */
+  key(at: number, handledMs: number, pressed?: number): void;
 }
 
 export function createFrameProbe(frames: Frames, report: (line: string) => void, watchLongTasks: (onTask: (ms: number, where?: string) => void) => void): FrameProbe {
@@ -36,6 +40,9 @@ export function createFrameProbe(frames: Frames, report: (line: string) => void,
   let tasks: number[] = [];
   /** How long each key's handlers took (the screens' own script), to tell it from drawing. */
   let handlers: number[] = [];
+  /** From each key's press to the first frame drawn after it. */
+  let lags: number[] = [];
+  let pressedWaiting: number[] = [];
   /** Long tasks by where they ran: "self" is this page; "cross-origin-descendant" a frame such as YouTube's. */
   let where: Record<string, number> = {};
   let last = 0;
@@ -47,6 +54,7 @@ export function createFrameProbe(frames: Frames, report: (line: string) => void,
     where[origin] = (where[origin] ?? 0) + Math.round(ms);
   });
   const frame = (time: number) => {
+    for (const pressed of pressedWaiting.splice(0)) lags.push(time - pressed);
     (time - lastKey <= MOVING_MS ? moving : settling).push(time - last);
     last = time;
     if (frames.now() < restAt) return void frames.requestAnimationFrame(frame);
@@ -55,14 +63,16 @@ export function createFrameProbe(frames: Frames, report: (line: string) => void,
     const m = summarise(moving);
     const s = summarise(settling);
     const total = Math.round(tasks.reduce((a, b) => a + b, 0));
+    const lag = summarise(lags);
     report(
       `perf: ${keys} ${keys === 1 ? 'key' : 'keys'}, handlers p50 ${h.p50} ms max ${h.max} ms; moving ${m.frames} frames, p50 ${m.p50} ms, p95 ${m.p95} ms, ${m.slow} over ${SLOW_MS} ms; ` +
         `settling ${s.frames} frames, p50 ${s.p50} ms, p95 ${s.p95} ms, max ${s.max} ms, ${s.slow} over ${SLOW_MS} ms; long tasks ${tasks.length} (${total} ms)` +
-        Object.entries(where).map(([w, ms]) => ` ${w} ${ms} ms`).join(','),
+        Object.entries(where).map(([w, ms]) => ` ${w} ${ms} ms`).join(',') +
+        (lag.frames ? `; press to frame p50 ${lag.p50} ms, p95 ${lag.p95} ms, max ${lag.max} ms` : ''),
     );
   };
   return {
-    key(at, handledMs) {
+    key(at, handledMs, pressed) {
       if (!running) {
         running = true;
         keys = 0;
@@ -70,11 +80,13 @@ export function createFrameProbe(frames: Frames, report: (line: string) => void,
         settling = [];
         tasks = [];
         handlers = [];
+        lags = [];
         where = {};
         last = at; // the first frame counts from the key, its handling included
         frames.requestAnimationFrame(frame);
       }
       handlers.push(handledMs);
+      if (pressed !== undefined) pressedWaiting.push(pressed);
       keys++;
       lastKey = at;
       restAt = lastKey + QUIET_MS;

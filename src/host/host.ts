@@ -20,6 +20,8 @@ export interface HostDeps {
   atlases: Record<string, string>;
   imagesThroughEngine: boolean;
   dev: boolean;
+  /** When the page was launched (performance.timeOrigin). */
+  launchedAt?: number;
 }
 
 /** The canvas under the page, as the page's screens use it. */
@@ -57,13 +59,16 @@ export function startHost(deps: HostDeps): Surface {
   let shown: ScreenAsk | undefined;
   let keys = false;
   deps.canvas.style.visibility = 'hidden';
-  deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: first, fonts: deps.fonts, atlases: deps.atlases, imagesThroughEngine: deps.imagesThroughEngine, dev: deps.dev }, [canvas]);
+  deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: first, fonts: deps.fonts, atlases: deps.atlases, imagesThroughEngine: deps.imagesThroughEngine, dev: deps.dev, ...(deps.launchedAt === undefined ? {} : { launchedAt: deps.launchedAt }) }, [canvas]);
   const forward = (up: boolean) => (event: Event) => {
     if (!keys) return; // the page's own screens have the remote
     const keyCode = (event as KeyboardEvent).keyCode;
     // The app's keys are the app's: not the page's (no scrolling, no going back in history).
     if (actionFor({ keyCode }) !== undefined) event.preventDefault();
-    deps.worker.postMessage({ type: 'key', keyCode, up });
+    // When it was pressed: the event's time is on the page's clock, which starts at performance.timeOrigin;
+    // a key from the laptop says when the engine got it (dev-remote.ts).
+    const pressed = (event as { pressed?: number }).pressed ?? performance.timeOrigin + event.timeStamp;
+    deps.worker.postMessage({ type: 'key', keyCode, up, pressed });
   };
   deps.keys.addEventListener('keydown', forward(false));
   deps.keys.addEventListener('keyup', forward(true));

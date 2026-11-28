@@ -138,10 +138,24 @@ describe('engine API', () => {
     expect((await call('GET', '/api/nothing')).status).toBe(404);
   });
 
-  it('passes key presses from a laptop to the screens in development builds', async () => {
+  it('passes key presses from a laptop to the screens in development builds, each with when it came', async () => {
+    const before = Date.now();
     expect(json(await call('POST', '/api/remote', '13,40,x,-1'))).toEqual({ queued: 2 });
-    expect(JSON.parse((await call('GET', '/api/remote')).body.toString())).toEqual([13, 40]);
-    expect(JSON.parse((await call('GET', '/api/remote')).body.toString())).toEqual([]);
+    const keys = JSON.parse((await call('GET', '/api/remote')).body.toString()) as Array<{ code: number; at: number }>;
+    expect(keys.map((k) => k.code)).toEqual([13, 40]);
+    expect(keys[0]!.at).toBeGreaterThanOrEqual(before);
+    // None waiting: the request is held until one comes, then answered at once.
+    const held = call('GET', '/api/remote');
+    await new Promise((r) => setTimeout(r, 20));
+    await call('POST', '/api/remote', '39');
+    expect(JSON.parse((await held).body.toString()).map((k: { code: number }) => k.code)).toEqual([39]);
+    // Or until it has been held long enough; a newer request replaces one held.
+    expect(JSON.parse((await call('GET', '/api/remote?hold=10')).body.toString())).toEqual([]);
+    const replaced = call('GET', '/api/remote?hold=5000');
+    await new Promise((r) => setTimeout(r, 20));
+    const newer = call('GET', '/api/remote?hold=10');
+    expect(JSON.parse((await replaced).body.toString())).toEqual([]);
+    expect(JSON.parse((await newer).body.toString())).toEqual([]);
     expect(json(await call('POST', '/api/remote', 'x'.repeat(70000)))).toEqual({ queued: 0 });
   });
 

@@ -17,8 +17,9 @@ import { browserDeps, connect, engineClient, jsonFetcher, textFetcher, type Tize
 import './styles.css';
 
 import type { Surface } from '../host/host';
+import type { Startup } from '../shared/startup';
 
-export function boot(surface?: Surface): void {
+export function boot(surface?: Surface, startup?: Startup): void {
   // The design's sizes and the unit for this screen, before anything is drawn.
   applyDesign(document.documentElement);
 
@@ -47,5 +48,5 @@ export function boot(surface?: Surface): void {
     startFrameProbe(frames, window, engine.log, longTasksOf(globalThis.PerformanceObserver));
   }
 
-  render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} surface={surface} />, document.getElementById('root') as HTMLElement);
+  render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} surface={surface} startup={import.meta.env.BINGEIT_DEV ? startup : undefined} />, document.getElementById('root') as HTMLElement);
 }

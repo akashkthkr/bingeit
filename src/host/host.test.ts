@@ -40,16 +40,16 @@ describe('startHost', () => {
     keys.dispatchEvent(right);
     const other = new KeyboardEvent('keydown', { keyCode: 999, cancelable: true });
     keys.dispatchEvent(other);
-    keys.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 39 }));
+    keys.dispatchEvent(Object.assign(new KeyboardEvent('keyup', { keyCode: 39 }), { pressed: 77 })); // from the laptop
     surface.show({ kind: 'tabs' }, false); // one of the page's own screens has the remote (the launch screen)
     keys.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 37 }));
     expect(right.defaultPrevented).toBe(true);
     expect(other.defaultPrevented).toBe(false);
     expect(sent.slice(1).map((s) => s.message)).toEqual([
       { type: 'show', screen: { kind: 'tabs' }, keys: true },
-      { type: 'key', keyCode: 39, up: false },
-      { type: 'key', keyCode: 999, up: false },
-      { type: 'key', keyCode: 39, up: true },
+      { type: 'key', keyCode: 39, up: false, pressed: performance.timeOrigin + right.timeStamp },
+      { type: 'key', keyCode: 999, up: false, pressed: expect.any(Number) },
+      { type: 'key', keyCode: 39, up: true, pressed: 77 },
       { type: 'show', screen: { kind: 'tabs' }, keys: false },
     ]);
   });

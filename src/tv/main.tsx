@@ -8,7 +8,7 @@ import { startApp, type Shown, type WorkerScope } from './start';
 
 export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<ToWorker>) => void) | null }): void {
   let keys: KeyHub | undefined;
-  const waiting: Array<[number, boolean]> = [];
+  const waiting: Array<[number, boolean, number | undefined]> = [];
   const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
   // The screens stacked over the tabs: each from when the page first shows it until it drops it.
   const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
@@ -30,7 +30,7 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
     if (message.type === 'init') {
       void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, said, request, film: (key) => films()[key] ?? {} }).then((hub) => {
         keys = hub;
-        for (const [code, up] of waiting.splice(0)) hub.press(code, up);
+        for (const [code, up, pressed] of waiting.splice(0)) hub.press(code, up, pressed);
       });
     } else if (message.type === 'show') {
       const screen = message.screen;
@@ -51,8 +51,8 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
     else if (message.type === 'answer') {
       answered?.(message.answer);
       answered = undefined;
-    } else if (keys) keys.press(message.keyCode, message.up);
-    else waiting.push([message.keyCode, message.up]);
+    } else if (keys) keys.press(message.keyCode, message.up, message.pressed);
+    else waiting.push([message.keyCode, message.up, message.pressed]);
   };
 }
 
