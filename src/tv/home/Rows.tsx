@@ -65,7 +65,7 @@ export function Rows(props: RowsProps) {
 function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBrowseState>; props: RowsProps }) {
   const { line, i, state, props } = p;
   const step = state.stepOf(line);
-  const wide = state.wideIn(line, i);
+  const wide = state.restedIn(line, i);
   const top10 = line.spec.type === 'top10';
   /** The tile last widened in this row (the first until then): the row's Wide stays on it while it closes. */
   const last = createMemo<number>((before) => (wide() >= 0 ? wide() : before), 0);

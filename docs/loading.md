@@ -73,7 +73,8 @@ whenever focus moves. Work at P2 and below runs only while the viewer is at rest
 
 1. **On focus (a key):** the tile's P0 work starts at once: the small backdrop (24 KB, usually
    already decoded at P3) and the full one.
-2. **At rest (300 ms):** the tile widens, always on time, revealed on the GPU (no relayout).
+2. **On the key (since 2026-11-27; it was at rest, 300 ms):** the tile widens at once, revealed on the GPU (no
+   relayout); the tile focus left closes in step with it. The top section still follows at rest.
    - The backdrop layer shows the full image if decoded; otherwise the small one, upscaled and
      slightly soft, crossfaded to the full one when it is ready (typically within 100-300 ms).
    - It never shows an empty area.

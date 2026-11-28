@@ -24,6 +24,12 @@ export interface Line {
   title: boolean;
 }
 
+const NONE: TitleCard[] = [];
+const sameTitles = (a: TitleCard[] = NONE, b: TitleCard[] = NONE) => a.length === b.length && a.every((card, k) => card === b[k]);
+const heading = (line: Line) => `${line.spec.type}|${line.spec.title}|${line.spec.note}`;
+/** Whether two lines with the same key would be drawn the same. */
+const sameLine = (a: Line, b: Line) => heading(a) === heading(b) && sameTitles(a.items, b.items);
+
 export type BrowseStateProps = Pick<BrowseTabProps, 'rows' | 'header' | 'badgesOf' | 'onOpen' | 'onResume' | 'onUp'>;
 
 export function createBrowseState(props: BrowseStateProps) {
@@ -40,7 +46,7 @@ export function createBrowseState(props: BrowseStateProps) {
       );
     }
   });
-  const rows = createMemo<Line[]>(() =>
+  const lines = (): Line[] =>
     props.rows().flatMap((spec): Line[] => {
       const list = items(spec);
       if (list && list.length === 0) return [];
@@ -48,8 +54,16 @@ export function createBrowseState(props: BrowseStateProps) {
       const lines: Line[] = [];
       for (let at = 0; at < list.length; at += GRID_COLUMNS) lines.push({ key: `${spec.id}#${at}`, spec, items: list.slice(at, at + GRID_COLUMNS), grid: true, title: at === 0 });
       return lines;
-    }),
-  );
+    });
+  // A row that has not changed stays the very same line, so it is not drawn again: each list that arrived
+  // used to remake every row, and with them every tile and image on the screen, eight times at launch.
+  const rows = createMemo<Line[]>((before) => {
+    const drawn = new Map(before.map((line) => [line.key, line]));
+    return lines().map((line) => {
+      const was = drawn.get(line.key);
+      return was && sameLine(was, line) ? was : line;
+    });
+  }, []);
   const heightOf = (line: Line) => (!line.grid ? SIZE.rowHeight : line.title ? LAYOUT.gridFirstHeight : LAYOUT.gridLineHeight);
   const tops = createMemo(() => {
     let y = props.header ? props.header.height : 0;
@@ -165,9 +179,13 @@ export function createBrowseState(props: BrowseStateProps) {
     ),
   );
 
-  /** The column widened at rest in row `i`, or -1: the tiles after it move aside. Changes when focus
-   * settles or leaves, so the tiles' positions do not follow every key. */
-  const wideIn = (line: Line, i: () => number) =>
+  /** The column widened in row `i`, or -1: the focused tile, from the key that lands on it (the product
+   * owner: "as soon as I press right and left the select should zoom"). The tiles after it stand aside. */
+  const wideIn = (line: Line, i: () => number) => createMemo(() => (!line.grid && r() === i() && line.items?.length ? col(line) : -1));
+
+  /** The same, but only once focus has rested there (the WebGL rows, until their widened view can follow
+   * every key). Changes when focus settles or leaves, so the tiles' positions do not follow every key. */
+  const restedIn = (line: Line, i: () => number) =>
     createMemo(() => {
       const at = settled().at;
       return !line.grid && at !== undefined && at === where() && at.startsWith(`${i()}:`) ? Number(at.slice(at.indexOf(':') + 1)) : -1;
@@ -204,5 +222,5 @@ export function createBrowseState(props: BrowseStateProps) {
   const offset = () => (r() < 0 ? 0 : (tops()[r()] as number));
   const stepOf = (line: Line) => (line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep);
 
-  return { rows, tops, r, col, where, settled, aimed, calm, settledBadges, neighbours, inReach, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
+  return { rows, tops, r, col, where, settled, aimed, calm, settledBadges, neighbours, inReach, isFocused, isFocusedRow, resting, wideIn, restedIn, offset, stepOf, key };
 }

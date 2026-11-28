@@ -104,6 +104,15 @@ img.broken { visibility: hidden; }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
 @keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
 .wide .bgimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* Closing is the opening run backwards: the window slides back over the picture and the poster returns,
+   in step with the next tile arriving beside it. The tile keeps its width until it has closed. */
+.tile.closing { width: var(--tile-wide-w); }
+.tile.closing .art { background: none; }
+.closing .wide { animation: wide-close 260ms var(--ease) forwards; }
+.closing .wide > .wide-in { animation: wide-release 260ms var(--ease) forwards; }
+.closing .wide .over { animation: fadein 260ms ease-out forwards; }
+@keyframes wide-close { from { transform: none; } to { transform: translateX(calc(var(--tile-w) - var(--tile-wide-w))); } }
+@keyframes wide-release { from { transform: none; } to { transform: translateX(calc(var(--tile-wide-w) - var(--tile-w))); } }
 /* A picture that was already loaded shows at once. */
 img.fade.still { transition: none; }
 /* The poster again, over the picture, dissolving into it. */
@@ -125,7 +134,7 @@ img.fade.still { transition: none; }
 /* Exactly the box, never bigger or transformed: the TV draws the video on its own layer, ignoring clipping. */
 .yt iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
 .ranked { width: calc(var(--rank-w) + var(--tile-w)); }
-.ranked.expanded { width: calc(var(--rank-w) + var(--tile-wide-w)); }
+.ranked.expanded, .ranked.closing { width: calc(var(--rank-w) + var(--tile-wide-w)); }
 .ranked .art { left: var(--rank-w); }
 .rank { position: absolute; left: -14px; bottom: -48px; font-family: var(--display); font-weight: 800; font-size: 420px; line-height: 1; letter-spacing: -14px;
   color: var(--bg); -webkit-text-stroke: 4px #5a586d; }

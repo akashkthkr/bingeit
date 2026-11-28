@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { StreamOption } from '../../shared/catalog/streams';
 import { LAYOUT, SIZE, u } from '../design/tokens';
-import { AIM_MS, CALM_MS } from '../design/motion';
+import { AIM_MS, CALM_MS, WIDEN_MS } from '../design/motion';
 import { BrowseTab, PREVIEW_REST_MS, REST_MS, type RowSpec } from './BrowseTab';
 import { badgesFrom, runtimeText } from './meta';
 
@@ -42,26 +42,71 @@ describe('BrowseTab', () => {
     expect(hero().querySelector('.kind')?.textContent).toBe('Series');
   });
 
-  it('widens the focused tile and changes the top section only once focus rests; the tiles after it slide aside', () => {
+  it('widens the focused tile from the key that lands on it; the top section changes only once focus rests', () => {
     mount([{ id: 'a', title: 'Row A', items: [card('1'), card('2'), card('3'), card('4')] }]);
     const tiles = () => [...document.querySelectorAll('.tile')] as HTMLElement[];
     const at = () => tiles().map((t) => t.style.transform);
-    vi.advanceTimersByTime(REST_MS);
-    expect(tiles()[0]?.classList.contains('expanded')).toBe(true);
+    const wide = () => tiles().map((t) => t.classList.contains('expanded'));
     const extra = SIZE.tileWideWidth - SIZE.tileWidth;
+    expect(wide()).toEqual([true, false, false, false]);
     expect(at()).toEqual([0, 1, 2, 3].map((c) => `translateX(${u(c * LAYOUT.tileStep + (c > 0 ? extra : 0))})`));
-    // Skimming along the row: only the focus moves; nothing widens, the top section stays.
-    press(RIGHT); press(RIGHT);
+    // Each key: the tile it lands on is wide at once, the tiles after it stand aside; the top section waits.
+    press(RIGHT);
+    expect(wide()).toEqual([false, true, false, false]);
+    press(RIGHT);
     expect(focusedTile()).toBe('Title 3');
-    expect(document.querySelector('.tile.expanded')).toBeNull();
-    expect(at()).toEqual([0, 1, 2, 3].map((c) => `translateX(${u(c * LAYOUT.tileStep)})`));
+    expect(wide()).toEqual([false, false, true, false]);
+    expect(at()).toEqual([0, 1, 2, 3].map((c) => `translateX(${u(c * LAYOUT.tileStep + (c > 2 ? extra : 0))})`));
     expect(hero().querySelector('.title-text')?.textContent).toBe('Title 1');
     vi.advanceTimersByTime(REST_MS - 1);
-    expect(document.querySelector('.tile.expanded')).toBeNull();
+    expect(hero().querySelector('.title-text')?.textContent).toBe('Title 1');
     vi.advanceTimersByTime(1); // at rest
-    expect(tiles()[2]?.classList.contains('expanded')).toBe(true);
-    expect(at()[3]).toBe(`translateX(${u(3 * LAYOUT.tileStep + extra)})`);
     expect(hero().querySelector('.title-text')?.textContent).toBe('Title 3');
+  });
+
+  it('closes the tile focus leaves as the next one opens, its picture staying until it has closed', () => {
+    mount([{ id: 'a', title: 'Row A', items: [card('1'), card('2'), card('3')] }]);
+    const tiles = () => [...document.querySelectorAll('.tile')] as HTMLElement[];
+    const state = () => tiles().map((t) => [t.classList.contains('expanded'), t.classList.contains('closing'), !!t.querySelector('.wide')]);
+    const still = [false, false, false]; // a tile that was not wide has nothing to close
+    press(RIGHT);
+    expect(state()).toEqual([[false, true, true], [true, false, true], still]);
+    vi.advanceTimersByTime(WIDEN_MS);
+    expect(state()).toEqual([still, [true, false, true], still]);
+    press(LEFT);
+    press(RIGHT); // back before it has closed: open again, not closing
+    expect(state()).toEqual([[false, true, true], [true, false, true], still]);
+    vi.advanceTimersByTime(WIDEN_MS);
+    expect(state()).toEqual([still, [true, false, true], still]);
+  });
+
+  it('leaves the rows already drawn as they are when another row\'s titles arrive', async () => {
+    let arrive: (list: TitleCard[]) => void = () => {};
+    mount([
+      { id: 'a', title: 'A', items: [card('1')] },
+      { id: 'b', title: 'B', load: () => new Promise((done) => (arrive = done)) },
+      { id: 'c', title: 'C', load: () => new Promise(() => undefined) },
+    ]);
+    const first = document.querySelector('.tile');
+    arrive([card('2')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(document.querySelectorAll('.tile').length).toBe(2);
+    expect(document.querySelector('.tile')).toBe(first); // not made again: its image neither blanks nor reloads
+  });
+
+  it('keeps a row drawn when its list is made again with the same titles, and draws it again when they or its heading change', () => {
+    const [one, two, three] = [card('1'), card('2'), card('3')];
+    const [rows, setRows] = createSignal<RowSpec[]>([{ id: 'a', title: 'A', items: [one, two] }]);
+    render(() => <BrowseTab rows={rows} onOpen={() => {}} onUp={() => {}} />);
+    const first = document.querySelector('.tile');
+    setRows([{ id: 'a', title: 'A', items: [one, two] }]);
+    expect(document.querySelector('.tile')).toBe(first);
+    setRows([{ id: 'a', title: 'A', items: [one, three] }]);
+    const second = document.querySelector('.tile');
+    expect(second).not.toBe(first);
+    setRows([{ id: 'a', title: 'Renamed', items: [one, three] }]);
+    expect(document.querySelector('.row-title')?.textContent).toBe('Renamed');
+    expect(document.querySelector('.tile')).not.toBe(second);
   });
 
   it('draws the focus ring once, still, where the focused tile sits; the row slides under it', () => {
@@ -72,12 +117,10 @@ describe('BrowseTab', () => {
     const rings = () => [...document.querySelectorAll('.focus-ring')] as HTMLElement[];
     expect(rings()).toHaveLength(1); // only in the focused row
     expect(rings()[0]?.closest('[data-testid="row"]')).toBe(screen.getAllByTestId('row')[0]);
-    expect(rings()[0]?.classList.contains('widened')).toBe(true); // at rest on the first tile
+    expect(rings()[0]?.classList.contains('widened')).toBe(true); // around the first tile, widened
     press(RIGHT);
     expect(rings()[0]?.style.transform).toBe(`translateX(${u(0)})`); // still: the strip moved instead
-    expect(rings()[0]?.classList.contains('widened')).toBe(false);
-    vi.advanceTimersByTime(REST_MS);
-    expect(rings()[0]?.classList.contains('widened')).toBe(true);
+    expect(rings()[0]?.classList.contains('widened')).toBe(true); // and wide: the tile it lands on is wide at once
     press(DOWN); // a Top 10 row: the ring sits past the rank
     expect(rings()).toHaveLength(1);
     expect(rings()[0]?.closest('[data-testid="row"]')).toBe(screen.getAllByTestId('row')[1]);
@@ -299,7 +342,7 @@ describe('BrowseTab loading ahead', () => {
   const film = (id: string, extra: Partial<TitleCard> = {}) => card(id, { background: bg(id), ...extra });
 
   it('fetches a title\'s images once focus pauses on it, before it widens; a skim past fetches nothing', () => {
-    const preload = { now: vi.fn(), ahead: vi.fn() };
+    const preload = { now: vi.fn(), ahead: vi.fn(), fetch: vi.fn() };
     mount([{ id: 'a', title: 'A', items: [film('1', { logo: 'l/1' }), film('2'), film('3', { logo: 'l/3' })] }], { preload });
     expect(preload.now).toHaveBeenCalledWith([small('1'), bg('1'), 'l/1']); // the first title, at once
     preload.now.mockClear();
@@ -310,11 +353,10 @@ describe('BrowseTab loading ahead', () => {
     expect(preload.now).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     expect(preload.now.mock.calls).toEqual([[[small('3'), bg('3'), 'l/3']]]);
-    expect(document.querySelector('.tile.expanded')).toBeNull(); // still before the rest
   });
 
-  it('fetches, after each rest, the titles one key away in full and the small backdrop of every title in reach', () => {
-    const preload = { now: vi.fn(), ahead: vi.fn() };
+  it('readies, after each rest, the titles one key away in full, and fetches the small backdrop of every title in reach', () => {
+    const preload = { now: vi.fn(), ahead: vi.fn(), fetch: vi.fn() };
     const row = (id: string, n: number) => ({ id, title: id, items: Array.from({ length: n }, (_, k) => film(`${id}${k}`)) });
     const rows: RowSpec[] = [row('a', 2), row('b', 14), { id: 'c', title: 'c', items: [card('plain')] }, { ...row('d', 2), type: 'grid' }, { id: 'e', title: 'e', load: () => new Promise(() => undefined) }];
     mount(rows, { preload });
@@ -325,17 +367,16 @@ describe('BrowseTab loading ahead', () => {
     vi.advanceTimersByTime(CALM_MS - 1);
     expect(preload.ahead).not.toHaveBeenCalled(); // not while the tile is still widening
     vi.advanceTimersByTime(1);
-    const atRest = preload.ahead.mock.lastCall?.[0] as Array<string | undefined>;
-    // First the small backdrop of every title in reach, nearest row first: five tiles each side of each
+    // The small backdrop of every title in reach is fetched, nearest row first: five tiles each side of each
     // row's place, in this row, the one below, the one above. A grid's tiles do not widen, and a row still
     // loading has none yet.
-    expect(atRest.slice(0, 14)).toEqual([...['b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12'].map(small), undefined, small('a0'), small('a1')]);
-    // Then the titles one key away in full: each side, then where Up and Down land (small, full, logo: none here).
-    expect(atRest.slice(14)).toEqual([small('b6'), bg('b6'), undefined, small('b8'), bg('b8'), undefined, small('a0'), bg('a0'), undefined, undefined, 'b/plain', undefined]);
+    expect(preload.fetch.mock.lastCall?.[0]).toEqual([...['b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12'].map(small), undefined, small('a0'), small('a1')]);
+    // The titles one key away are readied in full: each side, then where Up and Down land (small, full, logo: none here).
+    expect(preload.ahead.mock.lastCall?.[0]).toEqual([small('b6'), bg('b6'), undefined, small('b8'), bg('b8'), undefined, small('a0'), bg('a0'), undefined, undefined, 'b/plain', undefined]);
     press(DOWN);
     vi.advanceTimersByTime(REST_MS + CALM_MS);
     // From the row below: itself, the row above, the one above that; the grid below it and the row still loading have none.
-    expect((preload.ahead.mock.lastCall?.[0] as Array<string | undefined>).slice(0, 14)).toEqual([undefined, ...['b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12', 'a0', 'a1'].map(small)]);
+    expect(preload.fetch.mock.lastCall?.[0]).toEqual([undefined, ...['b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'b10', 'b11', 'b12', 'a0', 'a1'].map(small)]);
   });
 
   it('opens a widened tile on its picture: the small backdrop under the full one, the poster dissolving over them', () => {

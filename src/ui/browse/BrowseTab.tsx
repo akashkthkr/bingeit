@@ -69,8 +69,14 @@ export function BrowseTab(props: BrowseTabProps) {
   // away, and the small backdrop of every title in reach.
   const preload = () => props.preload ?? pagePreload;
   createEffect(on(aimed, (card) => card && preload().now(shown(card))));
-  // The small ones first: they are what keeps a tile from opening empty; the full ones only sharpen it.
-  createEffect(on(calm, () => preload().ahead([...inReach(SMALL_REACH).map((card) => smallBackdrop(card.background)), ...neighbours().flatMap(shown)])));
+  createEffect(
+    on(calm, () => {
+      // The small ones first, fetched only: they are what keeps a tile from opening empty. Then the titles
+      // one key away in full, decoded: the next key shows them.
+      preload().fetch(inReach(SMALL_REACH).map((card) => smallBackdrop(card.background)));
+      preload().ahead(neighbours().flatMap(shown));
+    }),
+  );
 
   return (
     <div class="browse-tab">
