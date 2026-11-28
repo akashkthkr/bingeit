@@ -8,10 +8,11 @@ describe('createStartup', () => {
     startup.mark('files');
     now = 2310.6;
     startup.mark('home');
+    startup.mark('html', 80.2); // reached earlier
     const log = vi.fn();
     startup.report(log);
     startup.report(log);
     expect(log).toHaveBeenCalledTimes(1);
-    expect(log).toHaveBeenCalledWith('start (page, ms since launch): files 120, home 2311');
+    expect(log).toHaveBeenCalledWith('start (page, ms since launch): files 120, home 2311, html 80');
   });
 });

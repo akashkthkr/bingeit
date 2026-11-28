@@ -5,5 +5,8 @@ import { boot } from './boot';
 
 // Development builds time starting, step by step (shared/startup.ts).
 const startup = createStartup(() => performance.now(), 'page');
+// What came before this script: the page read, and each script it waited for (Samsung's webapis.js).
+const loaded = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')] as PerformanceResourceTiming[];
+for (const file of loaded) startup.mark(file.name.slice(file.name.lastIndexOf('/') + 1) || 'page', file.responseEnd);
 startup.mark('script');
 void startSurface(window, import.meta.env.BINGEIT_DEV === true, startup).then((surface) => boot(surface, startup));

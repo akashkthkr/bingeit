@@ -8,6 +8,8 @@ vi.mock('./boot', () => ({ boot }));
 
 describe('the WebGL build\'s entry point', () => {
   it('starts the canvas under the page, then the page\'s screens over it', async () => {
+    // What loaded before its script is timed too.
+    vi.spyOn(performance, 'getEntriesByType').mockImplementation((type: string) => (type === 'resource' ? [{ name: 'file:///app/webapis/webapis.js', responseEnd: 300 }] : [{ name: '', responseEnd: 50 }]) as never);
     await import('./main.gl');
     await vi.waitFor(() => expect(boot).toHaveBeenCalledWith(surface, expect.objectContaining({ mark: expect.any(Function) })));
     expect(startSurface).toHaveBeenCalledWith(window, false, expect.objectContaining({ report: expect.any(Function) }));

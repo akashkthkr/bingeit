@@ -3,8 +3,8 @@
 // engine's log once it is up: the engine is launched by the page, so earlier lines would be lost.
 
 export interface Startup {
-  /** A step reached, now. */
-  mark(step: string): void;
+  /** A step reached, now; or at `ms` since launch, when it was reached earlier. */
+  mark(step: string, ms?: number): void;
   /** Sends the steps so far, once. */
   report(log: (line: string) => void): void;
 }
@@ -14,7 +14,7 @@ export function createStartup(sinceLaunch: () => number, thread: string): Startu
   const steps: string[] = [];
   let sent = false;
   return {
-    mark: (step) => void steps.push(`${step} ${Math.round(sinceLaunch())}`),
+    mark: (step, ms = sinceLaunch()) => void steps.push(`${step} ${Math.round(ms)}`),
     report(log) {
       if (sent) return;
       sent = true;
