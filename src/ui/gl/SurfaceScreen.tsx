@@ -1,5 +1,6 @@
-// A screen the worker draws, in the WebGL build (a tab, a title's page, a person's titles, the player's
-// interface): the page draws nothing for it (its sheets of choices and its messages are the worker's too).
+// A screen the worker draws, in the WebGL build (a tab, a title's page, a person's titles, a title
+// starting, the player's interface, a trailer's, a plain message): the page draws nothing for it (its
+// sheets of choices and its messages are the worker's too).
 // It tells the worker when the screen is on top and whether focus is in it, and acts on what happens there.
 import { createEffect, on, onCleanup, useContext } from 'solid-js';
 import type { Surface } from '../../host/host';
@@ -19,13 +20,16 @@ export interface SurfaceScreenProps {
   onUp?: (() => void) | undefined;
   onResume?: ((card: TitleCard) => void) | undefined;
   onReady?: (() => void) | undefined;
-  /** From a title's page: Back (from a person's titles too); something to play; a person's titles; the
-   * full trailer, whose Play button plays the title as the page's own would (`play`). */
+  /** From a title's page: Back (from a person's titles, a title starting and a plain message too);
+   * something to play; a person's titles; the full trailer, whose Play button plays the title as the
+   * page's own would (`play`). */
   onBack?: (() => void) | undefined;
   onPlay?: ((request: PlayRequest) => void) | undefined;
   onPerson?: ((person: Person) => void) | undefined;
   onTrailer?: ((title: TitleDetail, playLabel: string, play: () => void) => void) | undefined;
-  /** From the player's interface: what it asks of the film the page plays. */
+  /** While a title starts: the torrent that will play has its first minutes (its id, name and file). */
+  onStarted?: ((id: string, release: string | undefined, fileIndex: number) => void) | undefined;
+  /** From the player's interface, or a trailer's: what it asks of the film the page plays. */
   onFilm?: ((ask: FilmAsk) => void) | undefined;
 }
 
@@ -50,6 +54,7 @@ export function SurfaceScreen(props: SurfaceScreenProps) {
       else if (event.type === 'play') props.onPlay?.(event.request);
       else if (event.type === 'person') props.onPerson?.(event.person);
       else if (event.type === 'trailer') props.onTrailer?.(event.title, event.playLabel, () => props.surface.answer({ picked: 'play' }));
+      else if (event.type === 'started') props.onStarted?.(event.id, event.release, event.fileIndex);
       else if (event.type === 'film') props.onFilm?.(event.ask);
     }),
   );

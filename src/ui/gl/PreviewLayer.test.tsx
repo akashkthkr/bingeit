@@ -1,21 +1,23 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Surface } from '../../host/host';
 import type { PreviewSpot, SurfaceEvent } from '../../shared/host-protocol';
 import { Trailers, type TrailerAvailability } from '../trailer/availability';
-import { PreviewLayer } from './PreviewLayer';
+import type { TrailerCommand } from '../trailer/TrailerFrame';
+import { PreviewLayer, type WholeTrailer } from './PreviewLayer';
 
 afterEach(cleanup);
 
-function mount() {
+function mount(whole?: () => WholeTrailer | undefined) {
   let say: (event: SurfaceEvent) => void = () => {};
   const previewing = vi.fn();
-  const surface: Surface = { show: () => {}, hide: () => {}, drop: () => {}, answer: () => {}, film: () => {}, previewing, on: (listener) => ((say = listener), () => {}) };
+  const surface: Surface = { show: () => {}, hide: () => {}, drop: () => {}, answer: () => {}, film: () => {}, say: () => {}, previewing, on: (listener) => ((say = listener), () => {}) };
   const failed: string[] = [];
   const trailers: TrailerAvailability = { usable: (card) => card.trailers?.find((id) => !failed.includes(id)), markUnplayable: vi.fn((id: string) => void failed.push(id)) };
   render(() => (
     <Trailers.Provider value={trailers}>
-      <PreviewLayer surface={surface} engine="http://engine" />
+      <PreviewLayer surface={surface} engine="http://engine" whole={whole} />
     </Trailers.Provider>
   ));
   const frame = document.querySelector('iframe') as HTMLIFrameElement;
@@ -93,5 +95,43 @@ describe('PreviewLayer', () => {
     say({ type: 'preview' });
     expect(previewing).toHaveBeenLastCalledWith(false);
     expect(spot.classList.contains('under')).toBe(false);
+  });
+
+  it('lends its player to the full trailer: played whole under the canvas, heard and commanded by the trailer\'s host', () => {
+    const [whole, setWhole] = createSignal<WholeTrailer | undefined>(undefined);
+    const { say, sent, player, spot, trailers, previewing } = mount(whole);
+    player({ state: 'ready' });
+    say({ type: 'preview', spot: { card: film(), x: 0, y: 0, backdrop: true } });
+    player({ id: 'yt1', state: 'clean' }); // the title page's trailer, behind its info
+    const heard = vi.fn();
+    let send: (command: TrailerCommand) => void = () => {};
+    setWhole({ id: 'yt1', heard, control: (to) => (send = to) });
+    // The same video, loaded anew: the full trailer plays from its start, and to its end.
+    expect(sent.at(-1)).toEqual({ ...load('yt1'), whole: true });
+    expect(spot.querySelector('.yt')?.classList.contains('on')).toBe(false);
+    say({ type: 'preview' }); // the worker's trailer screen has no preview of its own: the trailer stays
+    expect([spot.classList.contains('under'), spot.style.display, spot.style.left]).toEqual([true, 'block', 'calc(0 * var(--u))']);
+    expect(sent.at(-1)).toEqual({ ...load('yt1'), whole: true });
+    // Its host hears everything the player says of it, also where it is.
+    player({ id: 'yt1', state: 'time', time: 3, duration: 120, playing: true });
+    player({ id: 'yt1', state: 'clean' });
+    expect(spot.querySelector('.yt')?.classList.contains('on')).toBe(true);
+    expect(previewing).toHaveBeenLastCalledWith(true);
+    player({ id: 'yt1', state: 'hidden' }); // paused: YouTube's own pause screen is not shown
+    expect(spot.querySelector('.yt')?.classList.contains('on')).toBe(false);
+    player({ id: 'yt1', state: 'ended' });
+    player({ id: 'old', state: 'clean' }); // the last video's
+    expect(heard.mock.calls.map(([report]) => report)).toEqual([{ state: 'time', time: 3, duration: 120 }, { state: 'clean' }, { state: 'hidden' }, { state: 'ended' }]);
+    send({ cmd: 'seek', to: 30 });
+    expect(sent.at(-1)).toEqual({ target: 'bingeit-trailer', cmd: 'seek', to: 30 });
+    player({ id: 'yt1', state: 'error' }); // refused: remembered, for its host to try the title's next
+    expect(trailers.markUnplayable).toHaveBeenCalledWith('yt1');
+    expect(heard).toHaveBeenCalledTimes(4);
+    // The trailer closes: nothing to play until a screen says where its preview goes.
+    setWhole(undefined);
+    expect(sent.at(-1)).toEqual({ target: 'bingeit-trailer', cmd: 'pause' });
+    expect(spot.style.display).toBe('none');
+    say({ type: 'preview', spot: { card: film(), x: 0, y: 0, backdrop: true } });
+    expect(sent.at(-1)).toEqual(load('yt2')); // a preview again (of the title's next trailer): it loops
   });
 });

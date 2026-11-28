@@ -1,15 +1,16 @@
 /** @jsxImportSource @solidtv/solid */
 // The WebGL screens, under the page (docs/tv-rendering.md): the tabs, and the screens stacked over them (a
-// title's page, a person's titles, the player's interface over the film). The page says which is on screen
+// title's page, a person's titles, a title starting, the player's interface over the film, the full
+// trailer's over its video, a plain message that something went wrong). The page says which is on screen
 // and whether focus is in it; what happens here that the page acts on goes back to it. A tab is made when
 // first shown and kept, so coming back finds it where it was left; a stacked screen is kept until the page
 // drops it. Over them, drawn here too: the sheet of choices a screen asks for, which has the remote while
 // it is open, and the messages they show.
 import { For, View } from '@solidtv/solid';
-import { createEffect, createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
+import { createEffect, createMemo, createSignal, on as onChange, onCleanup, type JSX } from 'solid-js';
 import { createCatalog, type Episode, type Kind, type TitleCard } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
-import { screenId, type BrowseTabId, type FilmAsk, type PersonScreen, type PlayerScreen, type PreviewSpot, type StackedScreen, type TitleScreen } from '../shared/host-protocol';
+import { screenId, type BrowseTabId, type FilmAsk, type PersonScreen, type PlayerScreen, type PreviewSpot, type ProblemScreen, type StackedScreen, type StartingScreen, type TitleScreen, type TrailerScreen } from '../shared/host-protocol';
 import { createHistory } from '../ui/history/history';
 import { progressOf } from '../ui/history/progress';
 import { createLibrary } from '../ui/library/library';
@@ -27,10 +28,13 @@ import { Sheet } from './sheet/Sheet';
 import { createSheets } from './sheet/sheets';
 import { Player } from './player/Player';
 import { createRemoteFilm } from './player/remote-film';
+import { Problem } from './Problem';
 import type { AppDeps } from './start';
+import { Starting } from './starting/Starting';
 import { PersonPage } from './title/PersonPage';
 import { TitlePage } from './title/TitlePage';
 import { Toast } from './Toast';
+import { Trailer } from './trailer/Trailer';
 
 /** As it crosses to the page: a plain copy (the rows hold their titles in a store). */
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -52,6 +56,8 @@ export function TvApp(deps: AppDeps) {
   // screen hears no keys: the sheet alone does.
   const sheets = createSheets();
   const toasts = createToasts();
+  // What the page has to say (an episode it could not find) shows as the screens' own messages do.
+  createEffect(onChange(deps.said, (message) => message && toasts.show(message.text), { defer: true }));
   const hasKeys = (id: string) => focusIn(id) && !sheets.of(id);
   // Trailers found not to play on this TV, as the page remembers them.
   const trailers = createMemo(() => createTrailerAvailability(deps.storage()));
@@ -156,6 +162,7 @@ export function TvApp(deps: AppDeps) {
         episodes={episodes}
         currentEpisode={request.playKey}
         image={deps.image}
+        prepare={deps.prepare}
         enabled={() => hasKeys(screen.key)}
         ask={(sheet) => sheets.ask(screen.key, sheet)}
         report={deps.engine.log}
@@ -183,7 +190,57 @@ export function TvApp(deps: AppDeps) {
     );
   }
 
-  const stackedScreen = (screen: StackedScreen): JSX.Element => (screen.kind === 'title' ? titlePage(screen) : screen.kind === 'person' ? personPage(screen) : player(screen));
+  /**
+   * While a title starts: this screen asks the engine how it goes, from here (the page asks nothing
+   * meanwhile), and tells the page once the film can play, or that the viewer has given up.
+   */
+  function starting(screen: StartingScreen): JSX.Element {
+    return (
+      <Starting
+        engine={deps.engine}
+        title={screen.title}
+        logo={screen.logo}
+        subtitle={screen.subtitle}
+        backdrop={screen.backdrop}
+        resumeAtMs={screen.resumeAtMs}
+        label={screen.label}
+        image={deps.image}
+        prepare={deps.prepare}
+        enabled={() => hasKeys(screen.key)}
+        onReady={(id, release, fileIndex) => deps.send({ type: 'started', id, release, fileIndex })}
+        onCancel={() => deps.send({ type: 'back' })}
+      />
+    );
+  }
+
+  /** The full trailer's interface over the YouTube player the page keeps: a film to it, as the player's is. */
+  function trailer(screen: TrailerScreen): JSX.Element {
+    const ask = (asked: FilmAsk) => deps.send({ type: 'film', ask: asked });
+    const film = createRemoteFilm(() => deps.film(screen.key), ask);
+    return <Trailer film={film} name={screen.name} logo={screen.logo} playLabel={screen.playLabel} image={deps.image} enabled={() => hasKeys(screen.key)} onPlay={() => ask({ do: 'title' })} onBack={() => ask({ do: 'close' })} />;
+  }
+
+  /** Something went wrong: OK or Back goes back, which is the page's to do. */
+  function problem(screen: ProblemScreen): JSX.Element {
+    return <Problem message={screen.message} enabled={() => hasKeys(screen.key)} onBack={() => deps.send({ type: 'back' })} />;
+  }
+
+  function stackedScreen(screen: StackedScreen): JSX.Element {
+    switch (screen.kind) {
+      case 'title':
+        return titlePage(screen);
+      case 'person':
+        return personPage(screen);
+      case 'player':
+        return player(screen);
+      case 'starting':
+        return starting(screen);
+      case 'trailer':
+        return trailer(screen);
+      case 'problem':
+        return problem(screen);
+    }
+  }
 
   return (
     <>

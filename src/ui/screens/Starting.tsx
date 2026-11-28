@@ -1,14 +1,10 @@
-import { For, Show, createSignal, onCleanup, onMount } from 'solid-js';
-import type { EngineStatus, RaceEntry } from '../../service/engine';
+import { For, Show, onCleanup, onMount } from 'solid-js';
 import { Img } from '../browse/meta';
 import { formatSpeed, formatTime } from '../player/format';
-import { PREBUFFER_BYTES } from '../../shared/streaming';
 import { actionFor } from '../remote/keys';
 import type { EngineClient } from '../service-client';
+import { START_PROBLEM_HINT, START_RACE_NOTE, createStartingState } from './starting-state';
 
-const POLL_MS = 500;
-/** Metadata comes from the first peer that connects: none by now means nobody is reachable. */
-const NOBODY_MS = 25_000;
 export { PREBUFFER_BYTES } from '../../shared/streaming';
 
 export interface StartingProps {
@@ -30,85 +26,16 @@ export interface StartingProps {
 
 /** Between choosing a title and playing it: the versions racing, then the first minutes downloading. */
 export function Starting(props: StartingProps) {
-  const [status, setStatus] = createSignal('Connecting to people sharing it…');
-  const [racers, setRacers] = createSignal<RaceEntry[]>([]);
-  const [winner, setWinner] = createSignal<string | undefined>(undefined);
-  const [percent, setPercent] = createSignal<number | undefined>(undefined);
-  const [live, setLive] = createSignal<{ peers: number; bps: number } | undefined>(undefined);
-  const [problem, setProblem] = createSignal<string | undefined>(undefined);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let gone = false;
-  const startedAt = Date.now();
-
-  function judge(s: EngineStatus): boolean {
-    if (s.phase === 'idle') return false;
-    if (s.phase === 'racing') {
-      setRacers(s.candidates);
-      const anyone = s.candidates.some((c) => c.metadata || c.peers > 0);
-      setStatus(!anyone ? 'Connecting to people sharing it…' : s.candidates.length > 1 ? 'Trying the best versions at once…' : `Connecting to ${(s.candidates[0] as RaceEntry).label}…`);
-      return false;
-    }
-    if (s.phase === 'failed') {
-      setProblem(s.error);
-      return true;
-    }
-    setWinner(s.id);
-    if (s.stats) {
-      const { peers, downloadBps } = s.stats;
-      setLive({ peers, bps: downloadBps });
-      // The winner's line goes on live; left at its last racing figures it read 0 while the download ran.
-      setRacers((all) => all.map((r) => (r.id === s.id ? { ...r, peers, downloadBps } : r)));
-    }
-    if (s.phase === 'finding') {
-      if (Date.now() - startedAt >= NOBODY_MS && (s.stats?.peers ?? 0) === 0) {
-        setProblem('Nobody is sharing this version right now. Press Back to choose another.');
-        return true;
-      }
-      setStatus(props.label ? `Connecting to ${props.label}…` : 'Connecting to people sharing it…');
-      return false;
-    }
-    if (s.fileIndex === undefined) {
-      setProblem('This title has no video file BingeIt can play.');
-      return true;
-    }
-    const target = Math.min(PREBUFFER_BYTES, s.fileLength as number);
-    const have = s.bufferedBytes as number;
-    if (have < target) {
-      const won = racers().find((r) => r.id === s.id)?.label ?? props.label;
-      setStatus(`Playing ${won ?? 'it'} · downloading the first minutes`);
-      setPercent(Math.floor((100 * have) / target));
-      return false;
-    }
-    props.onReady(s.id, s.name, s.fileIndex);
-    return true;
-  }
-
-  async function poll(): Promise<void> {
-    let done = false;
-    try {
-      done = judge(await props.engine.status());
-    } catch {
-      // the engine is busy or restarting: ask again
-    }
-    if (!done && !gone) timer = setTimeout(() => void poll(), POLL_MS);
-  }
+  // What it asks the engine and what it makes of the answers: starting-state.ts.
+  const { status, racers, winner, percent, live, problem, scale } = createStartingState(props);
 
   function onKey(event: KeyboardEvent): void {
     if (actionFor(event) === 'back') props.onCancel();
   }
 
-  onMount(() => {
-    document.addEventListener('keydown', onKey);
-    void poll();
-  });
-  onCleanup(() => {
-    gone = true;
-    clearTimeout(timer);
-    document.removeEventListener('keydown', onKey);
-  });
+  onMount(() => document.addEventListener('keydown', onKey));
+  onCleanup(() => document.removeEventListener('keydown', onKey));
 
-  /** The meters' full scale: the fastest version or the highest need, with room to spare. */
-  const scale = () => Math.max(1, ...racers().map((r) => Math.max(r.downloadBps, r.neededBps))) * 1.25;
   const pct = (bps: number) => `${Math.min(100, (100 * bps) / scale())}%`;
 
   return (
@@ -127,13 +54,13 @@ export function Starting(props: StartingProps) {
               <p class="status problem" role="alert">
                 {message()}
               </p>
-              <p class="status">Press Back to choose another version.</p>
+              <p class="status">{START_PROBLEM_HINT}</p>
             </>
           )}
         </Show>
       </div>
       <div class="start-foot">
-        <Show when={racers().length > 1}>White mark: the speed a version needs to play smoothly · </Show>
+        <Show when={racers().length > 1}>{START_RACE_NOTE}</Show>
         <span class="kbd">Back</span> cancels
       </div>
     </div>

@@ -6,7 +6,7 @@ import type { FilmStatus, PersonScreen, StackedScreen, SurfaceEvent, TitleScreen
 import { TvApp } from './App';
 import { Keys, createKeyHub } from './keys';
 import type { Shown } from './start';
-import { nodes, renderTv, screenText, textNode } from './testing/render';
+import { nodes, renderTv, sayLoaded, screenText, textNode } from './testing/render';
 
 let dispose = () => {};
 afterEach(() => dispose());
@@ -43,7 +43,7 @@ describe('TvApp', () => {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
+        <TvApp storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} said={() => undefined} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
       </Keys.Provider>
     ));
     await vi.waitFor(() => expect(screenText()).toContain('Dune'));
@@ -195,7 +195,7 @@ describe('TvApp', () => {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp storage={() => ({ getItem: () => null }) as never} shown={shown} stacked={stacked} film={(key) => films()[key] ?? {}} previewing={() => false} send={(event) => all.push(event)} request={() => Promise.resolve(undefined)} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log, seekHint } as never} />
+        <TvApp storage={() => ({ getItem: () => null }) as never} shown={shown} stacked={stacked} film={(key) => films()[key] ?? {}} previewing={() => false} said={() => undefined} send={(event) => all.push(event)} request={() => Promise.resolve(undefined)} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log, seekHint } as never} />
       </Keys.Provider>
     ));
     const press = (...codes: number[]) => codes.forEach((code) => keys.press(code, false));
@@ -247,5 +247,74 @@ describe('TvApp', () => {
     await vi.waitFor(() => expect(screenText()).toContain('Lost · S1:E1'));
     await new Promise((done) => setTimeout(done, 20));
     expect(screenText()).not.toContain('Episodes');
+  });
+  it('draws a title starting (asking the engine itself), the full trailer\'s interface, a plain message, and what the page has to say', async () => {
+    const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
+    const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
+    const [films, setFilms] = createSignal<Record<string, Partial<FilmStatus>>>({});
+    const [said, setSaid] = createSignal<{ text: string } | undefined>(undefined);
+    const all: SurfaceEvent[] = [];
+    const sent = () => all.filter((event) => event.type !== 'preview');
+    const stats = { peers: 3, discovered: 9, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, downloadBps: 2 * 1048576, errors: 0 };
+    const answers = [
+      { phase: 'finding', id: 'abc', stats },
+      { phase: 'ready', id: 'abc', name: 'Dune.2021.1080p', stats, files: [], fileIndex: 2, fileLength: 1e9, bufferedBytes: 1e9 },
+    ];
+    const status = vi.fn(() => Promise.resolve(answers.length > 1 ? answers.shift() : answers[0]));
+    const prepare = Object.assign(vi.fn(), { ready: () => false });
+    const keys = createKeyHub(() => 0);
+    vi.useFakeTimers();
+    dispose = renderTv(() => (
+      <Keys.Provider value={keys}>
+        <TvApp storage={() => ({ getItem: () => null }) as never} shown={shown} stacked={stacked} film={(key) => films()[key] ?? {}} previewing={() => false} said={said} send={(event) => all.push(event)} request={() => Promise.resolve(undefined)} fetch={() => Promise.reject(new Error('offline'))} image={(url) => url} prepare={prepare} engine={{ log: vi.fn(), status } as never} />
+      </Keys.Provider>
+    ));
+    const on = (screen: StackedScreen, hasKeys = true) => {
+      setStacked([screen]);
+      setShown({ screen, keys: hasKeys });
+    };
+    // A title starting: the worker asks the engine, and tells the page when the film can play.
+    on({ kind: 'starting', key: 'starting-1', title: 'Dune', logo: undefined, subtitle: undefined, backdrop: 'b/1', resumeAtMs: 0, label: '1080p · 2 GB' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screenText()).toContain('Connecting to 1080p · 2 GB…');
+    expect(prepare).toHaveBeenCalledWith([expect.stringContaining('b/1')]);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sent().at(-1)).toEqual({ type: 'started', id: 'abc', release: 'Dune.2021.1080p', fileIndex: 2 });
+    keys.press(10009, false); // Back: the page stops it
+    expect(sent().at(-1)).toEqual({ type: 'back' });
+    // The full trailer: its player is the page's, a film to the worker.
+    on({ kind: 'trailer', key: 'trailer-1', name: 'Dune', logo: 'l/1', playLabel: 'Resume S1:E3' });
+    setFilms({ 'trailer-1': { started: true, rolling: true, playing: true, duration: 120_000, position: 30_000 } });
+    await vi.advanceTimersByTimeAsync(0);
+    // The title's logo in place of its name; "Trailer" sits under it once it is there.
+    sayLoaded(nodes((node) => node.src === 'l/1')[0] as ElementNode, 300, 70);
+    for (const text of ['Trailer', '0:30', 'Resume S1:E3', 'Watch again']) expect(screenText()).toContain(text);
+    const asks = () => all.flatMap((event) => (event.type === 'film' ? [event.ask] : []));
+    keys.press(13, false);
+    expect(asks().at(-1)).toEqual({ do: 'pause' });
+    keys.press(40, false);
+    keys.press(13, false);
+    expect(asks().at(-1)).toEqual({ do: 'title' });
+    keys.press(10009, false);
+    expect(asks().at(-1)).toEqual({ do: 'close' });
+    // A title without a logo: its name, while its trailer loads.
+    on({ kind: 'trailer', key: 'trailer-2', name: 'Tenet', logo: undefined, playLabel: 'Play the film' });
+    await vi.advanceTimersByTimeAsync(0);
+    for (const text of ['Tenet', 'Loading trailer…']) expect(screenText()).toContain(text);
+    // A plain message: OK or Back goes back, which is the page's to do. Not while the page has the remote.
+    const told = sent().length;
+    on({ kind: 'problem', key: 'problem-1', message: 'The torrent has no video file' }, false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screenText()).toContain('Something went wrong');
+    keys.press(13, false);
+    expect(sent()).toHaveLength(told);
+    setShown({ ...shown(), keys: true });
+    keys.press(13, false);
+    expect(sent().at(-1)).toEqual({ type: 'back' });
+    // What the page has to say shows as the worker's own messages do.
+    setSaid({ text: 'Nobody is sharing S1:E2 right now' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screenText()).toContain('Nobody is sharing S1:E2 right now');
+    vi.useRealTimers();
   });
 });

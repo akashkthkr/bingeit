@@ -5,10 +5,10 @@ import { SIZE, TYPE } from '../../ui/design/tokens';
 import { layoutUnit, normalLineHeight } from '../text';
 
 /** The CSS: the logo's margins, and the name's when the title has none (and its lines, 0.95 of its size). */
-const LOGO_TOP = 10;
-const LOGO_BOTTOM = 14;
-const NAME_TOP = 12;
-const NAME_BOTTOM = 18;
+export const LOGO_TOP = 10;
+export const LOGO_BOTTOM = 14;
+export const NAME_TOP = 12;
+export const NAME_BOTTOM = 18;
 export const NAME_LINE = TYPE.title.size * 0.95;
 /** A line of the description, as the page spaces it. */
 export const DESC_LINE = layoutUnit(TYPE.desc.size * TYPE.desc.lineHeight);

@@ -54,7 +54,7 @@ describe('startHost', () => {
     ]);
   });
 
-  it('shows the canvas only while a tab is on it, and sends storage along when the page has changed it', () => {
+  it('shows the canvas only while a tab is on it, and sends storage along when the page has changed it', async () => {
     const { sent, worker } = fakeWorker();
     const style = { visibility: '' };
     localStorage.clear();
@@ -63,9 +63,12 @@ describe('startHost', () => {
     surface.show({ kind: 'tab', tab: 'home' }, true);
     expect(style.visibility).toBe('visible');
     surface.hide({ kind: 'tab', tab: 'movies' }); // another tab's leaving does not hide this one
+    await Promise.resolve();
     expect(style.visibility).toBe('visible');
     localStorage.setItem('bingeit.list', '[1]'); // a title kept on its page, which covers the canvas
     surface.hide({ kind: 'tab', tab: 'home' });
+    expect(style.visibility).toBe('visible'); // told at the end of the turn: another screen may take its place
+    await Promise.resolve();
     expect(style.visibility).toBe('hidden');
     surface.show({ kind: 'tab', tab: 'home' }, true);
     surface.show({ kind: 'tab', tab: 'home' }, true);
@@ -77,7 +80,7 @@ describe('startHost', () => {
     ]);
   });
 
-  it('tells the worker of a title\'s page stacked over the tabs, when it is dropped, and whether its trailer plays', () => {
+  it('tells the worker of a title\'s page stacked over the tabs, when it is dropped, and whether its trailer plays', async () => {
     const { sent, worker } = fakeWorker();
     const style = { visibility: '' };
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
@@ -88,6 +91,7 @@ describe('startHost', () => {
     surface.hide({ kind: 'tab', tab: 'home' }); // not the one on top
     surface.hide(title);
     surface.drop('title-1');
+    await Promise.resolve();
     expect(sent.slice(1).map((s) => s.message)).toEqual([
       { type: 'show', screen: title, keys: true },
       { type: 'previewing', on: true },
@@ -96,7 +100,31 @@ describe('startHost', () => {
     ]);
   });
 
-  it('tells the worker of a player\'s interface over the film, and what changes in the film', () => {
+  it('tells the worker of the screen that takes another\'s place before the one that left, so nothing is drawn between them', async () => {
+    const { sent, worker } = fakeWorker();
+    const style = { visibility: '' };
+    const keys = new EventTarget();
+    const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style }, worker, keys, storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
+    const starting = { kind: 'starting' as const, key: 'starting-1', title: 'Dune' };
+    const problem = { kind: 'problem' as const, key: 'problem-1', message: 'No peers' };
+    surface.show(starting, true);
+    // The start failed: its screen leaves the stack and the message takes its place, in one turn.
+    surface.hide(starting);
+    surface.drop('starting-1');
+    keys.dispatchEvent(Object.assign(new Event('keydown'), { keyCode: 13 })); // between the two, the remote is nobody's
+    surface.show(problem, true);
+    await Promise.resolve();
+    expect(style.visibility).toBe('visible');
+    expect(sent.slice(1).map((s) => s.message)).toEqual([
+      { type: 'show', screen: starting, keys: true },
+      { type: 'show', screen: problem, keys: true },
+      { type: 'drop', key: 'starting-1' },
+    ]);
+    surface.say('Nobody is sharing S1:E2 right now');
+    expect(sent.at(-1)?.message).toEqual({ type: 'say', text: 'Nobody is sharing S1:E2 right now' });
+  });
+
+  it('tells the worker of a player\'s interface over the film, and what changes in the film', async () => {
     const { sent, worker } = fakeWorker();
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     const card = { id: 'tt1', kind: 'movie' as const, name: 'Dune' };
@@ -105,6 +133,7 @@ describe('startHost', () => {
     surface.film('player-1', { playing: true, position: 1000 });
     surface.hide(player);
     surface.drop('player-1');
+    await Promise.resolve();
     expect(sent.slice(1).map((s) => s.message)).toEqual([
       { type: 'show', screen: player, keys: true },
       { type: 'film', key: 'player-1', status: { playing: true, position: 1000 } },

@@ -1,15 +1,13 @@
 // The player in the WebGL build: the page keeps the film (the video, its subtitles, the engine's status,
-// how far it got: src/ui/player/film.ts) and the worker draws the interface over it. The page tells the
-// worker what changes in the film, does what the interface asks of it, and still draws what stands in
-// place of the film: the title's art until the picture moves, and why a film cannot be played.
-import { Show, createEffect, onCleanup } from 'solid-js';
+// how far it got: src/ui/player/film.ts) and the worker draws the interface over it, and what stands in
+// the film's place (the title's art until the picture moves; why a film cannot be played). The page tells
+// the worker what changes in the film and does what the interface asks of it: it draws nothing itself.
+import { createEffect, onCleanup } from 'solid-js';
 import type { Surface } from '../../host/host';
 import type { Episode } from '../../shared/catalog/catalog';
 import type { FilmAsk, FilmStatus, PlayerScreen } from '../../shared/host-protocol';
 import type { VersionChoice } from '../../shared/play';
 import { createFilm, type FilmProps, type PageFilm } from '../player/film';
-import { formatSwarm } from '../player/format';
-import { Opening, PlayerError } from '../player/Opening';
 import { SurfaceScreen } from './SurfaceScreen';
 
 /** While the bar shows, the worker hears where the film is at most this often. */
@@ -74,14 +72,5 @@ export function PlayerHost(props: PlayerHostProps) {
     else if (ask.do === 'version') props.onVersion(ask.choice, ask.atMs ?? film.position());
     else props.onClose();
   }
-  const request = props.screen.request;
-  return (
-    <div class="player">
-      <Show when={!film.rolling() && !film.error()}>
-        <Opening title={request.title} logo={request.card.logo} subtitle={request.episodeTitle} backdrop={request.card.background} live={formatSwarm(film.swarm())} />
-      </Show>
-      <Show when={film.error()}>{(message) => <PlayerError message={message()} />}</Show>
-      <SurfaceScreen screen={props.screen} surface={props.surface} onFilm={act} />
-    </div>
-  );
+  return <SurfaceScreen screen={props.screen} surface={props.surface} onFilm={act} />;
 }

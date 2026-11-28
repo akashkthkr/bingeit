@@ -45,17 +45,25 @@ export function cueLayout(size: keyof typeof CUE_TYPE, lines: number, bottom: nu
   return { top, height, line, first: top + SIZE.cuePadY };
 }
 
-/** The buffering card: centred on the screen, one line taller when the engine has said what it is doing.
- * Its top may lie between pixel rows (the CSS centres it with a transform). */
-export function bufferingLayout(live: boolean): { x: number; w: number; top: number; height: number; spinner: number; title: number; live: number; note: number } {
+/**
+ * A card in the middle of the picture (the CSS: .buffering): a spinner (or none), a title, and `lines`
+ * lines under it. Its top may lie between pixel rows (the CSS centres it with a transform). `first` is
+ * where the first of those lines starts, `line` how far it is to the next.
+ */
+export function cardLayout(spinner: boolean, lines: number): { x: number; w: number; top: number; height: number; spinner: number; title: number; first: number; line: number } {
   const w = SIZE.bufferingWidth + 2 * SIZE.bufferingPadX;
-  const ring = SIZE.spinnerSize + 2 * SIZE.spinnerBorder;
+  const ring = spinner ? SIZE.spinnerSize + 2 * SIZE.spinnerBorder + SIZE.spinnerBottom : 0;
   const line = SIZE.bufferingLineTop + normalLineHeight(TYPE.playerSwarm);
-  const height = 2 * SIZE.bufferingPadY + ring + SIZE.spinnerBottom + normalLineHeight(TYPE.rowTitle) + (live ? 2 : 1) * line;
+  const height = 2 * SIZE.bufferingPadY + ring + normalLineHeight(TYPE.rowTitle) + lines * line;
   const top = (CANVAS.height - height) / 2;
-  const title = top + SIZE.bufferingPadY + ring + SIZE.spinnerBottom;
-  const first = title + normalLineHeight(TYPE.rowTitle) + SIZE.bufferingLineTop;
-  return { x: (CANVAS.width - w) / 2, w, top, height, spinner: top + SIZE.bufferingPadY, title, live: first, note: live ? first + line : first };
+  const title = top + SIZE.bufferingPadY + ring;
+  return { x: (CANVAS.width - w) / 2, w, top, height, spinner: top + SIZE.bufferingPadY, title, first: title + normalLineHeight(TYPE.rowTitle) + SIZE.bufferingLineTop, line };
+}
+
+/** The buffering card: one line taller when the engine has said what it is doing. */
+export function bufferingLayout(live: boolean): { x: number; w: number; top: number; height: number; spinner: number; title: number; live: number; note: number } {
+  const { x, w, top, height, spinner, title, first, line } = cardLayout(true, live ? 2 : 1);
+  return { x, w, top, height, spinner, title, live: first, note: live ? first + line : first };
 }
 
 /** A key's name in the next-episode card's last line (the CSS: .kbd, an inline-block with 2 units of padding). */

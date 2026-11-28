@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, render } from '@solidjs/testing-library';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Surface } from '../../host/host';
@@ -49,34 +49,32 @@ function mount(over: Partial<PlayerHostProps> = {}) {
     drop: () => {},
     previewing: () => {},
     answer: () => {},
+    say: () => {},
     on: (l) => ((listener = l), () => {}),
     film: (key, status) => void (key === 'player-1' && sent.push(status)),
   };
   const heard = { onClose: vi.fn(), onEpisode: vi.fn(), onVersion: vi.fn() };
-  render(() => <PlayerHost player={player} url="u" surface={surface} screen={playing} {...heard} {...over} />);
+  const { container } = render(() => <PlayerHost player={player} url="u" surface={surface} screen={playing} {...heard} {...over} />);
   /** Everything the worker has been told, as it adds it up. */
   const told = (): Partial<FilmStatus> => Object.assign({}, ...sent);
-  return { player, sent, told, shown, say: (event: SurfaceEvent) => listener(event), ...heard };
+  return { player, sent, told, shown, container, say: (event: SurfaceEvent) => listener(event), ...heard };
 }
 
 describe('the player in the WebGL build', () => {
-  it('shows the title\'s art until the picture moves, and tells the worker what the film is doing', async () => {
+  it('draws nothing itself, and tells the worker what the film is doing: the art until the picture moves is the worker\'s too', async () => {
     const stats = { peers: 4, discovered: 300, verifiedPieces: 0, badPieces: 0, evictedPieces: 0, downloadedBytes: 0, downloadBps: 3 * 1048576, errors: 0 };
     const status = vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'x', stats, fileLength: 1000, aheadBytes: 100, cached: [[0, 0.25]] as Array<[number, number]> }));
-    const { player, sent, told, shown } = mount({ status, startAt: 90_000, subtitles: { choices: () => Promise.resolve(['English']), load: () => Promise.resolve([{ start: 0, end: 200_000, text: 'Hello' }]) } });
+    const { player, sent, told, shown, container } = mount({ status, startAt: 90_000, subtitles: { choices: () => Promise.resolve(['English']), load: () => Promise.resolve([{ start: 0, end: 200_000, text: 'Hello' }]) } });
     await vi.advanceTimersByTimeAsync(1000); // the engine is asked again once the film's length is known
     expect(shown.at(-1)).toBe('player true'); // the worker draws the interface, and has the remote
-    expect(screen.getByTestId('loading-label').textContent).toBe('Starting playback…');
-    expect(screen.getByTestId('loading-stats').textContent).toBe('4 peers · 3.0 MB/s');
-    expect(document.querySelector('.player-opening .logo')?.getAttribute('src')).toBe('l/1');
-    expect(document.querySelector('.player-opening h2')?.textContent).toBe('S1:E1 · One');
+    expect(container.innerHTML).toBe('');
     expect(Object.keys(sent[0] as object).sort()).toEqual(['ahead', 'audio', 'buffering', 'cached', 'cue', 'duration', 'ended', 'ending', 'error', 'offsetMs', 'playing', 'position', 'rolling', 'seeks', 'started', 'subtitle', 'subtitleFailures', 'subtitles', 'swarm']); // all of it at first, in one message
     expect(told()).toMatchObject({ started: true, playing: true, duration: 600_000, position: 90_000, audio: [{ index: 1, label: 'English', language: 'eng', selected: true }], subtitles: ['English'], subtitle: 0, cue: 'Hello', swarm: { peers: 4 }, cached: [[0, 0.25]], ahead: 60_000 });
     const before = sent.length;
     player.emit({ type: 'time', ms: 91_000 });
     await flush();
-    expect(screen.queryByTestId('loading-label')).toBeNull(); // the picture moves: the film shows through
-    expect(sent.slice(before)).toEqual([{ rolling: true, position: 91_000 }]);
+    expect(sent.slice(before)).toEqual([{ rolling: true, position: 91_000 }]); // the picture moves: the worker clears the art away
+    expect(container.innerHTML).toBe('');
   });
 
   it('does what the interface asks of the film', async () => {
@@ -119,15 +117,14 @@ describe('the player in the WebGL build', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it('says why a film cannot be played', async () => {
+  it('tells the worker why a film cannot be played', async () => {
     const { player, told, say } = mount();
     player.open = vi.fn(() => Promise.reject(new Error('PLAYER_ERROR_NOT_SUPPORTED_FILE')));
     cleanup();
     const second = mount();
     second.player.emit({ type: 'error', message: 'PLAYER_ERROR_CONNECTION_FAILED' });
     await flush();
-    expect(screen.getByRole('alert').textContent).toContain('PLAYER_ERROR_CONNECTION_FAILED');
-    expect(screen.queryByTestId('loading-label')).toBeNull();
+    expect(second.container.innerHTML).toBe('');
     expect(second.told().error).toBe('PLAYER_ERROR_CONNECTION_FAILED');
     expect(told().error).toBeUndefined();
     say({ type: 'up' }); // nothing of the first is left to hear it

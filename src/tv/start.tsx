@@ -49,6 +49,8 @@ export interface PageLink {
   previewing(): boolean;
   /** The page's storage, each time the page sends it anew. */
   stored(): Record<string, string> | undefined;
+  /** What the page last had to say over the worker's screens (nothing yet: undefined). */
+  said(): { text: string } | undefined;
   /** Asks the page for something it answers (the full trailer's Play): resolves with the answer, or nothing
    * when it was closed. */
   request(event: SurfaceEvent): Promise<SheetAnswer | undefined>;
@@ -61,6 +63,8 @@ export interface AppDeps {
   stacked(): StackedScreen[];
   film(key: string): Partial<FilmStatus>;
   previewing(): boolean;
+  /** What the page last had to say over the screens: shown as their own messages are. */
+  said(): { text: string } | undefined;
   /** Tells the page what happened in a screen. */
   send(event: SurfaceEvent): void;
   request(event: SurfaceEvent): Promise<SheetAnswer | undefined>;
@@ -112,7 +116,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const send = (message: ToHost) => scope.postMessage(message);
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
-    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
+    return <Keys.Provider value={keys}>{app({ storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined) })}</Keys.Provider>;
   });
   return keys;
 }

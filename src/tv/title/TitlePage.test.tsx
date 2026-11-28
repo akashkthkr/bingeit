@@ -100,7 +100,8 @@ describe('a film\'s page on the WebGL screens', () => {
     // The backdrop: eighteen pieces, readied while hidden, shown when the last is there.
     const pieces = nodes((node) => String(node.src ?? '').startsWith('b/1'));
     expect(pieces).toHaveLength(18);
-    expect(prepare).toHaveBeenLastCalledWith(pieces.map((piece) => piece.src));
+    // With them, the small blurred picture the title will start on.
+    expect(prepare).toHaveBeenLastCalledWith([...pieces.map((piece) => piece.src), 'b/1#{"size":[480,270],"blur":1.414}']);
     expect(parent(pieces[0] as ElementNode).alpha).toBe(0);
     pieces.forEach((piece) => sayLoaded(piece, 320, 360));
     await vi.advanceTimersByTimeAsync(700); // they came after the page was made: a fade

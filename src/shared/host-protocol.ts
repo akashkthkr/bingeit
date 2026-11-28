@@ -1,7 +1,7 @@
 // Messages between the page and the worker (docs/tv-rendering.md). The page decides which screen is on top
 // and still draws some itself (the top bar, the film). The worker draws the others on a canvas under the
-// page (the tabs, a title's page, a person's titles, the player's interface over the film) and has the
-// remote while focus is in one of them.
+// page (the tabs, a title's page, a person's titles, a title starting, the player's interface over the
+// film, a trailer's over its video, a plain message) and has the remote while focus is in one of them.
 import type { Episode, TitleCard, TitleDetail } from './catalog/catalog';
 import type { AudioTrack, PlayRequest, VersionChoice } from './play';
 
@@ -67,8 +67,48 @@ export interface PlayerScreen {
   request: PlayRequest;
 }
 
+/**
+ * While a title starts: its versions racing, then its first minutes downloading. The worker asks the
+ * engine how that goes (nothing of it crosses to the page) and says when the film can play (`started`).
+ */
+export interface StartingScreen {
+  kind: 'starting';
+  key: string;
+  /** The title's name, its logo (shown instead), "S1:E3 · Name" for an episode, and its backdrop. */
+  title: string;
+  logo?: string | undefined;
+  subtitle?: string | undefined;
+  backdrop?: string | undefined;
+  /** Where playback will resume, when not from the start. */
+  resumeAtMs?: number | undefined;
+  /** The version asked for, when there is no race. */
+  label?: string | undefined;
+}
+
+/**
+ * The full trailer's interface, drawn over the YouTube player the page keeps under the canvas. To the
+ * worker that player is a film as any other: the page says what it is doing (`FilmStatus`: only started,
+ * rolling, playing, ended, error, duration, position and seeks ever change) and is asked through `FilmAsk`.
+ */
+export interface TrailerScreen {
+  kind: 'trailer';
+  key: string;
+  /** The title's name, and its logo (shown instead). */
+  name: string;
+  logo?: string | undefined;
+  /** "Resume S1:E3" or "Play the film": what the first button says. */
+  playLabel: string;
+}
+
+/** Something went wrong: said until OK or Back. */
+export interface ProblemScreen {
+  kind: 'problem';
+  key: string;
+  message: string;
+}
+
 /** A screen stacked over the tabs. */
-export type StackedScreen = TitleScreen | PersonScreen | PlayerScreen;
+export type StackedScreen = TitleScreen | PersonScreen | PlayerScreen | StartingScreen | TrailerScreen | ProblemScreen;
 
 /** A screen the worker draws. */
 export type ScreenAsk = TabScreen | StackedScreen;
@@ -193,9 +233,18 @@ export type FilmAsk =
   | { do: 'episode'; episode: Episode }
   /** Another version, from the moment being sought when there is one (otherwise from where the film is). */
   | { do: 'version'; choice: VersionChoice; atMs?: number }
+  /** From a trailer: play the title it is of. */
+  | { do: 'title' }
   | { do: 'close' };
 
-export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage;
+/** Something the page has to say over the worker's screens (an episode it could not find): shown as the
+ * worker's own messages are. */
+export interface SayMessage {
+  type: 'say';
+  text: string;
+}
+
+export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage | SayMessage;
 
 /** The worker wrote to storage; the page writes it to localStorage. `null` removes the key. */
 export interface StorageMessage {
@@ -223,13 +272,16 @@ export type SurfaceEvent =
   | { type: 'resume'; card: TitleCard }
   | { type: 'ready' }
   | { type: 'preview'; spot?: PreviewSpot }
-  // From a title's page: Back (from a person's titles too); something to play; a person's titles; the full
-  // trailer, answered with "play" when its Play button is pressed.
+  // From a title's page: Back (from a person's titles, a title starting and a plain message too); something
+  // to play; a person's titles; the full trailer, answered with "play" when its Play button is pressed.
   | { type: 'back' }
   | { type: 'play'; request: PlayRequest }
   | { type: 'person'; person: { name: string; role: 'Director' | 'Actor' } }
   | { type: 'trailer'; title: TitleDetail; playLabel: string }
-  // From the player's interface: what it asks of the film.
+  // While a title starts: the torrent that will play (a race may have picked another than asked) has its
+  // first minutes: its id, its name and the file in it.
+  | { type: 'started'; id: string; release: string | undefined; fileIndex: number }
+  // From the player's interface, or a trailer's: what it asks of the film.
   | { type: 'film'; ask: FilmAsk };
 
 export type ToHost = StorageMessage | SurfaceEvent;

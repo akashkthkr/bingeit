@@ -9,5 +9,8 @@ describe('image hints', () => {
     expect(withHint('https://x/a', {})).toBe('https://x/a');
     expect(readHint('https://x/a')).toEqual({ url: 'https://x/a', hint: {} });
     expect(readHint('https://x/a#other&size=1x2')).toEqual({ url: 'https://x/a', hint: { size: [1, 2] } });
+    // A picture to be blurred, once sized.
+    expect(withHint('https://x/b', { size: [480, 270], blur: 1.414 })).toBe('https://x/b#size=480x270&blur=1.414');
+    expect(readHint('https://x/b#size=480x270&blur=1.414')).toEqual({ url: 'https://x/b', hint: { size: [480, 270], blur: 1.414 } });
   });
 });

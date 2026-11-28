@@ -4,14 +4,32 @@
 // time left are drawn again by the page, as the DOM tile draws them, in step with the video's own fade.
 // A title page's trailer fills the screen under the canvas instead: the worker is told while it plays and
 // stops drawing its backdrop there, so the page's text and shades stay over the video.
+// The full trailer plays in this same player (a second one would block the page for another second): it
+// is lent to the trailer's host (TrailerHost.tsx) while that is on screen, which has its video played
+// whole, under the canvas, hears what the player says of it and commands it.
 import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, useContext } from 'solid-js';
 import type { Surface } from '../../host/host';
 import type { PreviewSpot } from '../../shared/host-protocol';
 import { Img } from '../browse/meta';
 import { u } from '../design/tokens';
 import { Trailers } from '../trailer/availability';
+import type { TrailerCommand } from '../trailer/TrailerFrame';
 
-export function PreviewLayer(props: { surface: Surface; engine: string }) {
+/** What the player says of a trailer played whole: it shows its picture, or no longer (paused, loading
+ * more of itself), or has played to its end; and, twice a second, where it is (seconds). */
+export type TrailerReport = { state: 'clean' | 'hidden' | 'ended' } | { state: 'time'; time: number; duration: number };
+
+/** A trailer to play whole in the kept player, instead of any preview: under the canvas, over the whole
+ * screen, to its end. */
+export interface WholeTrailer {
+  /** Its YouTube id. */
+  id: string;
+  heard(report: TrailerReport): void;
+  /** Handed how to tell the player to play, pause and seek. */
+  control(send: (command: TrailerCommand) => void): void;
+}
+
+export function PreviewLayer(props: { surface: Surface; engine: string; whole?: (() => WholeTrailer | undefined) | undefined }) {
   const trailers = useContext(Trailers);
   let frame: HTMLIFrameElement | undefined;
   const [spot, setSpot] = createSignal<PreviewSpot | undefined>(undefined);
@@ -19,32 +37,41 @@ export function PreviewLayer(props: { surface: Surface; engine: string }) {
   const [ready, setReady] = createSignal(false);
   const [showing, setShowing] = createSignal<string | undefined>(undefined);
   onCleanup(props.surface.on((event) => event.type === 'preview' && setSpot(event.spot)));
-  /** The trailer to play there: the title's first not known to fail on this TV. */
+  const whole = () => props.whole?.();
+  /** Whether the full trailer has the player: its video plays whole, under the canvas. */
+  const lent = createMemo(() => !!whole());
+  /** The trailer to play: the full trailer's while it is on screen; otherwise the title's first not known
+   * to fail on this TV, where its preview plays. */
   const wanted = createMemo(() => {
     const at = spot();
-    return at ? trailers.usable(at.card) : undefined;
+    return whole()?.id ?? (at ? trailers.usable(at.card) : undefined);
   });
   const send = (message: Record<string, unknown>) => (frame as HTMLIFrameElement).contentWindow?.postMessage({ target: 'bingeit-trailer', ...message }, '*');
-  // A new place or title: its video; none: the last one pauses where it is.
+  // A new place or title: its video; none: the last one pauses where it is. The full trailer of the video
+  // already playing as a preview is loaded anew: it plays from its start, and to its end.
   createEffect(
-    on([wanted, ready], ([id, loaded]) => {
+    on([wanted, ready, lent], ([id, loaded, full]) => {
       setShowing(undefined);
-      if (loaded) send(id ? { cmd: 'load', id } : { cmd: 'pause' });
+      if (loaded) send(id ? { cmd: 'load', id, ...(full ? { whole: true } : {}) } : { cmd: 'pause' });
     }),
   );
+  createEffect(() => whole()?.control(send));
   const listener = (event: MessageEvent) => {
-    const data = event.data as { source?: string; id?: string; state?: string } | null;
+    const data = event.data as { source?: string; id?: string; state?: string; time?: number; duration?: number } | null;
     if (event.source !== (frame as HTMLIFrameElement).contentWindow || data?.source !== 'bingeit-trailer') return;
     if (data.state === 'ready') return void setReady(true);
     // About another video than the one wanted now: too late to matter.
-    if (data.id !== wanted() || data.state === 'time') return;
+    if (data.id !== wanted()) return;
+    // Where it is matters to the full trailer alone.
+    if (data.state === 'time') return whole()?.heard({ state: 'time', time: data.time as number, duration: data.duration as number });
     if (data.state === 'error') return trailers.markUnplayable(data.id as string); // the title's next trailer, if it has one
+    whole()?.heard({ state: data.state === 'clean' || data.state === 'ended' ? data.state : 'hidden' });
     setShowing(data.state === 'clean' ? data.id : undefined);
   };
   onMount(() => window.addEventListener('message', listener));
   onCleanup(() => window.removeEventListener('message', listener));
   const on_ = () => showing() !== undefined;
-  const under = () => !!spot()?.backdrop;
+  const under = () => lent() || !!spot()?.backdrop;
   createEffect(on(on_, (playing) => props.surface.previewing(playing), { defer: true }));
   return (
     <div class="tile expanded preview-spot" classList={{ cwatch: !!spot()?.progress, under: under() }} style={{ display: wanted() ? 'block' : 'none', left: u(spot()?.x ?? 0), top: u(spot()?.y ?? 0) }} data-testid="preview-spot">

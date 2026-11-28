@@ -58,6 +58,13 @@ describe('the worker entry', () => {
     expect(link.previewing()).toBe(false);
     send({ type: 'previewing', on: true });
     expect(link.previewing()).toBe(true);
+    // What the page has to say over the screens: each time anew, also the same words twice.
+    expect(link.said()).toBeUndefined();
+    send({ type: 'say', text: 'Nobody is sharing S1:E2 right now' });
+    const said = link.said();
+    expect(said).toEqual({ text: 'Nobody is sharing S1:E2 right now' });
+    send({ type: 'say', text: 'Nobody is sharing S1:E2 right now' });
+    expect(link.said()).not.toBe(said);
     // Something is asked of the page (the full trailer), and its answer (or its closing) comes back.
     const trailer: SurfaceEvent = { type: 'trailer', title: { id: 'tt1', kind: 'movie', name: 'Dune', genres: [], cast: [], episodes: [] }, playLabel: 'Play the film' };
     const first = link.request(trailer);

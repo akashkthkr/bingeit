@@ -16,6 +16,8 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
   const [films, setFilms] = createSignal<Record<string, Partial<FilmStatus>>>({});
   const [previewing, setPreviewing] = createSignal(false);
   const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
+  // What the page last had to say over the worker's screens: a new one each time, also for the same words.
+  const [said, setSaid] = createSignal<{ text: string } | undefined>(undefined);
   // One thing asked of the page at a time (the full trailer): the page answers it, or closes it.
   let answered: ((answer: SheetAnswer | undefined) => void) | undefined;
   const request = (event: SurfaceEvent) =>
@@ -26,7 +28,7 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
   scope.onmessage = (event) => {
     const message = event.data;
     if (message.type === 'init') {
-      void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, request, film: (key) => films()[key] ?? {} }).then((hub) => {
+      void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, said, request, film: (key) => films()[key] ?? {} }).then((hub) => {
         keys = hub;
         for (const [code, up] of waiting.splice(0)) hub.press(code, up);
       });
@@ -45,6 +47,7 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
       });
     } else if (message.type === 'film') setFilms({ ...films(), [message.key]: { ...films()[message.key], ...message.status } });
     else if (message.type === 'previewing') setPreviewing(message.on);
+    else if (message.type === 'say') setSaid({ text: message.text });
     else if (message.type === 'answer') {
       answered?.(message.answer);
       answered = undefined;

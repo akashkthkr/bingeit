@@ -1,17 +1,13 @@
-import { For, Show, createEffect, createSignal, on, onCleanup, useContext } from 'solid-js';
+import { For, Show, createEffect, createSignal, on, useContext } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import { Img } from '../browse/meta';
 import { formatTime } from '../player/format';
 import { useKeys } from '../remote/use-keys';
 import { Trailers } from '../trailer/availability';
 import { TrailerFrame, type TrailerCommand, type TrailerStatus } from '../trailer/TrailerFrame';
+import { createTrailerState } from './trailer-state';
 
-/** The controls hide this long after the last key while it plays. */
-export const TRAILER_CONTROLS_HIDE_MS = 3500;
-/** A held key seeks further each time: 5 s, then 10 s, then 30 s. */
-export const seekStep = (presses: number): number => (presses < 6 ? 5 : presses < 16 ? 10 : 30);
-/** A seek lands once the keys rest this long. */
-const SEEK_SETTLE_MS = 700;
+export { TRAILER_CONTROLS_HIDE_MS, seekStep } from './trailer-state';
 
 export interface TrailerPageProps {
   title: TitleCard;
@@ -32,69 +28,18 @@ export function TrailerPage(props: TrailerPageProps) {
   /** It has shown a picture: until then the page says it is loading. */
   const [started, setStarted] = createSignal(false);
   createEffect(on(id, () => setStarted(false), { defer: true }));
-  const [overlay, setOverlay] = createSignal(true);
-  const [zone, setZone] = createSignal<'bar' | 'controls'>('bar');
-  const [control, setControl] = createSignal(0);
-  const [scrub, setScrub] = createSignal<{ presses: number; target: number } | undefined>(undefined);
-  let hide: ReturnType<typeof setTimeout> | undefined;
-  let settle: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => {
-    clearTimeout(hide);
-    clearTimeout(settle);
+  // What shows, where focus is and what each key does: trailer-state.ts.
+  const state = createTrailerState(props, {
+    time: () => status().time,
+    duration: () => status().duration,
+    playing: () => status().playing,
+    play: () => send({ cmd: 'play' }),
+    pause: () => send({ cmd: 'pause' }),
+    seek: (to) => send({ cmd: 'seek', to }),
   });
+  const { overlay, zone, control, controls, scrub, shown: at } = state;
+  useKeys(state.key);
 
-  /** Shows the controls, and hides them again after a rest while playing. */
-  function wake(): void {
-    setOverlay(true);
-    clearTimeout(hide);
-    hide = setTimeout(() => {
-      if (status().playing) setOverlay(false); // a seek has landed by now (0.7 s after the last key)
-    }, TRAILER_CONTROLS_HIDE_MS);
-  }
-
-  /** The seek lands: on OK, or once the keys rest. */
-  function land(): void {
-    clearTimeout(settle);
-    send({ cmd: 'seek', to: (scrub() as { target: number }).target });
-    setScrub(undefined);
-  }
-
-  const controls = () => [
-    { id: 'play' as const, label: props.playLabel },
-    { id: 'again' as const, label: 'Watch again' },
-  ];
-
-  useKeys((action) => {
-    if (action === 'back') return props.onBack();
-    const hidden = !overlay();
-    wake();
-    if (hidden && action !== 'left' && action !== 'right') return; // the first key only shows the controls
-    if (zone() === 'bar') {
-      if (action === 'left' || action === 'right') {
-        const presses = (scrub()?.presses ?? 0) + 1;
-        const from = scrub()?.target ?? status().time;
-        const to = from + (action === 'left' ? -1 : 1) * seekStep(presses);
-        setScrub({ presses, target: Math.max(0, Math.min(Math.max(0, status().duration - 1), to)) });
-        clearTimeout(settle);
-        settle = setTimeout(land, SEEK_SETTLE_MS);
-      } else if (action === 'select') {
-        if (scrub()) land();
-        else send({ cmd: status().playing ? 'pause' : 'play' });
-      } else if (action === 'down') setZone('controls');
-      return;
-    }
-    if (action === 'up') setZone('bar');
-    else if (action === 'left') setControl(0);
-    else if (action === 'right') setControl(1);
-    else if (action === 'select') {
-      if (controls()[control()]?.id === 'play') return props.onPlay();
-      send({ cmd: 'seek', to: 0 });
-      send({ cmd: 'play' });
-      setZone('bar');
-    }
-  });
-
-  const at = () => scrub()?.target ?? status().time;
   const pct = (t: number) => `${status().duration ? (100 * t) / status().duration : 0}%`;
   return (
     <div class="player trailer-page">
@@ -109,7 +54,6 @@ export function TrailerPage(props: TrailerPageProps) {
             onStatus={(s) => {
               setStatus(s);
               if (s.clean) setStarted(true);
-              if (s.playing && overlay() && !hide) wake();
             }}
           />
         )}
@@ -132,7 +76,7 @@ export function TrailerPage(props: TrailerPageProps) {
           </Show>
           <div class="ep-line">Trailer</div>
         </div>
-        <Show when={status().clean && !status().playing && !scrub()}>
+        <Show when={status().clean && !status().playing && scrub() === undefined}>
           <div class="big-state" data-testid="paused">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5v14l11-7z" />
@@ -142,7 +86,7 @@ export function TrailerPage(props: TrailerPageProps) {
         <div class="ov-bottom">
           <div class="pbar" classList={{ focused: zone() === 'bar' }}>
             <span class="played" style={{ width: pct(status().time) }} />
-            <Show when={scrub()} fallback={<span class="knob" style={{ left: pct(at()) }} />}>
+            <Show when={scrub() !== undefined} fallback={<span class="knob" style={{ left: pct(at()) }} />}>
               <span class="ghost" style={{ left: pct(at()) }} />
               <div class="bubble" style={{ left: pct(at()) }}>
                 <b>{formatTime(at() * 1000)}</b>
