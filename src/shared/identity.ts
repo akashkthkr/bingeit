@@ -1,0 +1,26 @@
+// Which installed app a build is. Two builds can sit side by side on the TV (the current app and the
+// WebGL one, while it is measured): each needs its own Tizen package, name, engine port and peer port, and
+// with its own package comes its own storage and cache folder. scripts/build.mjs --app picks one.
+import apps from './apps.json';
+
+export interface Identity {
+  /** The Tizen package id: ten letters or digits. */
+  package: string;
+  /** The name under the app's icon on the TV. */
+  name: string;
+  /** The widget id in config.xml. */
+  widget: string;
+  /** Where the app's engine listens, on loopback. */
+  servicePort: number;
+  /** Where the engine takes connections from torrent peers. */
+  peerPort: number;
+}
+
+const APPS: Record<string, Identity> = apps;
+
+/** The named app; the current one when a build names none. */
+export function identityOf(app: string | undefined): Identity {
+  const identity = APPS[app ?? 'main'];
+  if (!identity) throw new Error(`unknown app "${app}"`);
+  return identity;
+}

@@ -1,5 +1,5 @@
 // Engine settings for the TV (docs/tv-runtime.md explains the numbers).
-import { PACKAGE_ID } from '../shared/protocol';
+import { APP, PACKAGE_ID } from '../shared/protocol';
 
 const MiB = 1048576;
 
@@ -24,7 +24,8 @@ export const CONFIG = {
    * and draws the screens: 3 leave a core for them (docs/tv-runtime.md).
    */
   hashWorkers: 3,
-  peerPort: 6881,
+  /** Its own per installed app (src/shared/identity.ts), so two engines can run at once. */
+  peerPort: APP.peerPort,
   trackers: [
     'udp://tracker.opentrackr.org:1337/announce',
     'udp://open.stealth.si:80/announce',

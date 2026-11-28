@@ -2,7 +2,10 @@
 # Presses keys on the TV from the laptop, for a development build:
 #   scripts/remote.sh down down ok      (also: up left right back play pause ff rew stop)
 #   scripts/remote.sh mute              mutes the TV (see /api/log for the result)
+#   APP=webgl scripts/remote.sh ...     the WebGL app instead of the current one (scripts/app.sh)
 set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/app.sh
 TV="${TV:-192.168.0.10}"
 codes=()
 for key in "$@"; do
@@ -14,4 +17,4 @@ for key in "$@"; do
     *) echo "unknown key: $key"; exit 1 ;;
   esac
 done
-IFS=,; curl -s -m 3 -X POST "http://$TV:8642/api/remote" -d "${codes[*]}"; echo
+IFS=,; curl -s -m 3 -X POST "http://$TV:$PORT/api/remote" -d "${codes[*]}"; echo

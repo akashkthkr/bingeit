@@ -28,6 +28,7 @@ npm test          # unit tests with coverage (100% required)
 npm run typecheck
 npm run check:node12   # build, then run the service bundle on Node 12.16.3
 npm run deploy         # development build onto the TV (Developer Mode)
+GL=1 npm run deploy    # the WebGL app, installed as "BingeIt WebGL" beside the current one
 ```
 
 `deploy` needs Tizen Studio and the `bingeit` signing profile.
