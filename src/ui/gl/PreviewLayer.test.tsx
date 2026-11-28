@@ -1,0 +1,82 @@
+import { cleanup, render, screen } from '@solidjs/testing-library';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Surface } from '../../host/host';
+import type { PreviewSpot, SurfaceEvent } from '../../shared/host-protocol';
+import { Trailers, type TrailerAvailability } from '../trailer/availability';
+import { PreviewLayer } from './PreviewLayer';
+
+afterEach(cleanup);
+
+function mount() {
+  let say: (event: SurfaceEvent) => void = () => {};
+  const surface: Surface = { show: () => {}, hide: () => {}, answer: () => {}, on: (listener) => ((say = listener), () => {}) };
+  const failed: string[] = [];
+  const trailers: TrailerAvailability = { usable: (card) => card.trailers?.find((id) => !failed.includes(id)), markUnplayable: vi.fn((id: string) => void failed.push(id)) };
+  render(() => (
+    <Trailers.Provider value={trailers}>
+      <PreviewLayer surface={surface} engine="http://engine" />
+    </Trailers.Provider>
+  ));
+  const frame = document.querySelector('iframe') as HTMLIFrameElement;
+  const sent: unknown[] = [];
+  (frame.contentWindow as Window).postMessage = ((message: unknown) => void sent.push(message)) as never;
+  const from = (source: unknown, data: unknown) => window.dispatchEvent(new MessageEvent('message', { data, source: source as Window }));
+  const player = (data: Record<string, unknown>) => from(frame.contentWindow, { source: 'bingeit-trailer', ...data });
+  const spot = screen.getByTestId('preview-spot');
+  return { say, sent, player, from, frame, spot, trailers };
+}
+
+const film = (extra: Partial<PreviewSpot['card']> = {}): PreviewSpot['card'] => ({ id: '1', kind: 'movie', name: 'Dune', trailers: ['yt1', 'yt2'], ...extra });
+const load = (id: string) => ({ target: 'bingeit-trailer', cmd: 'load', id });
+
+describe('PreviewLayer', () => {
+  it('loads one player at the start and keeps it; a preview only changes its video, over the tile it belongs to', () => {
+    const { say, sent, player, frame, spot } = mount();
+    expect(frame.getAttribute('src')).toBe('http://engine/trailer.html?mode=kept');
+    expect(spot.style.display).toBe('none');
+    say({ type: 'preview', spot: { card: film(), x: 120, y: 500 } }); // before the player is up: it waits
+    expect(sent).toEqual([]);
+    player({ state: 'ready' });
+    expect(sent).toEqual([load('yt1')]);
+    expect([spot.style.display, spot.style.left, spot.style.top]).toEqual(['block', expect.stringContaining('120'), expect.stringContaining('500')]);
+    expect(spot.querySelector('.yt')?.classList.contains('on')).toBe(false); // not until it plays
+    player({ id: 'yt1', state: 'clean' });
+    expect(spot.querySelector('.yt')?.classList.contains('on')).toBe(true);
+    expect(spot.querySelector('.wide-top')?.classList.contains('on')).toBe(true); // the tile's shade and name, over the video
+    expect(spot.querySelector('.wide-name')?.textContent).toBe('Dune');
+    say({ type: 'preview', spot: { card: film({ id: '2', name: 'Arrival', logo: 'l/2', trailers: ['yt9'] }), x: 230, y: 500, progress: { label: '90 min left', fraction: 0.25 } } });
+    expect(sent[sent.length - 1]).toEqual(load('yt9'));
+    expect(document.querySelectorAll('iframe')).toHaveLength(1); // the same player
+    expect(spot.querySelector('.yt')?.classList.contains('on')).toBe(false);
+    expect(spot.querySelector('.wide-logo')?.getAttribute('src')).toBe('l/2');
+    expect(spot.classList.contains('cwatch')).toBe(true);
+    expect(spot.querySelector('.cw')?.textContent).toBe('90 min left');
+    expect((spot.querySelector('.cw i') as HTMLElement).style.width).toBe('25%');
+    say({ type: 'preview' }); // focus moved on
+    expect(sent[sent.length - 1]).toEqual({ target: 'bingeit-trailer', cmd: 'pause' });
+    expect(spot.style.display).toBe('none');
+    say({ type: 'up' }); // not about previews
+    expect(spot.style.display).toBe('none');
+  });
+
+  it('heeds only its own player about the video it wants, and tries a title\'s next trailer when one is refused', () => {
+    const { say, sent, player, from, spot, trailers } = mount();
+    player({ state: 'ready' });
+    say({ type: 'preview', spot: { card: film(), x: 0, y: 0 } });
+    from(window, { source: 'bingeit-trailer', id: 'yt1', state: 'clean' }); // another frame
+    from(document.querySelector('iframe')?.contentWindow, { source: 'other', id: 'yt1', state: 'clean' });
+    from(document.querySelector('iframe')?.contentWindow, null);
+    player({ id: 'old', state: 'clean' }); // the last video's
+    player({ id: 'yt1', state: 'time' });
+    expect(spot.querySelector('.yt')?.classList.contains('on')).toBe(false);
+    player({ id: 'yt1', state: 'clean' });
+    player({ id: 'yt1', state: 'hidden' }); // near its end, or buffering
+    expect(spot.querySelector('.yt')?.classList.contains('on')).toBe(false);
+    player({ id: 'yt1', state: 'error' });
+    expect(trailers.markUnplayable).toHaveBeenCalledWith('yt1');
+    say({ type: 'preview', spot: { card: film(), x: 0, y: 0 } }); // the same title again: its next trailer
+    expect(sent[sent.length - 1]).toEqual(load('yt2'));
+    say({ type: 'preview', spot: { card: film({ trailers: [] }), x: 0, y: 0 } }); // a title without one
+    expect(spot.style.display).toBe('none');
+  });
+});

@@ -105,6 +105,7 @@ describe('App', () => {
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false); // until the worker has Home's first row
     expect(screen.queryByTestId('hero')).toBeNull(); // the page draws no top section or rows for Home
+    expect(screen.getByTestId('preview-spot').querySelector('iframe')?.getAttribute('src')).toContain('/trailer.html?mode=kept'); // one player, loaded at the start
     say({ type: 'ready' });
     await vi.advanceTimersByTimeAsync(600);
     expect(screen.queryByTestId('splash')).toBeNull();

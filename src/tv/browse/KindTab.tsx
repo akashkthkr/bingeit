@@ -13,7 +13,7 @@ import { Rows, type RowsProps } from '../home/Rows';
 import { textStyle } from '../text';
 import { Chips } from './Chips';
 
-export interface KindTabProps extends Pick<RowsProps, 'progressOf' | 'badgesOf' | 'image' | 'prepare' | 'enabled' | 'onReady' | 'onOpen' | 'onUp'> {
+export interface KindTabProps extends Pick<RowsProps, 'progressOf' | 'badgesOf' | 'image' | 'prepare' | 'enabled' | 'onReady' | 'onPreview' | 'onOpen' | 'onUp'> {
   catalog: Pick<Catalog, 'list' | 'person'>;
   kind: Kind;
   /** Offers a chip's choices on the page; resolves with the one picked, or nothing when it was closed. */
@@ -80,6 +80,7 @@ export function KindTab(props: KindTabProps) {
       image={props.image}
       prepare={props.prepare}
       onReady={props.onReady}
+      onPreview={props.onPreview}
       onOpen={props.onOpen}
       onUp={props.onUp}
     />

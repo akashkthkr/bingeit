@@ -74,7 +74,16 @@ export interface StorageMessage {
 }
 
 /** What happens in a tab that the page acts on: focus leaving upwards, a title chosen, Home having its first
- * row, a chip's choices to offer. */
-export type SurfaceEvent = { type: 'up' } | { type: 'open'; card: TitleCard } | { type: 'resume'; card: TitleCard } | { type: 'ready' } | { type: 'sheet'; sheet: SheetAsk };
+ * row, a chip's choices to offer, where a trailer preview plays (nowhere, once focus moves on). */
+/** Where a trailer preview plays: over the widened tile of the title focus has rested on (design units). */
+export interface PreviewSpot {
+  card: TitleCard;
+  x: number;
+  y: number;
+  /** Continue watching: the time left and how far in, drawn over the preview as on the tile. */
+  progress?: { label: string; fraction: number };
+}
+
+export type SurfaceEvent = { type: 'up' } | { type: 'open'; card: TitleCard } | { type: 'resume'; card: TitleCard } | { type: 'ready' } | { type: 'sheet'; sheet: SheetAsk } | { type: 'preview'; spot?: PreviewSpot };
 
 export type ToHost = StorageMessage | SurfaceEvent;

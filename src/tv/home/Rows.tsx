@@ -5,6 +5,7 @@
 import { For, Show, Text, View } from '@solidtv/solid';
 import { createEffect, createMemo, on, type JSX } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
+import type { PreviewSpot } from '../../shared/host-protocol';
 import type { BrowseTabProps } from '../../ui/browse/BrowseTab';
 import { SMALL_REACH, createBrowseState, type Line } from '../../ui/browse/browse-state';
 import { EASE, SLIDE_MS, WIDEN_MS } from '../../ui/design/motion';
@@ -39,6 +40,8 @@ export interface RowsHeader {
 
 export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty' | 'preload'> & {
   header?: RowsHeader | undefined;
+  /** Where a trailer preview plays: over the widened tile focus has rested on; nowhere once it moves on. */
+  onPreview?: ((spot: PreviewSpot | undefined) => void) | undefined;
   /** Shown when there are no rows at all. */
   empty?: JSX.Element;
   image(url: string, hint?: Hint): string;
@@ -50,6 +53,27 @@ export function Rows(props: RowsProps) {
   const state = createBrowseState(props);
   useKeys(state.key, () => props.enabled?.() ?? true);
   createEffect(on(() => state.settled().card !== undefined, (ready) => ready && props.onReady?.()));
+  // The preview belongs to the tile focus has rested on, while focus is still there (the DOM's .pv). The
+  // focused row always sits at the top of the rows, its focused tile at the gutter.
+  createEffect(
+    on(
+      () => (state.resting() === state.where() ? state.resting() : undefined),
+      (at) => {
+        const [i, c] = (at ?? '').split(':').map(Number) as [number, number];
+        const line = at === undefined ? undefined : state.rows()[i];
+        // Focus rests only on a row that has titles.
+        const card = line && !line.grid ? (line.items as TitleCard[])[c] : undefined;
+        if (!line || !card) return props.onPreview?.(undefined);
+        const progress = props.progressOf?.(card);
+        props.onPreview?.({
+          card,
+          x: SIZE.gutter + (line.spec.type === 'top10' ? SIZE.rankWidth : 0),
+          y: SIZE.rowsTop + LAYOUT.rowTitleBlock + SIZE.trackInset, // a row of tiles always has its title above it
+          ...(progress ? { progress } : {}),
+        });
+      },
+    ),
+  );
   // What the next moments show is readied before they come (docs/loading.md): decoded, and on the GPU
   // while nothing moves. The focused title's images as soon as focus pauses on it; after each rest, once
   // its motion has ended, those of the titles one key away and the small backdrops further along the row.

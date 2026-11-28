@@ -8,6 +8,10 @@
 // first; the product owner prefers the preview at once, controls and all, with
 // sound (2026-11-27). Its source runs in the TV's web engine (Chromium 85) as
 // written here, so it keeps to plain ES2019.
+// With mode=kept the page holds one player for every preview (docs/loading.md): loading a player blocks
+// the screens' thread for about a second on the TV, so it is done once, and each preview only changes
+// the video ("load"). Its reports carry the video's id, so one about the last video is not taken for
+// the next.
 
 /** A preview hides this long before its end, so YouTube's end screen never shows; it loops by itself. */
 export const HIDE_BEFORE_END_S = 2.5;
@@ -20,8 +24,18 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
   const query = new URLSearchParams(win.location.search);
   const id = query.get('v') || '';
   const full = query.get('mode') === 'full';
+  const kept = query.get('mode') === 'kept';
+  let current = id;
   let player: any;
-  const post = (message: Record<string, unknown>) => win.parent.postMessage(Object.assign({ source: 'bingeit-trailer' }, message), '*');
+  const post = (message: Record<string, unknown>) => win.parent.postMessage(Object.assign({ source: 'bingeit-trailer', id: current }, message), '*');
+  // Autoplay with sound can be refused: rather a silent trailer than none.
+  const orMuted = () =>
+    win.setTimeout(() => {
+      if (player.getPlayerState() !== 1) {
+        player.mute();
+        player.playVideo();
+      }
+    }, soundFallbackMs);
 
   win.onYouTubeIframeAPIReady = () => {
     player = new win.YT.Player('player', {
@@ -29,18 +43,14 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
       width: '100%',
       height: '100%',
       host: 'https://www.youtube-nocookie.com',
-      // Previews loop by themselves; both play with sound.
-      playerVars: { autoplay: 1, mute: 0, controls: 0, disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0, loop: full ? 0 : 1, playlist: id },
+      // Previews loop by themselves (the kept player's are sent back to their start here); all play with sound.
+      playerVars: { autoplay: 1, mute: 0, controls: 0, disablekb: 1, playsinline: 1, rel: 0, iv_load_policy: 3, fs: 0, loop: full || kept ? 0 : 1, playlist: id },
       events: {
         onReady: (event: any) => {
+          // The kept player waits for its first video.
+          if (kept) return post({ state: 'ready' });
           event.target.playVideo();
-          // Autoplay with sound can be refused: rather a silent trailer than none.
-          win.setTimeout(() => {
-            if (player.getPlayerState() !== 1) {
-              player.mute();
-              player.playVideo();
-            }
-          }, soundFallbackMs);
+          orMuted();
         },
         onStateChange: (event: any) => post({ state: event.data === 1 ? 'clean' : event.data === 0 ? 'ended' : 'hidden' }),
         onError: (event: any) => post({ state: 'error', code: event.data }),
@@ -50,13 +60,21 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
       const duration = player.getDuration() || 0;
       const time = player.getCurrentTime() || 0;
       post({ state: 'time', time, duration, playing: player.getPlayerState() === 1 });
-      if (!full && duration > 0 && time > duration - hideBeforeEndS) post({ state: 'hidden' });
+      if (!full && duration > 0 && time > duration - hideBeforeEndS) {
+        post({ state: 'hidden' });
+        if (kept) player.seekTo(0, true);
+      }
     }, 500);
   };
 
   win.addEventListener('message', (event: any) => {
     const message = event.data || {};
     if (!player || message.target !== 'bingeit-trailer') return;
+    if (message.cmd === 'load') {
+      current = message.id;
+      player.loadVideoById(current);
+      orMuted();
+    }
     if (message.cmd === 'play') player.playVideo();
     if (message.cmd === 'pause') player.pauseVideo();
     if (message.cmd === 'seek') player.seekTo(message.to, true);

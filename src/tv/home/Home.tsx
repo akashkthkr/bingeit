@@ -9,7 +9,7 @@ import { progressOf } from '../../ui/history/progress';
 import type { Library } from '../../ui/library/library';
 import type { Hint } from '../images/hint';
 import { badgeLookup } from '../browse/badges';
-import { Rows } from './Rows';
+import { Rows, type RowsProps } from './Rows';
 
 export interface HomeProps {
   catalog: Pick<Catalog, 'list' | 'streams'>;
@@ -21,6 +21,7 @@ export interface HomeProps {
   /** False while focus is elsewhere (the top bar, another screen). */
   enabled?(): boolean;
   onReady?(): void;
+  onPreview?: RowsProps['onPreview'];
   onUp(): void;
   onOpen(card: TitleCard): void;
   onResume?(card: TitleCard): void;
@@ -44,6 +45,7 @@ export function Home(props: HomeProps) {
       prepare={props.prepare}
       enabled={props.enabled}
       onReady={props.onReady}
+      onPreview={props.onPreview}
       onOpen={props.onOpen}
       onResume={props.onResume}
       onUp={props.onUp}

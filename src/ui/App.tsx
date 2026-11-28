@@ -28,6 +28,7 @@ import { TrailerFrame } from './trailer/TrailerFrame';
 import type { TabId } from './shell/Nav';
 import { Shell } from './shell/Shell';
 import type { Surface } from '../host/host';
+import { PreviewLayer } from './gl/PreviewLayer';
 import { SurfaceTab } from './gl/SurfaceTab';
 import { Splash } from './shell/Splash';
 import { Toast, createToasts } from './shell/Toast';
@@ -304,7 +305,13 @@ export function App(props: AppProps) {
   function screen(entry: Entry): JSX.Element {
     switch (entry.kind) {
       case 'shell':
-        return <Shell content={tab} now={props.now} />;
+        return (
+          <>
+            <Shell content={tab} now={props.now} />
+            {/* The WebGL build: trailer previews play in one kept player, over the tile the worker draws. */}
+            <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} />}</Show>
+          </>
+        );
       case 'detail':
         return (
           <TitlePage

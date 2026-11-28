@@ -6,7 +6,7 @@ function fakeBrowser(search: string) {
   const listeners: Array<(e: { data: unknown }) => void> = [];
   const appended: Array<{ src: string }> = [];
   let config: { playerVars: Record<string, unknown>; events: Record<string, (e: unknown) => void> } | undefined;
-  const player = { playVideo: vi.fn(), pauseVideo: vi.fn(), seekTo: vi.fn(), mute: vi.fn(), getDuration: vi.fn(() => 120), getCurrentTime: vi.fn(() => 10), getPlayerState: vi.fn(() => 1) };
+  const player = { playVideo: vi.fn(), pauseVideo: vi.fn(), seekTo: vi.fn(), mute: vi.fn(), loadVideoById: vi.fn(), getDuration: vi.fn(() => 120), getCurrentTime: vi.fn(() => 10), getPlayerState: vi.fn(() => 1) };
   const win: Record<string, unknown> = {
     location: { search },
     parent: { postMessage: (m: Record<string, unknown>, origin: string) => origin === '*' && posted.push(m) },
@@ -59,7 +59,7 @@ describe('trailer page', () => {
     const b = fakeBrowser('?v=yt1');
     b.ready();
     vi.advanceTimersByTime(500);
-    expect(b.posted.at(-1)).toEqual({ source: 'bingeit-trailer', state: 'time', time: 10, duration: 120, playing: true });
+    expect(b.posted.at(-1)).toEqual({ source: 'bingeit-trailer', id: 'yt1', state: 'time', time: 10, duration: 120, playing: true });
     b.player.getCurrentTime.mockReturnValue(118);
     b.player.getPlayerState.mockReturnValue(2);
     vi.advanceTimersByTime(500);
@@ -112,6 +112,30 @@ describe('trailer page', () => {
     started.config().events.onReady?.({ target: started.player }); // it plays: sound stays on
     vi.advanceTimersByTime(SOUND_FALLBACK_MS);
     expect(started.player.mute).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
+  it('keeps one player for every preview: it waits for a video, plays the one it is sent, and loops it', () => {
+    vi.useFakeTimers();
+    const b = fakeBrowser('?mode=kept');
+    b.ready();
+    expect(b.config().playerVars).toMatchObject({ loop: 0 });
+    b.config().events.onReady?.({ target: b.player });
+    expect(b.player.playVideo).not.toHaveBeenCalled();
+    expect(b.posted).toEqual([{ source: 'bingeit-trailer', id: '', state: 'ready' }]);
+    b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt7' });
+    expect(b.player.loadVideoById).toHaveBeenCalledWith('yt7');
+    b.config().events.onStateChange?.({ data: 1 });
+    expect(b.posted[b.posted.length - 1]).toEqual({ source: 'bingeit-trailer', id: 'yt7', state: 'clean' }); // its reports say which video
+    b.player.getPlayerState.mockReturnValue(-1); // the next one is refused sound: muted rather than none
+    b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt8' });
+    vi.advanceTimersByTime(SOUND_FALLBACK_MS);
+    expect(b.player.mute).toHaveBeenCalled();
+    // Near its end it is hidden and sent back to the start: YouTube's end screen never shows.
+    b.player.getCurrentTime.mockReturnValue(118.5);
+    vi.advanceTimersByTime(500);
+    expect(b.posted[b.posted.length - 1]).toEqual({ source: 'bingeit-trailer', id: 'yt8', state: 'hidden' });
+    expect(b.player.seekTo).toHaveBeenCalledWith(0, true);
     vi.useRealTimers();
   });
 

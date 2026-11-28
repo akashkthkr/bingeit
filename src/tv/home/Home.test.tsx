@@ -3,7 +3,8 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { WatchEntry } from '../../ui/history/history';
-import { AIM_MS, BADGES_REST_MS, CALM_MS, REST_MS, WIDEN_MS } from '../../ui/design/motion';
+import { AIM_MS, BADGES_REST_MS, CALM_MS, PREVIEW_REST_MS, REST_MS, WIDEN_MS } from '../../ui/design/motion';
+import { LAYOUT, SIZE } from '../../ui/design/tokens';
 import { withHint } from '../images/hint';
 import { Keys, createKeyHub } from '../keys';
 import { renderTv, screenText } from '../testing/render';
@@ -183,6 +184,22 @@ describe('Home on the WebGL screens', () => {
     expect(screenText().split('Film 1').length).toBe(3); // the top section and the widened view name it (no logo)
   });
 
+  it('says where a trailer preview plays once focus has rested on a tile, and nowhere once it moves on', async () => {
+    const onPreview = vi.fn();
+    const first = card('1');
+    const watched = card('9');
+    const entries = [{ card: watched, playKey: '9', positionMs: 600_000, durationMs: 6_000_000, savedAt: 1 }] as WatchEntry[];
+    const { keys } = mount({ onPreview, history: () => ({ continueWatching: () => entries }) }, { 'movie/top': [first, card('2')] });
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
+    // Continue watching: at the gutter, under the row's title; with its time left.
+    expect(onPreview).toHaveBeenLastCalledWith({ card: watched, x: SIZE.gutter, y: SIZE.rowsTop + LAYOUT.rowTitleBlock + SIZE.trackInset, progress: { label: '90 min left', fraction: 0.1 } });
+    keys.press(DOWN, false);
+    expect(onPreview).toHaveBeenLastCalledWith(undefined);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
+    // A Top 10 row: past the rank.
+    expect(onPreview).toHaveBeenLastCalledWith({ card: first, x: SIZE.gutter + SIZE.rankWidth, y: SIZE.rowsTop + LAYOUT.rowTitleBlock + SIZE.trackInset });
+  });
+
   it('puts Continue watching first, with time left, and opens titles with OK', async () => {
     const watched = card('9', { name: 'Night', logo: 'l/9' });
     const plain = card('8', { name: 'Plain' });
@@ -218,6 +235,7 @@ describe('Rows on the WebGL screens', () => {
     const keys = createKeyHub(() => 0);
     let resolve: (cards: TitleCard[]) => void = () => {};
     const onUp = vi.fn();
+    const onPreview = vi.fn();
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
         <Rows
@@ -226,6 +244,7 @@ describe('Rows on the WebGL screens', () => {
             { id: 'grid', title: 'My List', type: 'grid', items: [card('1'), card('2'), card('3'), card('4'), card('5'), card('6')] },
           ]}
           image={(url) => url}
+          onPreview={onPreview}
           onOpen={() => {}}
           onUp={onUp}
         />
@@ -236,7 +255,8 @@ describe('Rows on the WebGL screens', () => {
     keys.press(DOWN, false);
     keys.press(RIGHT, false);
     keys.press(DOWN, false);
-    await vi.advanceTimersByTimeAsync(REST_MS);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
+    expect(onPreview.mock.calls.every(([spot]) => spot === undefined)).toBe(true); // a grid's tiles have no preview
     resolve([card('9', { name: 'Loaded' })]);
     await vi.advanceTimersByTimeAsync(REST_MS);
     keys.press(38, false);

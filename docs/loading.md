@@ -101,6 +101,12 @@ download per neighbour readied.
 | Prefetching neighbours' videos | Instant start | Needs hidden playback (against YouTube's terms); bandwidth and the video decoder; no |
 | Our own `<video>` from the trailer file | Lightest, no YouTube code | Against YouTube's terms: needs the product owner's yes |
 
+**Built for the WebGL app (2026-11-27, seen on a laptop):** one kept player. The engine's trailer page takes
+`mode=kept`: it loads YouTube's player once, at launch behind the launch screen, and each preview only
+changes its video (`load`); its reports carry the video's id. The page shows it over the widened tile the
+worker draws (`src/ui/gl/PreviewLayer.tsx`), and draws the tile's foot shade, logo and time left again over
+the video. What a change of video costs on the TV is not yet measured.
+
 **Recommendation:** one persistent player.
 - **Readying the next preview:** at rest, `cueVideoById` for the focused tile, which fetches its
   details but not its video.
