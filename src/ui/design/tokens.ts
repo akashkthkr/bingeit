@@ -281,6 +281,9 @@ const LATER_TYPES: ReadonlySet<string> = new Set(['face', 'personHeadFace', 'per
 export const isLaterFace = (face: SdfFace): boolean =>
   Object.entries(TYPE).every(([key, type]) => DRAWN.has(key) || sdfFace(type).name !== face.name || LATER_TYPES.has(key));
 
+/** The faces with a tabular twin (digits one width), for types that line figures up. */
+export const tabularFaceNames = (): Set<string> => new Set(Object.values(TYPE).filter((type) => 'tabular' in type).map((type) => sdfFace(type).name));
+
 /** Every face the type tokens use, except what is drawn on a canvas (DRAWN). */
 export const SDF_FACES: SdfFace[] = [
   ...new Map(

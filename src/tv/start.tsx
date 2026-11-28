@@ -3,7 +3,7 @@
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
 import type { FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
-import { CANVAS_FACES, FIRST_CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, TYPE, isLaterFace, sdfFace, type SdfFace } from '../ui/design/tokens';
+import { CANVAS_FACES, FIRST_CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, isLaterFace, tabularFaceNames, type SdfFace } from '../ui/design/tokens';
 import { createCatalog, type Catalog } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
 import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
@@ -136,12 +136,13 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const faces = SDF_FACES.filter((face) => atlases[`${face.file}.png`] && atlases[`${face.file}.json`]);
   const atlasFont = (face: SdfFace) => ({ type: 'ssdf', fontFamily: face.name, atlasUrl: atlases[`${face.file}.png`], atlasDataUrl: atlases[`${face.file}.json`], metrics: FONT_METRICS[face.family] });
   // Where figures line up, digits come from a face's tabular twin: the same atlas, re-spaced (fonts/tabular.ts).
-  const tabular = new Set(Object.values(TYPE).filter((type) => 'tabular' in type).map((type) => sdfFace(type).name));
+  // The build packs each twin ready (scripts/build.mjs, as <face>.tnum.json); without it, it is made here.
+  const tabular = tabularFaceNames();
   const withTwins = async (some: SdfFace[]) => {
     const twins = await Promise.all(
       some
         .filter((face) => tabular.has(face.name))
-        .map(async (face) => ({ ...atlasFont(face), fontFamily: face.name + TABULAR, atlasDataUrl: await tabularAtlasUrl(atlases[`${face.file}.json`] as string, FONT_TABULAR[face.family] as number, fetch, (blob) => URL.createObjectURL(blob)) })),
+        .map(async (face) => ({ ...atlasFont(face), fontFamily: face.name + TABULAR, atlasDataUrl: atlases[`${face.file}.tnum.json`] ?? (await tabularAtlasUrl(atlases[`${face.file}.json`] as string, FONT_TABULAR[face.family] as number, fetch, (blob) => URL.createObjectURL(blob))) })),
     );
     return [...some.map(atlasFont), ...twins];
   };

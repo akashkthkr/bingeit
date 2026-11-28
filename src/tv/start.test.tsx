@@ -59,10 +59,11 @@ describe('startApp', () => {
     const made: string[] = [];
     vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: (blob: Blob) => `blob:${made.push(blob.type)}` }));
     const json = new TextEncoder().encode('{}');
-    const atlasPack = new Blob([packFiles([['manrope-700.json', json], ['manrope-700.png', Uint8Array.from([1])]])]);
+    // With manrope-700's tabular twin made by the build: the worker uses it as it is.
+    const atlasPack = new Blob([packFiles([['manrope-700.json', json], ['manrope-700.png', Uint8Array.from([1])], ['manrope-700.tnum.json', json]])]);
     await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, atlasPack, imagesThroughEngine: true, dev: false }, s, () => <Text>x</Text>, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
-    expect(made).toEqual(expect.arrayContaining(['application/json', 'image/png']));
-    expect(fetch.mock.calls.some(([url]) => String(url).startsWith('blob:'))).toBe(true); // its data read for the tabular twin
+    expect(made).toEqual(['application/json', 'image/png', 'application/json']);
+    expect(fetch.mock.calls.some(([url]) => String(url).startsWith('blob:'))).toBe(false); // no twin made here
     vi.unstubAllGlobals();
   });
 
