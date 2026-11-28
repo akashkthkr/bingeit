@@ -22,20 +22,19 @@ const FADE_FOOT_TO = 0.72;
 const clear = (rgba: number) => rgba & 0xffffff00;
 /** The description's two lines, on the pixel rows the page draws them on. */
 const DESC = twoLines(TYPE.desc);
-const PIECE_W = SIZE.heroArtWidth / 2;
-const PIECE_H = SIZE.heroArtHeight / 2;
-const QUARTERS: Array<[number, number]> = [
-  [0, 0],
-  [1, 0],
-  [0, 1],
-  [1, 1],
-];
+/** The backdrop goes to the GPU in pieces, each a texture of its own: a copy that fits well inside a frame
+ * on the TV (a 750x422 piece took 4-13 ms there, and now and then 30-50). Eight of 375x422. */
+const COLS = 4;
+const ROWS = 2;
+const PIECE_W = SIZE.heroArtWidth / COLS;
+const PIECE_H = SIZE.heroArtHeight / ROWS;
+const PIECES: Array<[number, number]> = Array.from({ length: COLS * ROWS }, (_, k) => [k % COLS, Math.floor(k / COLS)]);
 
 type Image = (url: string, hint?: Hint) => string;
 
 /** The images the hero shows for a title, exactly as it asks for them (and as they are prepared ahead). */
 export function heroImages(card: TitleCard, image: Image): { art: string[]; logo: string | undefined } {
-  const art = card.background ? QUARTERS.map(([i, j]) => image(card.background as string, { crop: [i / 2, j / 2, 0.5, 0.5], size: [PIECE_W, PIECE_H] })) : [];
+  const art = card.background ? PIECES.map(([i, j]) => image(card.background as string, { crop: [i / COLS, j / ROWS, 1 / COLS, 1 / ROWS], size: [PIECE_W, PIECE_H] })) : [];
   return { art, logo: card.logo ? image(card.logo, { fit: [SIZE.heroLogoMaxWidth, SIZE.heroLogoMaxHeight] }) : undefined };
 }
 
@@ -65,9 +64,9 @@ export function Hero(props: { card: TitleCard; badges?: string[] | undefined; im
   );
   return (
     <View w={CANVAS.width} h={SIZE.heroArtHeight}>
-      {/* In four pieces, decoded at the size shown: each uploads to the GPU within a frame. */}
+      {/* In pieces, decoded at the size shown: each is copied to the GPU well within a frame. */}
       <View ref={(node) => (art = node)} alpha={0} onCreate={fadeIn}>
-        <For each={QUARTERS}>
+        <For each={PIECES}>
           {([i, j], k) => <View x={artX + i * PIECE_W} y={j * PIECE_H} w={PIECE_W} h={PIECE_H} src={images().art[k()] ?? ''} />}
         </For>
       </View>

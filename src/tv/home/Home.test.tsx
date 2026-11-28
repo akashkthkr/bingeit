@@ -84,10 +84,14 @@ describe('Home on the WebGL screens', () => {
     expect(prepare).toHaveBeenLastCalledWith([
       'img:b/2#size=800x450',
       'img:l/2#fit=380x110',
-      'img:b/2#crop=0,0,0.5,0.5&size=750x422',
-      'img:b/2#crop=0.5,0,0.5,0.5&size=750x422',
-      'img:b/2#crop=0,0.5,0.5,0.5&size=750x422',
-      'img:b/2#crop=0.5,0.5,0.5,0.5&size=750x422',
+      'img:b/2#crop=0,0,0.25,0.5&size=375x422',
+      'img:b/2#crop=0.25,0,0.25,0.5&size=375x422',
+      'img:b/2#crop=0.5,0,0.25,0.5&size=375x422',
+      'img:b/2#crop=0.75,0,0.25,0.5&size=375x422',
+      'img:b/2#crop=0,0.5,0.25,0.5&size=375x422',
+      'img:b/2#crop=0.25,0.5,0.25,0.5&size=375x422',
+      'img:b/2#crop=0.5,0.5,0.25,0.5&size=375x422',
+      'img:b/2#crop=0.75,0.5,0.25,0.5&size=375x422',
       'img:l/2#fit=480x100',
     ]);
     keys.press(RIGHT, false);

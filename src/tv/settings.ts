@@ -29,6 +29,9 @@ export function rendererSettings(canvas: OffscreenCanvas, screen: { width: numbe
     // Images load this far beyond the screen (design units): four tiles to the right, one to the left, the
     // next row below; so they are ready before a row slides them in.
     boundsMargin: [SIZE.rowTitleHeight, 4 * LAYOUT.tileStep, SIZE.rowHeight, LAYOUT.tileStep],
+    // On a still frame, images are copied to the GPU for this long (ms) and the rest wait for the next:
+    // the renderer's 10 left no room once a copy ran long, and a key pressed then waited for it.
+    textureProcessingTimeLimit: 5,
     // Transparent: the TV's video plane shows through where nothing is drawn.
     clearColor: 0x00000000,
   };
