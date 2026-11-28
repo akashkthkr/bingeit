@@ -35,6 +35,8 @@ export const DEFAULT_BANDWIDTH_BPS = 40e6;
 
 /** The launch screen stays at least this long, then fades out over FADE_MS. */
 export const SPLASH_MS = 1600;
+/** The launch screen never stays longer than this for Home's lists. */
+export const SPLASH_MAX_MS = 6000;
 const FADE_MS = 500;
 const TAB_KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
 
@@ -71,18 +73,23 @@ export function App(props: AppProps) {
   // Screens stack up; the ones below stay mounted so Back returns to where you were.
   const [stack, setStack] = createSignal<Entry[]>([{ kind: 'shell' }]);
   const toasts = createToasts();
-  // The launch screen: at least SPLASH_MS and until the engine answers, then a fade; then gone.
+  // The launch screen: at least SPLASH_MS, until the engine answers and until Home has its first row to
+  // show (or SPLASH_MAX_MS, should the lists not come); then a fade; then gone. Home filling in piece by
+  // piece is not seen.
   const [splash, setSplash] = createSignal<'on' | 'leaving' | 'gone'>('on');
   const [minimumShown, setMinimumShown] = createSignal(false);
+  const [homeReady, setHomeReady] = createSignal(false);
   const minimum = setTimeout(() => setMinimumShown(true), SPLASH_MS);
+  const longest = setTimeout(() => setHomeReady(true), SPLASH_MAX_MS);
   let fade: ReturnType<typeof setTimeout> | undefined;
   createEffect(() => {
-    if (splash() !== 'on' || !minimumShown() || health.loading) return;
+    if (splash() !== 'on' || !minimumShown() || health.loading || !homeReady()) return;
     setSplash('leaving');
     fade = setTimeout(() => setSplash('gone'), FADE_MS);
   });
   onCleanup(() => {
     clearTimeout(minimum);
+    clearTimeout(longest);
     clearTimeout(fade);
   });
   const push = (entry: Entry) => setStack((s) => [...s, entry]);
@@ -166,6 +173,7 @@ export function App(props: AppProps) {
         badgesOf={badgesOf}
         preview={preview}
         kindChips
+        onReady={() => setHomeReady(true)}
         onOpen={open}
         onResume={resume}
         onUp={onUp}

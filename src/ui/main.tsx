@@ -1,6 +1,7 @@
 // Entry point of the screens, which run in the TV's web engine.
 import { render } from 'solid-js/web';
 import { createCatalog } from '../shared/catalog/catalog';
+import { rememberLists } from '../shared/catalog/remember';
 import { App } from './App';
 import { createHistory } from './history/history';
 import { createLibrary } from './library/library';
@@ -25,10 +26,7 @@ const engine = engineClient(deps);
 // Nobody can open developer tools on the TV: send script errors to the engine's log.
 window.addEventListener('error', (event) => engine.log(`ui error: ${event.message}`));
 window.addEventListener('unhandledrejection', (event) => engine.log(`ui rejection: ${String((event as PromiseRejectionEvent).reason)}`));
-const catalog = reportingCatalog(
-  createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(engine.log)),
-  engine.log,
-);
+const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(engine.log)), engine.log));
 const createPlayer = choosePlayer.bind(null, tv.webapis, document);
 const start = () => connect(deps);
 const fetchText = textFetcher(deps.fetch);

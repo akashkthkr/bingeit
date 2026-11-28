@@ -11,6 +11,8 @@ export const GRID_COLUMNS = 5;
 /** At rest, the small backdrop of every title in reach is fetched, so a tile opens on a picture wherever
  * focus lands next: this many tiles each side of each row's place, in the rows on screen and one beyond. */
 export const SMALL_REACH = 5;
+/** A row waits this long for the rows above it; after that it shows without them. */
+export const ROW_PATIENCE_MS = 4000;
 /** The rows in reach of a rest, nearest first: its own, those on screen with it, and the next to slide in
  * either way, as far as three quick presses down. */
 const ROWS_IN_REACH = [0, 1, -1, 2, -2, 3];
@@ -34,27 +36,36 @@ export type BrowseStateProps = Pick<BrowseTabProps, 'rows' | 'header' | 'badgesO
 
 export function createBrowseState(props: BrowseStateProps) {
   const [loaded, setLoaded] = createStore<Record<string, TitleCard[] | undefined>>({});
+  const [late, setLate] = createStore<Record<string, boolean>>({});
   const asked = new Set<string>();
-  const items = (spec: RowSpec) => spec.items ?? loaded[spec.id];
+  const patience: Array<ReturnType<typeof setTimeout>> = [];
+  onCleanup(() => patience.forEach(clearTimeout));
   createEffect(() => {
     for (const spec of props.rows()) {
       if (spec.items || asked.has(spec.id) || !spec.load) continue;
       asked.add(spec.id);
+      patience.push(setTimeout(() => setLate(spec.id, true), ROW_PATIENCE_MS));
       spec.load().then(
         (list) => setLoaded(spec.id, list),
         () => setLoaded(spec.id, []),
       );
     }
   });
-  const lines = (): Line[] =>
-    props.rows().flatMap((spec): Line[] => {
-      const list = items(spec);
+  const lines = (): Line[] => {
+    // Rows show from the top down: one whose list has come waits for the rows above it (unless they are
+    // late). Lists arrive in any order; shown as they came, the screen filled at random, the top section
+    // changed title as earlier rows arrived, and rows jumped up when one above came back empty.
+    let held = false;
+    return props.rows().flatMap((spec): Line[] => {
+      const list = spec.items ?? (held ? undefined : loaded[spec.id]);
+      if (!list && !late[spec.id]) held = true;
       if (list && list.length === 0) return [];
       if (spec.type !== 'grid' || !list) return [{ key: spec.id, spec, items: list, grid: spec.type === 'grid', title: true }];
       const lines: Line[] = [];
       for (let at = 0; at < list.length; at += GRID_COLUMNS) lines.push({ key: `${spec.id}#${at}`, spec, items: list.slice(at, at + GRID_COLUMNS), grid: true, title: at === 0 });
       return lines;
     });
+  };
   // A row that has not changed stays the very same line, so it is not drawn again: each list that arrived
   // used to remake every row, and with them every tile and image on the screen, eight times at launch.
   const rows = createMemo<Line[]>((before) => {

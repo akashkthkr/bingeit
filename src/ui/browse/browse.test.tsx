@@ -6,6 +6,7 @@ import type { StreamOption } from '../../shared/catalog/streams';
 import { LAYOUT, SIZE, u } from '../design/tokens';
 import { AIM_MS, CALM_MS, WIDEN_MS } from '../design/motion';
 import { BrowseTab, PREVIEW_REST_MS, REST_MS, type RowSpec } from './BrowseTab';
+import { ROW_PATIENCE_MS } from './browse-state';
 import { badgesFrom, runtimeText } from './meta';
 
 const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
@@ -92,6 +93,39 @@ describe('BrowseTab', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(document.querySelectorAll('.tile').length).toBe(2);
     expect(document.querySelector('.tile')).toBe(first); // not made again: its image neither blanks nor reloads
+  });
+
+  it('fills from the top down: a row whose titles have come waits for the rows above it, and the top section never changes title', async () => {
+    const arrive: Record<string, (list: TitleCard[]) => void> = {};
+    const row = (id: string): RowSpec => ({ id, title: id, load: () => new Promise((done) => (arrive[id] = done)) });
+    const onReady = vi.fn();
+    mount([row('a'), row('b'), row('c')], { onReady });
+    const shown = () => screen.getAllByTestId('row').map((r) => r.querySelectorAll('.tile').length);
+    arrive.c?.([card('3')]);
+    arrive.b?.([card('2')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toEqual([0, 0, 0]); // both wait for the first row
+    expect(screen.queryByTestId('hero')).toBeNull();
+    expect(document.querySelector('.focus-ring')).toBeNull(); // nothing to ring on a row still loading
+    expect(onReady).not.toHaveBeenCalled();
+    arrive.a?.([card('1')]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown()).toEqual([1, 1, 1]);
+    expect(hero().querySelector('.title-text')?.textContent).toBe('Title 1');
+    expect(document.querySelector('.focus-ring')).not.toBeNull();
+    expect(onReady).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops waiting for a row above that is late', async () => {
+    mount([
+      { id: 'a', title: 'A', load: () => new Promise(() => undefined) },
+      { id: 'b', title: 'B', load: () => Promise.resolve([card('2')]) },
+    ]);
+    await vi.advanceTimersByTimeAsync(ROW_PATIENCE_MS - 1);
+    expect(document.querySelector('.tile')).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(document.querySelectorAll('.tile').length).toBe(1);
+    expect(hero().querySelector('.title-text')?.textContent).toBe('Title 2');
   });
 
   it('keeps a row drawn when its list is made again with the same titles, and draws it again when they or its heading change', () => {

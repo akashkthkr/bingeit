@@ -45,6 +45,8 @@ export interface BrowseTabProps {
   enabled?(): boolean;
   /** Fetches images ahead of showing them (preload.ts); the page's own by default. */
   preload?: Preloader | undefined;
+  /** Its first title is known: the top section and the first row can be drawn (the launch screen waits for it). */
+  onReady?: (() => void) | undefined;
   onOpen(card: TitleCard): void;
   /** OK on Continue watching: play on from where it stopped. */
   onResume?: ((card: TitleCard) => void) | undefined;
@@ -67,6 +69,7 @@ export function BrowseTab(props: BrowseTabProps) {
   // What the next moments show is fetched before they come (docs/loading.md): the focused title's images
   // as soon as focus pauses on it; after each rest, once its motion has ended, those of the titles one key
   // away, and the small backdrop of every title in reach.
+  createEffect(on(() => settled().card !== undefined, (ready) => ready && props.onReady?.()));
   const preload = () => props.preload ?? pagePreload;
   createEffect(on(aimed, (card) => card && preload().now(shown(card))));
   createEffect(
@@ -139,7 +142,7 @@ export function BrowseTab(props: BrowseTabProps) {
                     </div>
                     {/* The focus ring, drawn once and still: the focused tile always sits here (the strip slides
                         under it), so a move repaints no tile. Only a grid line, which does not slide, moves it. */}
-                    <Show when={isFocusedRow(i())}>
+                    <Show when={isFocusedRow(i()) && line.items}>
                       <div
                         class="focus-ring"
                         classList={{ widened: wide() >= 0 }}

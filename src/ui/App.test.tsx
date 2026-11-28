@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Catalog } from '../shared/catalog/catalog';
 import type { Health } from '../shared/protocol';
 import { STORE_KEY, createTrailerAvailability } from './trailer/availability';
-import { App, SPLASH_MS, badgeTarget } from './App';
+import { App, SPLASH_MAX_MS, SPLASH_MS, badgeTarget } from './App';
 import { progressOf } from './history/progress';
 import type { VideoPlayer } from './player/video-player';
 import { createHistory } from './history/history';
@@ -75,6 +75,25 @@ describe('App', () => {
     await vi.advanceTimersByTimeAsync(600);
     expect(screen.queryByTestId('splash')).toBeNull();
     expect(screen.getByTestId('hero').querySelector('.title-text')?.textContent).toBe('Inception');
+  });
+
+  it('keeps the launch screen until Home has its first row to show, but not for ever', async () => {
+    const waiting: Array<(list: (typeof card)[]) => void> = [];
+    const arrive = (list: (typeof card)[]) => waiting.forEach((done) => done(list));
+    const slow = { ...catalog(), list: vi.fn(() => new Promise<(typeof card)[]>((done) => waiting.push(done))) };
+    const { unmount } = render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={slow} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
+    expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false); // the lists have not come
+    arrive([card]);
+    await tick();
+    expect(screen.getByTestId('splash').classList.contains('gone')).toBe(true);
+    unmount();
+    const never = { ...catalog(), list: vi.fn(() => new Promise<(typeof card)[]>(() => undefined)) };
+    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={never} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} />);
+    await vi.advanceTimersByTimeAsync(SPLASH_MAX_MS - 1);
+    expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(screen.getByTestId('splash').classList.contains('gone')).toBe(true);
   });
 
   it('shows the failure when the engine does not start', async () => {
