@@ -56,6 +56,13 @@ describe('grayPng', () => {
     expect(out.subarray(out.length - 12, out.length - 4).toString('latin1', 4)).toBe('IEND');
   });
 
+  it('undoes Paeth\'s every choice: left, above, above-left', () => {
+    // Second row, second pixel: left 10, above 30, above-left 20 predicts from above-left.
+    const rows = [[grey(20), grey(30)], [grey(10), grey(99)]];
+    const raw = inflateSync(grayPng(rgbaPng(2, rows, [0, 4])).subarray(41, -16));
+    expect([...raw]).toEqual([0, 20, 30, 0, 10, 99]);
+  });
+
   it('refuses what it cannot turn into the same image', () => {
     expect(() => grayPng(Buffer.from('nope'))).toThrow('not a PNG');
     expect(() => grayPng(rgbaPng(1, [[grey(1)]], [0], 2))).toThrow('only 8-bit RGBA');
