@@ -1,273 +1,55 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, useContext, type JSX } from 'solid-js';
-import type { Catalog, Episode, Playable, TitleCard, TitleDetail } from '../../shared/catalog/catalog';
-import type { FreeStream } from '../../shared/catalog/free';
-import type { StreamOption } from '../../shared/catalog/streams';
-import { Img, KIND_NAME, MetaLine, badgesFrom } from '../browse/meta';
+import { For, Show, createMemo, useContext, type JSX } from 'solid-js';
+import type { TitleCard } from '../../shared/catalog/catalog';
+import { Img, KIND_NAME, MetaLine } from '../browse/meta';
 import { Tile } from '../browse/Tile';
 import { LAYOUT, SIZE, u } from '../design/tokens';
-import { episodeOf, progressOf } from '../history/progress';
-import type { Library } from '../library/library';
+import { progressOf } from '../history/progress';
 import { useKeys } from '../remote/use-keys';
 import { Trailers } from '../trailer/availability';
 import { Sheet } from '../shell/Sheet';
-import { crewOf, seasonName, seasonsOf, sectionsOf, versionOptions, watched, type Person, type Section, type VersionChoice } from './model';
+import { seasonName, watched, type VersionChoice, type VersionOption } from './model';
 import { faceColour, initials } from './PersonPage';
-import type { PlayRequest } from './play';
-import { bestRequest, freeRequest, requestFor, targetOf, type TitleBasics } from './requests';
+import { VERSIONS_SUB, createTitleState, versionsTitle, type TitleStateProps } from './title-state';
 
-export interface TitlePageProps {
-  catalog: Pick<Catalog, 'detail' | 'streams' | 'free' | 'list'>;
-  card: TitleCard;
-  bandwidthBps: number;
-  /** Where this title was stopped (the film, or the episode last watched). */
-  watching?: { playKey: string; positionMs: number; durationMs: number } | undefined;
-  library: Pick<Library, 'inList' | 'toggleList' | 'liked' | 'toggleLike'>;
-  toast(message: string): void;
+export { BACKDROP_TRAILER_REST_MS } from './title-state';
+
+export interface TitlePageProps extends TitleStateProps {
   /** The trailer, muted, behind the info after a rest. */
   preview?: ((card: TitleCard, active?: () => boolean) => JSX.Element) | undefined;
-  onPlay(request: PlayRequest): void;
-  /** The full trailer; its Play button plays the title as this page's Play or Resume would. */
-  onTrailer(title: TitleDetail, playLabel: string, play: () => void): void;
-  onPerson(person: Person): void;
-  onOpen(card: TitleCard): void;
-  onBack(): void;
 }
 
-/** Resting this long on the info starts the trailer behind it. */
-export const BACKDROP_TRAILER_REST_MS = 1200;
-const SECTION_HEIGHT: Record<Exclude<Section, 'info'>, number> = {
-  seasons: SIZE.seasonsHeight,
-  episodes: SIZE.episodesHeight,
-  cast: SIZE.castHeight,
-  more: SIZE.moreHeight,
-};
-
-type Action = 'play' | 'resume' | 'restart' | 'trailer' | 'list' | 'like' | 'versions';
+/** What a version shows on the right of its line: its size and sharing, and dots for how well it is shared. */
+export function versionRight(o: Pick<VersionOption, 'detail' | 'dots'>): JSX.Element {
+  if (!o.detail) return undefined;
+  return (
+    <>
+      {o.detail}
+      <Show when={o.dots}>
+        <br />
+      </Show>
+      <Show when={o.dots}>
+        {(dots) => (
+          <span class="dots">
+            <For each={[1, 2, 3, 4]}>{(n) => <i classList={{ on: n <= dots() }} />}</For>
+          </span>
+        )}
+      </Show>
+    </>
+  );
+}
 
 /** A title's page: backdrop and info, then seasons and episodes, cast and crew, and more like it. */
 export function TitlePage(props: TitlePageProps) {
   const trailers = useContext(Trailers);
-  const [info, setInfo] = createSignal<TitleDetail | undefined>(undefined);
-  const title = (): TitleDetail => info() ?? { ...props.card, genres: props.card.genres ?? [], cast: props.card.cast ?? [], episodes: [] };
-  const [free, setFree] = createSignal<FreeStream[]>([]);
-  const [filmVersions, setFilmVersions] = createSignal<StreamOption[] | undefined>(undefined);
-  const [more, setMore] = createSignal<TitleCard[] | undefined>(undefined);
-  const [sheet, setSheet] = createSignal<{ episode?: Episode; options: ReturnType<typeof versionOptions> } | undefined>(undefined);
-  // Focus: the section, and the place in each.
-  const [s, setS] = createSignal(0);
-  const [a, setA] = createSignal(0);
-  const [seasonAt, setSeasonAt] = createSignal(0);
-  const [epAt, setEpAt] = createSignal(0);
-  const [castAt, setCastAt] = createSignal(0);
-  const [moreAt, setMoreAt] = createSignal(0);
-  const [changes, setVersion] = createSignal(0); // My List and likes change outside this page's signals
-  const refresh = () => setVersion((n) => n + 1);
-
-  const sections = () => sectionsOf(title());
-  const section = () => sections()[s()] as Section;
-  const seasons = () => seasonsOf(title().episodes);
-  const season = () => seasons()[seasonAt()] as number;
-  const episodes = () => title().episodes.filter((e) => e.season === season());
-  const current = () => (props.watching ? episodeOf(props.watching.playKey) : undefined);
-  const episodic = () => title().episodes.length > 0;
-  /** The episode Play, Start over and Versions are about: the one picked in the episodes row. */
-  const picked = () => episodes()[epAt()];
-  const crew = () => crewOf(title());
-
-  // Episode versions, looked up once each.
-  const lookups = new Map<string, Promise<StreamOption[]>>();
-  const versionsOf = (target: Playable): Promise<StreamOption[]> => {
-    let found = lookups.get(target.id);
-    if (!found) {
-      found = props.catalog.streams(target);
-      lookups.set(target.id, found);
-      found.catch(() => lookups.delete(target.id));
-    }
-    return found;
-  };
-
-  onMount(async () => {
-    try {
-      const detail = await props.catalog.detail(props.card);
-      setInfo({ ...detail, logo: detail.logo ?? props.card.logo, background: detail.background ?? props.card.background, trailers: detail.trailers ?? props.card.trailers } as TitleDetail);
-    } catch {
-      // the card's own name and art are enough to go on
-    }
-    const now = current();
-    if (now) {
-      const at = seasons().indexOf(now.season);
-      if (at >= 0) setSeasonAt(at);
-      setEpAt(Math.max(0, episodes().findIndex((e) => e.episode === now.episode)));
-    }
-    const genre = title().genres[0];
-    const similar = props.card.kind === 'anime' ? props.catalog.list('anime', 'kitsu-anime-popular', genre ? { genre } : {}) : props.catalog.list(props.card.kind, 'top', genre ? { genre } : {});
-    similar.then(
-      (list) => setMore(list.filter((c) => c.id !== props.card.id).slice(0, 20)),
-      () => setMore([]),
-    );
-    if (episodic()) return;
-    props.catalog.free(title()).then(setFree, () => setFree([]));
-    versionsOf({ kind: 'movie', id: props.card.id }).then(setFilmVersions, () => setFilmVersions([]));
-  });
-
-  const badges = () => (filmVersions() ? badgesFrom(filmVersions() as StreamOption[]) : undefined);
-
-  const basics = (): TitleBasics => ({ card: props.card, name: title().name, logo: title().logo, runtime: title().runtime });
-
-  /** Plays a choice: the best version (racing the top ones), a free copy, or one version picked. */
-  async function play(choice: VersionChoice, episode: Episode | undefined, fromStart: boolean): Promise<void> {
-    if (choice.kind === 'free') {
-      props.onPlay(freeRequest(basics(), choice.free, { fromStart }));
-      return;
-    }
-    const target = targetOf(basics(), episode);
-    const options = { bandwidthBps: props.bandwidthBps, fromStart };
-    if (choice.kind === 'torrent') return props.onPlay(requestFor(basics(), choice.stream, episode, undefined, options));
-    const freeCopy = episode ? undefined : free()[0];
-    if (freeCopy) return play({ kind: 'free', free: freeCopy }, undefined, fromStart);
-    let list: StreamOption[];
-    try {
-      list = await versionsOf(target);
-    } catch {
-      props.toast('Could not look up versions. Check the TV\'s connection and try again.');
-      return;
-    }
-    const best = bestRequest(basics(), list, episode, options);
-    if (!best) return props.toast('Nobody is sharing this right now. Try again later or another version.');
-    props.onPlay(best);
-  }
-
-  async function openVersions(): Promise<void> {
-    const episode = episodic() ? picked() : undefined;
-    let list: StreamOption[];
-    try {
-      list = await versionsOf(episode ? { kind: 'series', id: episode.id } : { kind: 'movie', id: props.card.id });
-    } catch {
-      props.toast('Could not look up versions. Check the TV\'s connection and try again.');
-      return;
-    }
-    setSheet({ ...(episode ? { episode } : {}), options: versionOptions(episode ? [] : free(), list) });
-  }
-
-  /** The episode a Resume or Start over is about: the one being watched. */
-  const watchedEpisode = () => {
-    const now = current();
-    return now ? title().episodes.find((e) => e.season === now.season && e.episode === now.episode) : undefined;
-  };
-
-  const actions = (): Array<{ id: Action; label: JSX.Element; primary?: boolean }> => {
-    changes(); // redraw the labels after My List or Like
-    const list: Array<{ id: Action; label: JSX.Element; primary?: boolean }> = [];
-    const w = props.watching;
-    const ep = picked();
-    if (w) {
-      list.push({ id: 'resume', primary: true, label: <>{playIcon()} Resume <small>{progressOf(w).label}</small></> });
-      list.push({ id: 'restart', label: 'Start over' });
-    } else list.push({ id: 'play', primary: true, label: <>{playIcon()} Play {ep ? <small>S{ep.season}:E{ep.episode}</small> : null}</> });
-    // Only a trailer known (or not yet known not) to play here: one YouTube refuses takes the button away.
-    if (trailers.usable(title())) list.push({ id: 'trailer', label: 'Trailer' });
-    list.push({ id: 'list', label: props.library.inList(props.card.id) ? '✓ In My List' : '＋ My List' });
-    list.push({ id: 'like', label: props.library.liked(props.card.id) ? '♥ Liked' : '♡ Like' });
-    list.push({ id: 'versions', label: <>Versions <small>{ep && episodic() ? `· S${ep.season}:E${ep.episode}` : '· Best automatically'}</small></> });
-    return list;
-  };
-
-  function act(id: Action): void {
-    const card = { ...props.card, ...(title().genres.length ? { genres: title().genres } : {}) };
-    if (id === 'play') void play({ kind: 'auto' }, episodic() ? picked() : undefined, false);
-    else if (id === 'resume') void play({ kind: 'auto' }, episodic() ? (watchedEpisode() ?? picked()) : undefined, false);
-    else if (id === 'restart') void play({ kind: 'auto' }, episodic() ? (watchedEpisode() ?? picked()) : undefined, true);
-    else if (id === 'trailer') {
-      const ep = picked();
-      const label = props.watching ? `Resume ${progressOf(props.watching).label}` : episodic() && ep ? `Play S${ep.season}:E${ep.episode}` : 'Play the film';
-      props.onTrailer(title(), label, () => act(props.watching ? 'resume' : 'play'));
-    }
-    else if (id === 'list') {
-      const added = props.library.toggleList(card);
-      props.toast(added ? `Added ${title().name} to My List` : `Removed ${title().name} from My List`);
-      refresh();
-    } else if (id === 'like') {
-      const liked = props.library.toggleLike(card);
-      props.toast(liked ? `Liked. Your “for you” rows will lean towards ${title().genres[0] ?? 'titles like this'}` : 'Removed from your likes');
-      refresh();
-    } else void openVersions();
-  }
-
-  useKeys(
-    (action) => {
-      if (action === 'back') return props.onBack();
-      if (action === 'up') return void (s() > 0 && setS(s() - 1));
-      if (action === 'down') return void (s() < sections().length - 1 && setS(s() + 1));
-      const step = action === 'left' ? -1 : action === 'right' ? 1 : 0;
-      const clamp = (n: number, length: number) => Math.max(0, Math.min(length - 1, n));
-      switch (section()) {
-        case 'info':
-          if (step) setA(clamp(a() + step, actions().length));
-          else if (action === 'select') act((actions()[clamp(a(), actions().length)] as { id: Action }).id);
-          return;
-        case 'seasons':
-          if (step) {
-            setSeasonAt(clamp(seasonAt() + step, seasons().length));
-            setEpAt(0);
-          }
-          return;
-        case 'episodes':
-          if (step) setEpAt(clamp(epAt() + step, episodes().length));
-          else if (action === 'select') void play({ kind: 'auto' }, picked(), false);
-          return;
-        case 'cast':
-          if (step) setCastAt(clamp(castAt() + step, crew().length));
-          else if (action === 'select') props.onPerson(crew()[castAt()] as Person);
-          return;
-        default: {
-          const list = more() ?? [];
-          if (step) setMoreAt(clamp(moreAt() + step, list.length));
-          else if (action === 'select' && list.length > 0) props.onOpen(list[moreAt()] as TitleCard);
-        }
-      }
-    },
-    () => !sheet(),
-  );
-
-  // The trailer behind the info after a rest there; a More like this tile's after a rest on it.
-  const [backdropTrailer, setBackdropTrailer] = createSignal(false);
-  createEffect(
-    on([s, a], () => {
-      setBackdropTrailer(false);
-      if (s() !== 0) return;
-      const t = setTimeout(() => setBackdropTrailer(true), BACKDROP_TRAILER_REST_MS);
-      onCleanup(() => clearTimeout(t));
-    }),
-  );
-  const [moreResting, setMoreResting] = createSignal<string | undefined>(undefined);
-  createEffect(
-    on([section, moreAt, more], () => {
-      setMoreResting(undefined);
-      const card = section() === 'more' ? more()?.[moreAt()] : undefined;
-      if (!card) return;
-      const t = setTimeout(() => setMoreResting(card.id), 500);
-      onCleanup(() => clearTimeout(t));
-    }),
-  );
-
-  // Layout: sections stack in a column; scrolled, the focused one sits under the compact header.
-  const tops = createMemo(() => {
-    let y = 0;
-    const out: Partial<Record<Section, number>> = {};
-    for (const sec of sections().slice(1) as Array<Exclude<Section, 'info'>>) {
-      out[sec] = y;
-      y += SECTION_HEIGHT[sec];
-    }
-    return out;
-  });
-  const offset = () => (s() === 0 ? 0 : (tops()[section()] as number) - (section() === 'episodes' ? SIZE.seasonsHeight : 0));
-  const seasonsCount = () => seasons().length;
+  const state = createTitleState(props, trailers);
+  const { title, sections, section, s, actions, seasons, season, seasonAt, episodes, epAt, current, crew, castAt, more, moreAt, tops, offset, sheet } = state;
+  useKeys(state.key, () => !sheet());
 
   return (
     <div class="page" classList={{ scrolled: s() > 0 }}>
       <div class="backdrop">
         <Img src={title().background} />
-        <Show when={backdropTrailer() && s() === 0 && trailers.usable(title()) && props.preview}>{props.preview?.(title())}</Show>
+        <Show when={state.backdropTrailer() && props.preview}>{props.preview?.(title())}</Show>
       </div>
       <div class="compact">
         <Show when={title().logo} fallback={<b class="compact-name">{title().name}</b>}>
@@ -275,7 +57,7 @@ export function TitlePage(props: TitlePageProps) {
         </Show>
         <span>
           {title().year}
-          {episodic() ? ` · ${seasonsCount()} season${seasonsCount() > 1 ? 's' : ''}` : ''}
+          {state.seasonsLine() ? ` · ${state.seasonsLine()}` : ''}
         </span>
       </div>
       <div class="info">
@@ -283,7 +65,7 @@ export function TitlePage(props: TitlePageProps) {
         <Show when={title().logo} fallback={<div class="title-text">{title().name}</div>}>
           <Img class="logo" src={title().logo} alt={title().name} />
         </Show>
-        <MetaLine card={title()} badges={badges()} extra={episodic() ? <span>{seasonsCount()} season{seasonsCount() > 1 ? 's' : ''}</span> : undefined} />
+        <MetaLine card={title()} badges={state.badges()} extra={state.seasonsLine() ? <span>{state.seasonsLine()}</span> : undefined} />
         <p class="desc long">{title().description}</p>
         <div class="people">
           <Show when={title().director?.length}>
@@ -298,7 +80,18 @@ export function TitlePage(props: TitlePageProps) {
           </Show>
         </div>
         <div class="actions">
-          <For each={actions()}>{(b, i) => <span class="btn" classList={{ primary: !!b.primary, focused: s() === 0 && Math.min(a(), actions().length - 1) === i() }}>{b.label}</span>}</For>
+          <For each={actions()}>
+            {(b, i) => (
+              <span class="btn" classList={{ primary: !!b.primary, focused: s() === 0 && state.focusedAction() === i() }}>
+                <Show when={b.icon}>{playIcon()}</Show>
+                {b.label}
+                <Show when={b.small}>
+                  {' '}
+                  <small>{b.small}</small>
+                </Show>
+              </span>
+            )}
+          </For>
         </div>
       </div>
       <div class="sections" style={s() === 0 ? { top: u(SIZE.titleSectionsPeek) } : undefined}>
@@ -374,8 +167,10 @@ export function TitlePage(props: TitlePageProps) {
                     <For each={list()}>
                       {(card, i) => {
                         const on = () => section() === 'more' && moreAt() === i();
-                        const preview = createMemo(() => (on() && moreResting() === card.id && trailers.usable(card) && props.preview ? props.preview(card) : undefined));
-                        return <Tile card={card} focused={on()} expanded={on()} kindChip preview={preview()} />;
+                        const preview = createMemo(() => (state.morePreview() === card && props.preview ? props.preview(card) : undefined));
+                        // Each at its place in the row; those after the widened one stand aside.
+                        const x = () => i() * LAYOUT.tileStep + (section() === 'more' && i() > moreAt() ? LAYOUT.wideExtra : 0);
+                        return <Tile card={card} x={x()} focused={on()} expanded={on()} kindChip preview={preview()} />;
                       }}
                     </For>
                   )}
@@ -388,38 +183,14 @@ export function TitlePage(props: TitlePageProps) {
       <Show when={sheet()}>
         {(open) => (
           <Sheet
-            title={open().episode ? `Versions of S${(open().episode as Episode).season}:E${(open().episode as Episode).episode}` : 'Versions'}
-            sub="Green dots show how well each version is shared right now. Versions this TV cannot play are listed but cannot be picked."
+            title={versionsTitle(open())}
+            sub={VERSIONS_SUB}
             width={SIZE.versionsSheetWidth}
-            options={open().options.map((o) => ({
-              value: o.value,
-              label: o.label,
-              sub: o.off ?? o.sub,
-              off: !!o.off,
-              right: o.detail ? (
-                <>
-                  {o.detail}
-                  <Show when={o.dots}>
-                    <br />
-                  </Show>
-                  <Show when={o.dots}>
-                    {(dots) => (
-                      <span class="dots">
-                        <For each={[1, 2, 3, 4]}>{(n) => <i classList={{ on: n <= dots() }} />}</For>
-                      </span>
-                    )}
-                  </Show>
-                </>
-              ) : undefined,
-            }))}
+            options={open().options.map((o) => ({ value: o.value, label: o.label, sub: o.off ?? o.sub, off: !!o.off, right: versionRight(o) }))}
             current={open().options[0]?.value as VersionChoice}
-            onPick={(choice) => {
-              const episode = open().episode; // read before closing: the sheet's contents go with it
-              setSheet(undefined);
-              void play(choice, episode, false);
-            }}
+            onPick={state.pick}
             onBlocked={(o) => props.toast(o.sub as string)} // a blocked version's line says why
-            onClose={() => setSheet(undefined)}
+            onClose={state.closeSheet}
           />
         )}
       </Show>

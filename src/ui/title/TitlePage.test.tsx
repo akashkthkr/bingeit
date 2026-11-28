@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Episode, Playable, TitleCard, TitleDetail } from '../../shared/catalog/catalog';
 import type { FreeStream } from '../../shared/catalog/free';
 import type { StreamOption } from '../../shared/catalog/streams';
+import { PREVIEW_REST_MS } from '../design/motion';
 import { createLibrary } from '../library/library';
 import { BACKDROP_TRAILER_REST_MS, TitlePage, type TitlePageProps } from './TitlePage';
 
@@ -214,6 +215,19 @@ describe('TitlePage: a film', () => {
     expect(screen.queryByTestId('backdrop-trailer')).toBeNull();
   });
 
+  it('lays More like this out as a row: each title at its place, those after the widened one standing aside', async () => {
+    const others = ['tt7', 'tt8', 'tt9'].map((id) => ({ id, kind: 'movie' as const, name: id }));
+    const catalog = { detail: vi.fn(() => Promise.resolve(detailOf(film))), streams: vi.fn(() => Promise.resolve([])), free: vi.fn(() => Promise.resolve([])), list: vi.fn(() => Promise.resolve(others)) };
+    mount({ catalog });
+    await tick();
+    const places = () => [...document.querySelectorAll<HTMLElement>('[data-testid=more] .tile')].map((t) => t.style.transform.replace(/[^0-9]/g, ''));
+    expect(places()).toEqual(['0', '316', '632']);
+    press(DOWN); press(DOWN);
+    expect(places()).toEqual(['0', '816', '1132']);
+    press(RIGHT);
+    expect(places()).toEqual(['0', '316', '1132']);
+  });
+
   it('goes down to Cast & crew and More like this, opening a person or a title', async () => {
     const preview = vi.fn((c: TitleCard) => <i data-testid="more-trailer">{c.id}</i>);
     const { onPerson, onOpen, catalog } = mount({ preview });
@@ -227,7 +241,7 @@ describe('TitlePage: a film', () => {
     expect(onPerson).toHaveBeenCalledWith({ name: 'Timothée Chalamet', role: 'Actor' });
     press(DOWN);
     expect(document.querySelector('[data-testid=more] .tile.focused .fallback')?.textContent).toBe('Arrival'); // itself left out
-    await vi.advanceTimersByTimeAsync(600);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
     expect(screen.getByTestId('more-trailer').textContent).toBe('tt9');
     press(RIGHT); press(LEFT);
     press(OK);
