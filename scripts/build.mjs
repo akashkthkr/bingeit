@@ -42,13 +42,18 @@ const webapis = '<script src="$WEBAPIS/webapis/webapis.js"></script>\n    ';
 writeFileSync(htmlPath, readFileSync(htmlPath, 'utf8').replace(/ type="module" crossorigin/g, ' defer').replace('<script defer', `${webapis}<script defer`));
 // The text atlases as one file, read by the page in one request (src/tv/fonts/atlas-pack.ts).
 // With each tabular twin made here, not at every launch (src/tv/fonts/tabular.ts).
-const { packFiles, tabularAtlas, SDF_FACES, FONT_TABULAR, tabularFaceNames } = await tsModule(
-  "export { packFiles } from './src/tv/fonts/atlas-pack'; export { tabularAtlas } from './src/tv/fonts/tabular'; export { SDF_FACES, FONT_TABULAR, tabularFaceNames } from './src/ui/design/tokens';",
+// Each atlas's data lean (src/tv/fonts/lean.ts): what the renderer reads, kerning between usual characters.
+const { packFiles, tabularAtlas, leanAtlas, usual, ascii, SDF_FACES, FONT_TABULAR, tabularFaceNames } = await tsModule(
+  "export { packFiles } from './src/tv/fonts/atlas-pack'; export { tabularAtlas } from './src/tv/fonts/tabular'; export { leanAtlas, usual, ascii } from './src/tv/fonts/lean'; export { SDF_FACES, FONT_TABULAR, tabularFaceNames } from './src/ui/design/tokens';",
 );
 const sdf = 'src/tv/fonts/sdf';
-const atlasFiles = readdirSync(sdf).filter((f) => /\.(png|json)$/.test(f)).sort().map((f) => [f, readFileSync(`${sdf}/${f}`)]);
+const readAtlas = (f) => JSON.parse(readFileSync(`${sdf}/${f}`, 'utf8'));
+const atlasFiles = readdirSync(sdf)
+  .filter((f) => /\.(png|json)$/.test(f))
+  .sort()
+  .map((f) => [f, f.endsWith('.json') ? Buffer.from(JSON.stringify(leanAtlas(readAtlas(f), usual))) : readFileSync(`${sdf}/${f}`)]);
 const tabularNames = tabularFaceNames();
-const twins = SDF_FACES.filter((face) => tabularNames.has(face.name)).map((face) => [`${face.file}.tnum.json`, Buffer.from(JSON.stringify(tabularAtlas(JSON.parse(readFileSync(`${sdf}/${face.file}.json`, 'utf8')), FONT_TABULAR[face.family])))]);
+const twins = SDF_FACES.filter((face) => tabularNames.has(face.name)).map((face) => [`${face.file}.tnum.json`, Buffer.from(JSON.stringify(leanAtlas(tabularAtlas(readAtlas(`${face.file}.json`), FONT_TABULAR[face.family]), ascii)))]);
 writeFileSync(`${out}/assets/atlases.pack`, packFiles([...atlasFiles, ...twins]));
 // The WebGL build: the worker is started by the page itself at its first frame, before the app's script is
 // read (src/host/bootstrap.ts), with the files as built.
