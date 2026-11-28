@@ -7,6 +7,7 @@ import type { SurfaceEvent } from '../shared/host-protocol';
 import { App, DEFAULT_BANDWIDTH_BPS, SPLASH_MAX_MS, SPLASH_MS, badgeTarget } from './App';
 import { progressOf } from './history/progress';
 import { BACKDROP_TRAILER_REST_MS } from './title/title-state';
+import { PLAYER_QUIET_MS } from './gl/PreviewLayer';
 import type { VideoPlayer } from './player/video-player';
 import { createHistory } from './history/history';
 import { createLibrary } from './library/library';
@@ -109,10 +110,12 @@ describe('App', () => {
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false); // until the worker has Home's first row
     expect(screen.queryByTestId('hero')).toBeNull(); // the page draws no top section or rows for Home
-    expect(screen.getByTestId('preview-spot').querySelector('iframe')?.getAttribute('src')).toContain('/trailer.html?mode=kept'); // one player, loaded at the start
+    expect(screen.getByTestId('preview-spot').querySelector('iframe')).toBeNull(); // the preview player waits for the app to be up
     say({ type: 'ready' });
     await vi.advanceTimersByTimeAsync(600);
     expect(screen.queryByTestId('splash')).toBeNull();
+    await vi.advanceTimersByTimeAsync(PLAYER_QUIET_MS);
+    expect(screen.getByTestId('preview-spot').querySelector('iframe')?.getAttribute('src')).toContain('/trailer.html?mode=kept'); // then one player, kept
     // The tabs and their top bar are the worker's: one screen to the page, which draws nothing for them and
     // does not know which tab is selected. The remote is theirs once the launch screen has gone.
     // It is told once of each change: not again when the launch screen, already fading, is gone.

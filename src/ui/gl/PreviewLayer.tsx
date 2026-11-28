@@ -29,8 +29,33 @@ export interface WholeTrailer {
   control(send: (command: TrailerCommand) => void): void;
 }
 
-export function PreviewLayer(props: { surface: Surface; engine: string; whole?: (() => WholeTrailer | undefined) | undefined }) {
+/**
+ * The player loads once the app is up (`after`) and the remote has then been still this long. Loading it is
+ * about a second of YouTube's script on the page's thread, which is where the remote's keys arrive and which
+ * starting the worker needs too: at launch it held the worker back ~0.9 s (measured on the TV, 2026-11-28).
+ */
+export const PLAYER_QUIET_MS = 1500;
+
+export function PreviewLayer(props: { surface: Surface; engine: string; whole?: (() => WholeTrailer | undefined) | undefined; after?: (() => boolean) | undefined }) {
   const trailers = useContext(Trailers);
+  const [loadPlayer, setLoadPlayer] = createSignal(!props.after);
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  const wait = () => {
+    clearTimeout(quiet);
+    quiet = setTimeout(() => {
+      setLoadPlayer(true);
+      window.removeEventListener('keydown', wait, true);
+    }, PLAYER_QUIET_MS);
+  };
+  createEffect(() => {
+    if (loadPlayer() || !props.after?.()) return;
+    window.addEventListener('keydown', wait, true);
+    wait();
+  });
+  onCleanup(() => {
+    clearTimeout(quiet);
+    window.removeEventListener('keydown', wait, true);
+  });
   let frame: HTMLIFrameElement | undefined;
   const [spot, setSpot] = createSignal<PreviewSpot | undefined>(undefined);
   /** The player has loaded; and the video it reports as showing. */
@@ -58,7 +83,7 @@ export function PreviewLayer(props: { surface: Surface; engine: string; whole?: 
   createEffect(() => whole()?.control(send));
   const listener = (event: MessageEvent) => {
     const data = event.data as { source?: string; id?: string; state?: string; time?: number; duration?: number } | null;
-    if (event.source !== (frame as HTMLIFrameElement).contentWindow || data?.source !== 'bingeit-trailer') return;
+    if (!frame || event.source !== frame.contentWindow || data?.source !== 'bingeit-trailer') return;
     if (data.state === 'ready') return void setReady(true);
     // About another video than the one wanted now: too late to matter.
     if (data.id !== wanted()) return;
@@ -78,7 +103,9 @@ export function PreviewLayer(props: { surface: Surface; engine: string; whole?: 
       <div class="art">
         <div class="pv">
           <div class="yt" classList={{ on: on_() }}>
-            <iframe ref={(el) => (frame = el)} src={`${props.engine}/trailer.html?mode=kept`} allow="autoplay; encrypted-media" tabindex="-1" title="Trailer preview" />
+            <Show when={loadPlayer()}>
+              <iframe ref={(el) => (frame = el)} src={`${props.engine}/trailer.html?mode=kept`} allow="autoplay; encrypted-media" tabindex="-1" title="Trailer preview" />
+            </Show>
           </div>
         </div>
         <Show when={under() ? undefined : spot()}>

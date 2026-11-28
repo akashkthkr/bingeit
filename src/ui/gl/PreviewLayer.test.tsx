@@ -5,7 +5,7 @@ import type { Surface } from '../../host/host';
 import type { PreviewSpot, SurfaceEvent } from '../../shared/host-protocol';
 import { Trailers, type TrailerAvailability } from '../trailer/availability';
 import type { TrailerCommand } from '../trailer/TrailerFrame';
-import { PreviewLayer, type WholeTrailer } from './PreviewLayer';
+import { PLAYER_QUIET_MS, PreviewLayer, type WholeTrailer } from './PreviewLayer';
 
 afterEach(cleanup);
 
@@ -133,5 +133,33 @@ describe('PreviewLayer', () => {
     expect(spot.style.display).toBe('none');
     say({ type: 'preview', spot: { card: film(), x: 0, y: 0, backdrop: true } });
     expect(sent.at(-1)).toEqual(load('yt2')); // a preview again (of the title's next trailer): it loops
+  });
+
+  it('loads its player only once the app is up and the remote has been still a while', () => {
+    vi.useFakeTimers();
+    const [up, setUp] = createSignal(false);
+    const surface: Surface = { show: () => {}, hide: () => {}, drop: () => {}, answer: () => {}, film: () => {}, say: () => {}, previewing: vi.fn(), on: () => () => {} };
+    const trailers: TrailerAvailability = { usable: () => undefined, markUnplayable: vi.fn() };
+    const { unmount } = render(() => (
+      <Trailers.Provider value={trailers}>
+        <PreviewLayer surface={surface} engine="http://engine" after={up} />
+      </Trailers.Provider>
+    ));
+    const frames = () => document.querySelectorAll('iframe').length;
+    window.dispatchEvent(new MessageEvent('message', { data: { source: 'bingeit-trailer', state: 'ready' } })); // nothing to hear it yet
+    vi.advanceTimersByTime(PLAYER_QUIET_MS * 2);
+    expect(frames()).toBe(0); // the app is not up
+    setUp(true);
+    vi.advanceTimersByTime(PLAYER_QUIET_MS - 100);
+    window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39 })); // the remote moves: wait again
+    vi.advanceTimersByTime(PLAYER_QUIET_MS - 100);
+    expect(frames()).toBe(0);
+    vi.advanceTimersByTime(100);
+    expect(frames()).toBe(1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39 })); // loaded: keys no longer matter
+    vi.advanceTimersByTime(PLAYER_QUIET_MS);
+    expect(frames()).toBe(1);
+    unmount();
+    vi.useRealTimers();
   });
 });

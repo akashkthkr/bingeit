@@ -497,7 +497,7 @@ export function App(props: AppProps) {
         </Match>
         <Match when={!health.loading}>
           {/* The WebGL build: trailer previews play in one kept player, over or under what the worker draws. */}
-          <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} whole={wholeTrailer} />}</Show>
+          <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} whole={wholeTrailer} after={() => splash() === 'gone'} />}</Show>
           <For each={stack()}>
             {(entry, i) => {
               const top = () => i() === stack().length - 1 && splash() !== 'on';
