@@ -8,6 +8,7 @@ import { Logo } from './Logo';
 import { Nav } from './Nav';
 import { Shell } from './Shell';
 import { createShellState } from './shell-state';
+import { readFileSync } from 'node:fs';
 import { Splash } from './Splash';
 import { Toast, createToasts } from './Toast';
 
@@ -144,6 +145,13 @@ describe('Logo, launch screen and toasts', () => {
     const masks = [...document.querySelectorAll('mask')].map((m) => m.id);
     expect(new Set(masks).size).toBe(2);
     expect(document.querySelectorAll('.lbar')).toHaveLength(2);
+  });
+
+  it('is the launch screen the page holds, drawn before any script runs (scripts/build.mjs puts it there)', () => {
+    render(() => <Splash leaving={false} />);
+    // Should this fail after a change to the launch screen, write its new markup to splash.html.
+    const drawn = screen.getByTestId('splash').outerHTML.replace(/logo-reel-\d+/g, 'logo-reel-boot');
+    expect(readFileSync('src/ui/shell/splash.html', 'utf8').trim()).toBe(drawn);
   });
 
   it('shows the tagline and fades out when leaving', () => {
