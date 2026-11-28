@@ -122,6 +122,10 @@ export function TitlePage(props: TitlePageProps) {
   const warm = held.length > 0 && held.every((src) => props.prepare?.ready?.(src));
   const art = createArt(PIECES.length, undefined, warm);
   const images = createMemo(() => backdropImages(title().background, props.image));
+  // The pieces are made a frame after the page: hidden until every one is there (and readied without them,
+  // below), they cost the page's first frame ~15 ms of the ~60 it took on the TV (measured 2026-11-28).
+  const [piecesMade, setPiecesMade] = createSignal(false);
+  requestAnimationFrame(() => setPiecesMade(true));
   // Hidden until every piece is there, and a hidden node loads nothing of its own. With them, the small
   // blurred picture the title starts on (starting/backdrop.ts): Play then opens on it, not on a fade.
   // And its logo at both sizes: each is hidden until its size is known, and would never load of its own.
@@ -144,7 +148,9 @@ export function TitlePage(props: TitlePageProps) {
         </Show>
         {/* The transition before the alpha it governs: they are applied in this order. */}
         <View transition={{ alpha: art.fade() }} alpha={art.alpha()}>
-          <For each={PIECES}>{([i, j], k) => <View x={i * PIECE_W} y={j * PIECE_H} w={PIECE_W} h={PIECE_H} src={images()[k()] ?? ''} onEvent={{ loaded: art.loaded }} />}</For>
+          <Show when={piecesMade()}>
+            <For each={PIECES}>{([i, j], k) => <View x={i * PIECE_W} y={j * PIECE_H} w={PIECE_W} h={PIECE_H} src={images()[k()] ?? ''} onEvent={{ loaded: art.loaded }} />}</For>
+          </Show>
         </View>
       </View>
       {/* The shades: to the foot, then from the left over it; once scrolled, one even shade. Their colours

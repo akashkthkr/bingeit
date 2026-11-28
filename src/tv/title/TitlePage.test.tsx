@@ -106,7 +106,9 @@ describe('a film\'s page on the WebGL screens', () => {
     sayLoaded(compactName, 200, 55);
     const year = nodes((node) => (node as { text?: string }).text === '2021')[0] as ElementNode;
     expect(year.x).toBe(200 + SIZE.compactGap);
-    // The backdrop: eighteen pieces, readied while hidden, shown when the last is there.
+    // The backdrop: eighteen pieces, made a frame after the page, readied while hidden, shown when the last is there.
+    expect(nodes((node) => String(node.src ?? '').startsWith('b/1'))).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(20);
     const pieces = nodes((node) => String(node.src ?? '').startsWith('b/1'));
     expect(pieces).toHaveLength(18);
     // With them, the small blurred picture the title will start on.
@@ -211,6 +213,7 @@ describe('a film\'s page on the WebGL screens', () => {
     await vi.advanceTimersByTimeAsync(0);
     const held = () => nodes((node) => String(node.src ?? '').includes('"size":[375,422]'));
     expect(held().map((piece) => [piece.x, piece.y, piece.w, piece.h])).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((k) => [(k % 4) * 480, Math.floor(k / 4) * 540, 480, 540]));
+    await vi.advanceTimersByTimeAsync(20); // its own pieces are made a frame later
     const own = nodes((node) => String(node.src ?? '').includes('"size":[320,360]'));
     own.forEach((piece) => sayLoaded(piece, 320, 360));
     await vi.advanceTimersByTimeAsync(100);
