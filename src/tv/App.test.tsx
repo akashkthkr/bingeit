@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FilmStatus, PersonScreen, StackedScreen, SurfaceEvent, TitleScreen } from '../shared/host-protocol';
 import { PREVIEW_REST_MS } from '../ui/design/motion';
 import { COLOR, SIZE } from '../ui/design/tokens';
-import { TvApp } from './App';
+import { TAB_AHEAD_QUIET_MS, TvApp } from './App';
 import { Keys, createKeyHub } from './keys';
 import type { Shown } from './start';
 import { nodes, renderTv, sayLoaded, screenText, textNode } from './testing/render';
@@ -37,6 +37,31 @@ describe('TvApp', () => {
     expect(screenText()).toContain('Tenet');
     expect(all.filter((event) => event.type === 'preview' && event.spot)).toEqual([]);
     vi.useRealTimers();
+  });
+
+  it('makes the tabs not yet visited ahead, one at a time, once Home is up and the remote is still', async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn((url: string) => (url.includes('/catalog/movie/top') ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt7', name: 'Tenet' }] }))) : Promise.reject(new Error('offline'))));
+    const keys = createKeyHub(() => 0);
+    dispose = renderTv(() => (
+      <Keys.Provider value={keys}>
+        <TvApp storage={() => ({ getItem: () => null }) as never} shown={() => ({ screen: { kind: 'tabs' }, keys: true })} stacked={() => []} film={() => ({})} previewing={() => false} said={() => undefined} send={() => {}} request={vi.fn()} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
+      </Keys.Provider>
+    ));
+    await vi.advanceTimersByTimeAsync(0); // Home is up
+    expect(screenText()).not.toContain('All genres'); // the Movies tab's first filter
+    await vi.advanceTimersByTimeAsync(TAB_AHEAD_QUIET_MS - 100);
+    keys.press(39, false); // the remote moves: wait again
+    await vi.advanceTimersByTimeAsync(TAB_AHEAD_QUIET_MS - 100);
+    expect(screenText()).not.toContain('All genres');
+    try {
+      await vi.advanceTimersByTimeAsync(2000); // focus settles again, then the remote is still long enough
+      expect(screenText()).toContain('All genres'); // made, while Home is still shown
+      await vi.advanceTimersByTimeAsync(10 * TAB_AHEAD_QUIET_MS); // and the rest, until none is left
+      expect(screenText()).toContain('Your list is empty.'); // My List, the last
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('draws the tabs under their top bar while the page shows them, keeps which is selected and where focus is, and tells the page what happens; a screen\'s sheet and its messages are drawn here too', async () => {

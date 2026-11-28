@@ -86,6 +86,9 @@ describe('the shell\'s state, which the WebGL screens share', () => {
     state.key('back');
     state.key('select');
     expect([state.tab(), state.zone(), state.visited()]).toEqual(['home', 'content', ['movies', 'home', 'tv']]);
+    state.makeAhead('anime'); // made, not gone to
+    state.makeAhead('tv');
+    expect([state.tab(), state.visited()]).toEqual(['home', ['movies', 'home', 'tv', 'anime']]);
   });
 
   it('tells the time anew only when what it shows changes', () => {

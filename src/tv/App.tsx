@@ -25,7 +25,7 @@ import { badgeLookup } from './browse/badges';
 import { Empty, KindTab } from './browse/KindTab';
 import { Home } from './home/Home';
 import { Rows } from './home/Rows';
-import { useKeys } from './keys';
+import { useAllKeys, useKeys } from './keys';
 import { Search } from './search/Search';
 import { Sheet } from './sheet/Sheet';
 import { createSheets } from './sheet/sheets';
@@ -41,6 +41,11 @@ import { TitlePage } from './title/TitlePage';
 import { Toast } from './Toast';
 import { Trailer } from './trailer/Trailer';
 
+/** The tabs made ahead, in the order a viewer is likeliest to go to them. */
+const TABS_AHEAD: TabId[] = ['movies', 'tv', 'search', 'anime', 'mylist'];
+/** How long the remote is still before the next tab is made ahead. */
+export const TAB_AHEAD_QUIET_MS = 1500;
+
 /** As it crosses to the page: a plain copy (the rows hold their titles in a store). */
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
@@ -55,6 +60,23 @@ export function TvApp(deps: AppDeps) {
   const tabsOn = () => deps.shown().screen?.kind === 'tabs';
   const inBar = () => tabsOn() && shell.zone() === 'nav';
   useKeys(shell.key, () => inBar() && deps.shown().keys);
+  // The tabs not yet visited are made ahead, one at a time, once Home is up and the remote has been still
+  // a while: a tab made inside the key that first moved onto it held that key 190-450 ms on the TV
+  // (measured 2026-11-28). Any key waits again.
+  let quiet: ReturnType<typeof setTimeout> | undefined;
+  let homeUp = false;
+  const makeAhead = () => {
+    const next = TABS_AHEAD.find((id) => !shell.visited().includes(id));
+    if (!next) return;
+    shell.makeAhead(next);
+    waitToMakeAhead();
+  };
+  const waitToMakeAhead = () => {
+    clearTimeout(quiet);
+    if (homeUp) quiet = setTimeout(makeAhead, TAB_AHEAD_QUIET_MS);
+  };
+  useAllKeys(waitToMakeAhead);
+  onCleanup(() => clearTimeout(quiet));
   /** The screen on top, by what tells it apart: the selected tab's name, a stacked screen's key. */
   const shown = createMemo(() => {
     const screen = deps.shown().screen;
@@ -113,7 +135,11 @@ export function TvApp(deps: AppDeps) {
       const rows = () => [{ id: 'mylist', title: `My List · ${listed().length} ${listed().length === 1 ? 'title' : 'titles'}`, type: 'grid' as const, items: listed() }];
       return <Rows {...here} rows={rows} kindChips empty={<Empty strong="Your list is empty." line="On a title's page, choose ＋ My List to keep it here." />} />;
     }
-    return <Home {...here} catalog={catalog} history={() => mine().history} library={() => mine().library} onReady={() => deps.send({ type: 'ready' })} onResume={(card) => deps.send({ type: 'resume', card: plain(card) })} />;
+    return <Home {...here} catalog={catalog} history={() => mine().history} library={() => mine().library} onReady={() => {
+          deps.send({ type: 'ready' });
+          homeUp = true;
+          waitToMakeAhead();
+        }} onResume={(card) => deps.send({ type: 'resume', card: plain(card) })} />;
   }
 
   /** A title's page: what it asks of the app goes to the page, which plays and keeps the stack. */

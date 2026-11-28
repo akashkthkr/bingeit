@@ -77,6 +77,15 @@ function mount(card: TitleCard, detail: TitleDetail | Error, overrides: Partial<
 const parent = (node: ElementNode, up = 1): ElementNode => (up === 0 ? node : parent(node.parent as ElementNode, up - 1));
 
 describe('a film\'s page on the WebGL screens', () => {
+  it('puts nothing for the year in its header where the title has none', async () => {
+    const { year: _none, ...yearless } = detailOf(film);
+    mount(film, yearless as TitleDetail);
+    await vi.advanceTimersByTimeAsync(0);
+    const [compactName] = nodes((node) => (node as { text?: string }).text === 'Dune') as [ElementNode];
+    sayLoaded(compactName, 200, 55);
+    expect(textNode('').x).toBe(200 + SIZE.compactGap);
+  });
+
   it('shows its info, credits and buttons where the page\'s layout puts them, once its texts are laid out', async () => {
     const { prepare } = mount(film, detailOf(film));
     await vi.advanceTimersByTimeAsync(0);
