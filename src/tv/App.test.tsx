@@ -2,7 +2,7 @@
 import type { ElementNode } from '@solidtv/solid';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PersonScreen, StackedScreen, SurfaceEvent, TitleScreen } from '../shared/host-protocol';
+import type { FilmStatus, PersonScreen, StackedScreen, SurfaceEvent, TitleScreen } from '../shared/host-protocol';
 import { TvApp } from './App';
 import { Keys, createKeyHub } from './keys';
 import type { Shown } from './start';
@@ -32,15 +32,18 @@ describe('TvApp', () => {
     const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
     const tab = (id: 'home' | 'movies' | 'mylist' | 'search', keys: boolean): Shown => ({ screen: { kind: 'tab', tab: id }, keys });
     const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
+    const [film, setFilm] = createSignal<Partial<FilmStatus>>({});
     const [previewing] = createSignal(false);
     const request = vi.fn(() => Promise.resolve<{ picked: string } | undefined>(undefined));
     const all: SurfaceEvent[] = [];
     // Where previews play is told apart, below.
     const sent = { get list() { return all.filter((event) => event.type !== 'preview'); } };
+    const log = vi.fn();
+    const seekHint = vi.fn();
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp storage={storage} shown={shown} stacked={stacked} previewing={previewing} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
+        <TvApp storage={storage} shown={shown} stacked={stacked} film={film} previewing={previewing} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
       </Keys.Provider>
     ));
     await vi.waitFor(() => expect(screenText()).toContain('Dune'));
@@ -173,4 +176,76 @@ describe('TvApp', () => {
     await vi.waitFor(() => expect(screenText()).toContain('severance'));
   });
 
+  it('draws the player\'s interface over the film the page plays, and sends back what it asks of it', async () => {
+    const videos = [{ id: 'tt5:1:1', season: 1, episode: 1, name: 'One' }, { id: 'tt5:1:2', season: 1, episode: 2, name: 'Two' }];
+    const fetch = vi.fn((url: string) =>
+      url.includes('/meta/series/tt5')
+        ? Promise.resolve(new Response(JSON.stringify({ meta: { id: 'tt5', name: 'Severance', videos } })))
+        : url.includes('/stream/')
+          ? Promise.resolve(new Response(JSON.stringify({ streams: [{ infoHash: 'ABC', title: 'Sev.1080p\n👤 300 💾 2 GB' }] })))
+          : Promise.reject(new Error('offline')),
+    );
+    const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
+    const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
+    const [films, setFilms] = createSignal<Record<string, Partial<FilmStatus>>>({});
+    const all: SurfaceEvent[] = [];
+    const asks = () => all.flatMap((event) => (event.type === 'film' ? [event.ask] : []));
+    const seekHint = vi.fn();
+    const log = vi.fn();
+    const keys = createKeyHub(() => 0);
+    dispose = renderTv(() => (
+      <Keys.Provider value={keys}>
+        <TvApp storage={() => ({ getItem: () => null }) as never} shown={shown} stacked={stacked} film={(key) => films()[key] ?? {}} previewing={() => false} send={(event) => all.push(event)} request={() => Promise.resolve(undefined)} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log, seekHint } as never} />
+      </Keys.Provider>
+    ));
+    const press = (...codes: number[]) => codes.forEach((code) => keys.press(code, false));
+    const rolling = { started: true, rolling: true, playing: true, duration: 600_000, position: 65_000 };
+    const card = { id: 'tt5', kind: 'series' as const, name: 'Severance', logo: 'l/5', background: 'b/5' };
+    const episode: StackedScreen = { kind: 'player', key: 'player-1', request: { card, playKey: 'tt5:1:1', title: 'Severance · S1:E1 · One', episodeTitle: 'S1:E1 · One', magnet: 'm', release: 'R', label: '1080p · WEB', subtitles: { kind: 'series', id: 'tt5:1:1' } } };
+    setStacked([episode]);
+    setShown({ screen: episode, keys: true });
+    setFilms({ 'player-1': rolling });
+    await vi.waitFor(() => expect(screenText()).toContain('Next episode')); // its episodes, looked up here
+    for (const text of ['1:05', 'Audio & Subtitles', 'Episodes', 'Version', '· 1080p']) expect(screenText()).toContain(text);
+    press(13);
+    expect(asks().at(-1)).toEqual({ do: 'pause' });
+    press(39); // a skip: the engine hears where it is heading, straight from here
+    expect(seekHint).toHaveBeenCalledWith(75 / 600);
+    press(40, 13); // Audio & Subtitles: what the film has is noted in the engine's log
+    expect(log).toHaveBeenLastCalledWith('player: panel: audio none listed; subtitles 0');
+    press(10009, 39, 13); // Episodes
+    expect(screenText()).toContain('Season 1');
+    press(10009, 39, 13); // Next episode
+    expect(asks().at(-1)).toEqual({ do: 'episode', episode: videos[1] });
+    press(39, 13); // Version: looked up here, offered in a sheet over the film
+    await vi.waitFor(() => expect(screenText()).toContain('Best automatically'));
+    press(40, 13); // the first version listed
+    await vi.waitFor(() => expect(asks().at(-1)).toMatchObject({ do: 'version', choice: { kind: 'torrent', stream: { infoHash: 'abc' } }, atMs: 75_000 })); // while the skip settles: from its target
+    press(10009);
+    expect(asks().at(-1)).toEqual({ do: 'close' });
+    // A free copy of a film: no episodes, nothing downloading; where the film is, is the page's to say.
+    const film: StackedScreen = { kind: 'player', key: 'player-2', request: { card: { id: 'tt1', kind: 'movie', name: 'Dune' }, playKey: 'tt1', title: 'Dune', magnet: '', release: 'R', directUrl: 'https://free/dune.mp4', subtitles: { kind: 'movie', id: 'tt1' } } };
+    setStacked([film]);
+    setShown({ screen: film, keys: true });
+    setFilms({ 'player-2': rolling });
+    await vi.waitFor(() => expect(screenText()).toContain('Dune'));
+    expect(screenText()).not.toContain('Severance');
+    await vi.waitFor(() => expect(screenText()).not.toContain('Best automatically'));
+    press(40, 39, 13);
+    await vi.waitFor(() => expect(screenText()).toContain('Best automatically'));
+    press(40, 13);
+    await vi.waitFor(() => expect(asks().at(-1)).toMatchObject({ do: 'version', choice: { kind: 'torrent' } }));
+    expect(asks().at(-1)).not.toHaveProperty('atMs');
+    seekHint.mockClear();
+    press(38, 39); // a skip: the engine has no part in a free copy
+    expect(seekHint).not.toHaveBeenCalled();
+    // A series whose episodes cannot be looked up plays on without them.
+    const lone: StackedScreen = { kind: 'player', key: 'player-3', request: { card: { id: 'tt6', kind: 'series', name: 'Lost' }, playKey: 'tt6:1:1', title: 'Lost · S1:E1', magnet: 'm', release: 'R', subtitles: { kind: 'series', id: 'tt6:1:1' } } };
+    setStacked([lone]);
+    setShown({ screen: lone, keys: false });
+    setFilms({ 'player-3': rolling });
+    await vi.waitFor(() => expect(screenText()).toContain('Lost · S1:E1'));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(screenText()).not.toContain('Episodes');
+  });
 });

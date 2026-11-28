@@ -1,10 +1,10 @@
-// A screen the worker draws, in the WebGL build (a tab, a title's page, a person's titles): the page draws
-// nothing for it (its sheets of choices and its messages are the worker's too). It tells the worker when
-// the screen is on top and whether focus is in it, and acts on what happens there.
+// A screen the worker draws, in the WebGL build (a tab, a title's page, a person's titles, the player's
+// interface): the page draws nothing for it (its sheets of choices and its messages are the worker's too).
+// It tells the worker when the screen is on top and whether focus is in it, and acts on what happens there.
 import { createEffect, on, onCleanup, useContext } from 'solid-js';
 import type { Surface } from '../../host/host';
 import type { TitleCard, TitleDetail } from '../../shared/catalog/catalog';
-import type { ScreenAsk } from '../../shared/host-protocol';
+import type { FilmAsk, ScreenAsk } from '../../shared/host-protocol';
 import type { PlayRequest } from '../../shared/play';
 import { KeysActive } from '../remote/use-keys';
 import type { Person } from '../title/model';
@@ -13,7 +13,7 @@ import { OnScreen } from '../trailer/on-screen';
 export interface SurfaceScreenProps {
   screen: ScreenAsk;
   surface: Surface;
-  onOpen(card: TitleCard): void;
+  onOpen?: ((card: TitleCard) => void) | undefined;
   /** From a tab: focus leaving upwards; OK on Continue watching; its first row can be drawn (the launch
    * screen waits for Home's). */
   onUp?: (() => void) | undefined;
@@ -25,6 +25,8 @@ export interface SurfaceScreenProps {
   onPlay?: ((request: PlayRequest) => void) | undefined;
   onPerson?: ((person: Person) => void) | undefined;
   onTrailer?: ((title: TitleDetail, playLabel: string, play: () => void) => void) | undefined;
+  /** From the player's interface: what it asks of the film the page plays. */
+  onFilm?: ((ask: FilmAsk) => void) | undefined;
 }
 
 export function SurfaceScreen(props: SurfaceScreenProps) {
@@ -41,13 +43,14 @@ export function SurfaceScreen(props: SurfaceScreenProps) {
     props.surface.on((event) => {
       if (!onScreen()) return;
       if (event.type === 'up') props.onUp?.();
-      else if (event.type === 'open') props.onOpen(event.card);
+      else if (event.type === 'open') props.onOpen?.(event.card);
       else if (event.type === 'resume') props.onResume?.(event.card);
       else if (event.type === 'ready') props.onReady?.();
       else if (event.type === 'back') props.onBack?.();
       else if (event.type === 'play') props.onPlay?.(event.request);
       else if (event.type === 'person') props.onPerson?.(event.person);
       else if (event.type === 'trailer') props.onTrailer?.(event.title, event.playLabel, () => props.surface.answer({ picked: 'play' }));
+      else if (event.type === 'film') props.onFilm?.(event.ask);
     }),
   );
   return null;

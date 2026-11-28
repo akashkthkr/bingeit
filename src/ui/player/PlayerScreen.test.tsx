@@ -608,3 +608,62 @@ describe('PlayerScreen: the controls row, episodes, next episode and versions', 
     expect(player.play).toHaveBeenCalledTimes(1); // only the start
   });
 });
+
+describe('PlayerScreen: seeks that go wrong, and versions that are slow to come', () => {
+  const DOWN = 40;
+
+  it('plays on from where it was when a seek fails, and keeps the newer target when skips overlap', async () => {
+    const player = fakePlayer();
+    const log: string[] = [];
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={vi.fn()} report={(m) => log.push(m)} />);
+    await flush();
+    player.emit({ type: 'time', ms: 30_000 });
+    player.seek = vi.fn(() => Promise.reject(new Error('PLAYER_ERROR_SEEK_FAILED')));
+    press(RIGHT);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(log.at(-1)).toBe('player: seek failed: PLAYER_ERROR_SEEK_FAILED');
+    expect(screen.queryByTestId('scrub-time')).toBeNull(); // the bar is the film's again
+    player.emit({ type: 'time', ms: 31_000 });
+    expect(screen.getByTestId('time').textContent).toBe('0:31−9:29');
+    expect(log.at(-1)).toBe('player: seek failed: PLAYER_ERROR_SEEK_FAILED'); // nothing was done
+    // A seek still under way when another skip comes: the bar stays on the newer target until its own seek is done.
+    const done: Array<() => void> = [];
+    player.seek = vi.fn(() => new Promise<void>((resolve) => done.push(resolve)));
+    press(RIGHT);
+    await vi.advanceTimersByTimeAsync(800); // the first seek starts
+    press(RIGHT);
+    await vi.advanceTimersByTimeAsync(800); // and the second
+    done[0]?.();
+    await flush();
+    expect(screen.getByTestId('scrub-time').textContent).toBe('0:51');
+    player.emit({ type: 'time', ms: 32_000 }); // a report from before the second seek: not where the film is going
+    done[1]?.();
+    await flush();
+    expect(screen.queryByTestId('scrub-time')).toBeNull();
+    expect(screen.getByTestId('time').textContent).toBe('0:51−9:09');
+  });
+
+  it('gives up waiting for the versions with Back, and ignores an answer that comes after', async () => {
+    const answers: Array<{ resolve(options: never[]): void; reject(error: Error): void }> = [];
+    const player = fakePlayer();
+    const onClose = vi.fn();
+    render(() => <PlayerScreen player={player} url="u" title="T" onClose={onClose} versions={() => new Promise((resolve, reject) => answers.push({ resolve, reject }))} onVersion={vi.fn()} />);
+    await flush();
+    player.emit({ type: 'time', ms: 1000 });
+    press(DOWN); press(RIGHT);
+    press(ENTER);
+    expect(screen.getByText('Finding versions…')).toBeTruthy();
+    press(ENTER); // nothing to pick yet
+    press(BACK);
+    expect(screen.queryByText('Finding versions…')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    press(ENTER); // asked again
+    answers[0]?.resolve([]); // the first look-up answers now: too late
+    await flush();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    press(BACK);
+    answers[1]?.reject(new Error('offline')); // and a failure nobody waits for says nothing
+    await flush();
+    expect(screen.queryByTestId('toast')).toBeNull();
+  });
+});

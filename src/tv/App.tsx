@@ -1,21 +1,22 @@
 /** @jsxImportSource @solidtv/solid */
 // The WebGL screens, under the page (docs/tv-rendering.md): the tabs, and the screens stacked over them (a
-// title's page, a person's titles). The page says which is on screen and whether focus is in it; what
-// happens here that the page acts on goes back to it. A tab is made when first shown and kept, so coming
-// back finds it where it was left; a stacked screen is kept until the page drops it. Over them, drawn here
-// too: the sheet of choices a screen asks for, which has the remote while it is open, and the messages
-// they show.
+// title's page, a person's titles, the player's interface over the film). The page says which is on screen
+// and whether focus is in it; what happens here that the page acts on goes back to it. A tab is made when
+// first shown and kept, so coming back finds it where it was left; a stacked screen is kept until the page
+// drops it. Over them, drawn here too: the sheet of choices a screen asks for, which has the remote while
+// it is open, and the messages they show.
 import { For, View } from '@solidtv/solid';
 import { createEffect, createMemo, createSignal, onCleanup, type JSX } from 'solid-js';
-import { createCatalog, type Kind, type TitleCard } from '../shared/catalog/catalog';
+import { createCatalog, type Episode, type Kind, type TitleCard } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
-import { screenId, type BrowseTabId, type PersonScreen, type PreviewSpot, type TitleScreen } from '../shared/host-protocol';
+import { screenId, type BrowseTabId, type FilmAsk, type PersonScreen, type PlayerScreen, type PreviewSpot, type StackedScreen, type TitleScreen } from '../shared/host-protocol';
 import { createHistory } from '../ui/history/history';
 import { progressOf } from '../ui/history/progress';
 import { createLibrary } from '../ui/library/library';
 import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
 import { jsonFetcher } from '../ui/service-client';
 import { createToasts } from '../ui/shell/toasts';
+import { versionsOf } from '../ui/title/requests';
 import { createTrailerAvailability } from '../ui/trailer/availability';
 import { badgeLookup } from './browse/badges';
 import { Empty, KindTab } from './browse/KindTab';
@@ -24,6 +25,8 @@ import { Rows } from './home/Rows';
 import { Search } from './search/Search';
 import { Sheet } from './sheet/Sheet';
 import { createSheets } from './sheet/sheets';
+import { Player } from './player/Player';
+import { createRemoteFilm } from './player/remote-film';
 import type { AppDeps } from './start';
 import { PersonPage } from './title/PersonPage';
 import { TitlePage } from './title/TitlePage';
@@ -128,6 +131,44 @@ export function TvApp(deps: AppDeps) {
     );
   }
 
+  /**
+   * The player's interface over the film the page plays: it hears of the film through the page, and what it
+   * asks of it goes back there. A series' episodes and the versions on offer it looks up itself.
+   */
+  function player(screen: PlayerScreen): JSX.Element {
+    const request = screen.request;
+    const ask = (asked: FilmAsk) => deps.send({ type: 'film', ask: asked });
+    const film = createRemoteFilm(() => deps.film(screen.key), ask);
+    onCleanup(() => sheets.close(screen.key));
+    const [episodes, setEpisodes] = createSignal<Episode[] | undefined>(undefined);
+    if (request.subtitles.kind === 'series') catalog.detail(request.card).then((detail) => setEpisodes(detail.episodes), () => setEpisodes([]));
+    /** Only a torrent downloads as it plays: a free copy streams from its site, without the engine. */
+    const torrent = !request.directUrl;
+    return (
+      <Player
+        film={film}
+        title={request.title}
+        logo={request.card.logo}
+        subtitle={request.episodeTitle}
+        backdrop={request.card.background}
+        versionLabel={request.label}
+        downloads={torrent}
+        episodes={episodes}
+        currentEpisode={request.playKey}
+        image={deps.image}
+        enabled={() => hasKeys(screen.key)}
+        ask={(sheet) => sheets.ask(screen.key, sheet)}
+        report={deps.engine.log}
+        onSeekHint={torrent ? deps.engine.seekHint : undefined}
+        onClose={() => ask({ do: 'close' })}
+        onEpisode={(episode) => ask({ do: 'episode', episode: plain(episode) })}
+        versions={() => versionsOf(catalog, request)}
+        // From the moment a skip is heading for, when one is settling; otherwise the page knows best where the film is.
+        onVersion={(choice, seekingTo) => ask({ do: 'version', choice: plain(choice), ...(seekingTo === undefined ? {} : { atMs: seekingTo }) })}
+      />
+    );
+  }
+
   /** A person's titles: one chosen, or Back, goes to the page, which keeps the stack. */
   function personPage(screen: PersonScreen): JSX.Element {
     return (
@@ -142,10 +183,12 @@ export function TvApp(deps: AppDeps) {
     );
   }
 
+  const stackedScreen = (screen: StackedScreen): JSX.Element => (screen.kind === 'title' ? titlePage(screen) : screen.kind === 'person' ? personPage(screen) : player(screen));
+
   return (
     <>
       <For each={visited()}>{(id) => <View alpha={on(id) ? 1 : 0}>{tab(id)}</View>}</For>
-      <For each={deps.stacked()}>{(screen) => <View alpha={on(screen.key) ? 1 : 0}>{screen.kind === 'title' ? titlePage(screen) : personPage(screen)}</View>}</For>
+      <For each={deps.stacked()}>{(screen) => <View alpha={on(screen.key) ? 1 : 0}>{stackedScreen(screen)}</View>}</For>
       {/* Each sheet over the screen that asked for it, with it; an option that cannot be picked says why. */}
       <For each={sheets.open()}>
         {(asked) => (

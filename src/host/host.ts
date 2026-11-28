@@ -1,7 +1,7 @@
 // The page's side of the canvas (docs/tv-rendering.md): it hands the canvas to the worker that draws on
 // it, tells it which of its screens is on top and whether it has the remote, forwards the remote while
 // it has, keeps localStorage for it, and passes on what happens there.
-import { screenId, type ScreenAsk, type SheetAnswer, type SurfaceEvent, type ToHost, type ToWorker } from '../shared/host-protocol';
+import { screenId, type FilmStatus, type ScreenAsk, type SheetAnswer, type SurfaceEvent, type ToHost, type ToWorker } from '../shared/host-protocol';
 import { actionFor } from '../ui/remote/keys';
 
 export interface WorkerLike {
@@ -35,6 +35,8 @@ export interface Surface {
   answer(answer?: SheetAnswer): void;
   /** Whether the trailer preview a screen asked for is playing now. */
   previewing(on: boolean): void;
+  /** What has changed in the film a player screen is drawn over. */
+  film(key: string, status: Partial<FilmStatus>): void;
 }
 
 function snapshot(storage: Storage): Record<string, string> {
@@ -97,5 +99,6 @@ export function startHost(deps: HostDeps): Surface {
     drop: (key) => deps.worker.postMessage({ type: 'drop', key }),
     answer: (answer) => deps.worker.postMessage({ type: 'answer', ...(answer ? { answer } : {}) }),
     previewing: (on) => deps.worker.postMessage({ type: 'previewing', on }),
+    film: (key, status) => deps.worker.postMessage({ type: 'film', key, status }),
   };
 }

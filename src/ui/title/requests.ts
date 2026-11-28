@@ -1,10 +1,11 @@
 // Building what to play, shared by the title page and the player (next
 // episode, another episode, another version): the best version racing the
 // top ones, or one version, for a film or an episode.
-import type { Episode, Playable, TitleCard } from '../../shared/catalog/catalog';
+import type { Catalog, Episode, Playable, TitleCard } from '../../shared/catalog/catalog';
 import { chooseStream, raceCandidates, runtimeSeconds, versionLabel } from '../../shared/catalog/choose';
 import type { FreeStream } from '../../shared/catalog/free';
 import type { StreamOption } from '../../shared/catalog/streams';
+import { versionOptions, type VersionOption } from './model';
 import type { PlayRequest } from './play';
 
 export const magnetOf = (s: StreamOption): string => `magnet:?xt=urn:btih:${s.infoHash}&dn=${encodeURIComponent(s.release)}`;
@@ -76,4 +77,11 @@ export function freeRequest(title: TitleBasics, free: FreeStream, options: Omit<
 export function bestRequest(title: TitleBasics, list: StreamOption[], episode: Episode | undefined, options: RequestOptions): PlayRequest | undefined {
   const best = chooseStream(list, { runtimeSeconds: runtimeSeconds(title.runtime), bandwidthBps: options.bandwidthBps });
   return best ? requestFor(title, best, episode, list, options) : undefined;
+}
+
+/** The versions of what a request plays, for the player's Version button: a film's free copies (none when
+ * they cannot be looked up), then its torrents. */
+export function versionsOf(catalog: Pick<Catalog, 'free' | 'streams'>, request: Pick<PlayRequest, 'card' | 'subtitles'>): Promise<VersionOption[]> {
+  const free = request.subtitles.kind === 'movie' ? catalog.free(request.card).catch(() => []) : Promise.resolve([]);
+  return Promise.all([free, catalog.streams(request.subtitles)]).then(([copies, list]) => versionOptions(copies, list));
 }

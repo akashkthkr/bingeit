@@ -1,6 +1,8 @@
 // What the screens hand to the app to play: one title (or episode), the
 // torrent or free copy, the versions to race, and where to find subtitles.
 import type { Playable, TitleCard } from './catalog/catalog';
+import type { FreeStream } from './catalog/free';
+import type { StreamOption } from './catalog/streams';
 
 export interface RaceEntry {
   magnet: string;
@@ -36,4 +38,16 @@ export interface PlayRequest {
   fromStart?: boolean;
   /** Start here (switching version mid-play). */
   startAtMs?: number;
+}
+
+/** A version to play: the best one, chosen by racing the top ones; a free copy; or one torrent picked. */
+export type VersionChoice = { kind: 'auto' } | { kind: 'free'; free: FreeStream } | { kind: 'torrent'; stream: StreamOption };
+
+/** One of a film's audio tracks, as the player lists them. */
+export interface AudioTrack {
+  index: number;
+  /** "English · AC3 · 5.1" */
+  label: string;
+  language: string;
+  selected: boolean;
 }

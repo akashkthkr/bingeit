@@ -51,6 +51,28 @@ export const COLOR = {
   dot: 0xffffff2e,
   /** A message's ground. */
   toast: 0x14141cf2,
+  /** The player, over the film. Its words (the episode's line, the times) and the engine's line above the bar. */
+  playerText: 0xddddddff,
+  playerSwarm: 0xcfcde0ff,
+  /** The shades behind its top and bottom bars are black; behind the episodes and the Audio & Subtitles strip, this. */
+  playerShade: 0x000000ff,
+  sheetShade: 0x08080cff,
+  /** The bar: its track, the parts downloaded, the knob and the ring around it. */
+  barTrack: 0xffffff33,
+  barCached: 0xffffff73,
+  knob: 0xffffffff,
+  knobRing: 0x8b5cff80,
+  /** A button under the bar; the grounds of the time bubble and of a message, of the pause mark, of a
+   * subtitle's line, of the buffering card (and its spinner's ring) and of the next-episode card. */
+  control: 0xffffff1f,
+  bubble: 0x14141cf2,
+  pauseGround: 0x00000080,
+  cueGround: 0x000000b8,
+  bufferingGround: 0x0c0c12e0,
+  spinnerRing: 0xffffff26,
+  nextGround: 0x15151dff,
+  /** The line along the top of the Audio & Subtitles strip. */
+  glassLine: 0xffffff14,
 } as const;
 
 /** Opacities: the hero's backdrop, under its fades, and a widened tile's foot shade. */
@@ -136,6 +158,30 @@ export const TYPE = {
   /** The outlined number beside a Top 10 poster; an episode's number on its still (both drawn on a canvas). */
   rank: { family: FONT.display, size: 420, weight: 800, spacing: -14, lineHeight: 1 },
   episodeNumber: { family: FONT.display, size: 40, weight: 800, spacing: 0 },
+  /** The player. Under the title: the episode's line. Above the bar: the engine's line (also the buffering
+   * card's lines). Under it: the times, and a button's words. */
+  playerEpisode: { family: FONT.body, size: 26, weight: 400, spacing: 0 },
+  playerSwarm: { family: FONT.body, size: 22, weight: 400, spacing: 0, tabular: true },
+  playerTime: { family: FONT.body, size: 24, weight: 400, spacing: 0, tabular: true },
+  control: { family: FONT.body, size: 22, weight: 700, spacing: 0 },
+  /** The bubble over a skip's target: the time, and whether it is downloaded. */
+  scrubTime: { family: FONT.body, size: 34, weight: 700, spacing: 0, tabular: true },
+  scrubNote: { family: FONT.body, size: 18, weight: 400, spacing: 0 },
+  /** A subtitle's line, at the three sizes on offer; a message at the top. */
+  cueSmall: { family: FONT.body, size: 30, weight: 600, spacing: 0 },
+  cueMedium: { family: FONT.body, size: 40, weight: 600, spacing: 0 },
+  cueLarge: { family: FONT.body, size: 52, weight: 600, spacing: 0 },
+  /** The next-episode card: "Next episode in 9 s", the episode, the keys' line and a key's name in it. */
+  nextLabel: { family: FONT.body, size: 22, weight: 600, spacing: 0 },
+  nextName: { family: FONT.body, size: 28, weight: 700, spacing: 0 },
+  note: { family: FONT.body, size: 20, weight: 400, spacing: 0 },
+  kbd: { family: FONT.body, size: 18, weight: 800, spacing: 0 },
+  /** The Audio & Subtitles strip: its title and the note beside it, a column's heading, an option and its tick. */
+  avTitle: { family: FONT.body, size: 28, weight: 700, spacing: 0 },
+  avNote: { family: FONT.body, size: 20, weight: 500, spacing: 0 },
+  avHeading: { family: FONT.body, size: 18, weight: 700, spacing: 2 },
+  avOption: { family: FONT.body, size: 23, weight: 600, spacing: 0 },
+  avTick: { family: FONT.body, size: 23, weight: 800, spacing: 0 },
 } as const;
 
 /** Type drawn on a canvas, not from the atlases: outlined, or with a shadow. */
@@ -431,6 +477,85 @@ export const SIZE = {
   avVisibleOptions: 6,
   /** Between subtitles and whatever they sit above. */
   cueGap: 24,
+  /** The player's top bar: its shade's height, where the logo or name starts, the logo's largest box, the
+   * space above the episode's line. */
+  playerTopHeight: 240,
+  playerTopPad: 64,
+  playerLogoMaxWidth: 360,
+  playerLogoMaxHeight: 70,
+  playerEpisodeTop: 12,
+  /** Its bottom bar, from the screen's foot up: the space under the buttons, a button (its height and
+   * padding), the space above the buttons, above the times, above the bar; and how far the shade rises
+   * above it all. */
+  playerBottomPad: 64,
+  controlHeight: 60,
+  controlPad: 24,
+  controlsTop: 22,
+  timesTop: 16,
+  swarmBottom: 18,
+  swarmGap: 28,
+  playerShadeRise: 220,
+  /** The bar (taller while focus is on it), its knob and the ring around it, and the mark at a skip's target. */
+  barHeight: 8,
+  barFocusedHeight: 12,
+  barRadius: 4,
+  knobSize: 26,
+  knobRing: 6,
+  ghostWidth: 4,
+  ghostOutset: 6,
+  /** The bubble over a skip's target: how far above the bar's foot, its padding and corners. */
+  bubbleBottom: 34,
+  bubblePadX: 18,
+  bubblePadY: 12,
+  bubbleRadius: 12,
+  /** The pause mark in the middle of the picture. */
+  pauseSize: 140,
+  pauseIcon: 64,
+  /** A subtitle's line: how far above the screen's foot (higher while the bar shows), its padding and corners. */
+  cueBottom: 120,
+  cueBottomOverBar: 330,
+  cuePadX: 16,
+  cuePadY: 6,
+  cueRadius: 6,
+  /** The buffering card and its spinner. */
+  bufferingWidth: 760,
+  bufferingPadX: 44,
+  bufferingPadY: 36,
+  bufferingRadius: 20,
+  bufferingLineTop: 12,
+  spinnerSize: 64,
+  spinnerBorder: 6,
+  spinnerBottom: 20,
+  /** The next-episode card: where it sits, its picture, its padding, the spaces between its lines, and a
+   * key's name in its last line. */
+  nextBottom: 120,
+  nextWidth: 520,
+  nextRadius: 16,
+  nextImageHeight: 240,
+  nextPadTop: 18,
+  nextPadX: 22,
+  nextPadBottom: 22,
+  nextNameTop: 6,
+  nextNameBottom: 14,
+  nextKeysTop: 14,
+  kbdPadX: 8,
+  kbdPadY: 2,
+  kbdMinWidth: 34,
+  kbdRadius: 6,
+  /** The player's episodes, in a sheet from the foot: its padding and the space under its title. */
+  episodesSheetPadTop: 40,
+  episodesSheetPadBottom: 70,
+  episodesSheetTitleBottom: 20,
+  /** The Audio & Subtitles strip: between its columns; an option's padding, corners, tick and the space
+   * after it; the space before the note beside the title, and above a column's note. */
+  avColumnGap: 40,
+  avOptionPad: 18,
+  avOptionRadius: 10,
+  avTickWidth: 28,
+  avTickGap: 16,
+  avNoteLeft: 14,
+  avTrackNoteTop: 8,
+  avLine: 1,
 } as const;
 
 /** Derived sizes: computed, never typed in. */

@@ -76,7 +76,6 @@ const BEFORE = 3;
 const AFTER = 7;
 const STILL = { w: SIZE.episodeWidth, h: SIZE.episodeStillHeight };
 const NAME_TOP = STILL.h + SIZE.episodeNameTop;
-const TEXT = twoLines(TYPE.episodeText);
 const TEXT_TOP = NAME_TOP + normalLineHeight(TYPE.episodeName) + SIZE.episodeNameBottom;
 const WATCHED_HEIGHT = normalLineHeight(TYPE.watched) + 2 * SIZE.watchedPadY;
 const BAR = { w: STILL.w - 2 * SIZE.episodeBarInset, h: SIZE.progressBarHeight };
@@ -91,14 +90,24 @@ export interface EpisodesProps {
   /** Shown for an episode without a still of its own. */
   background: string | undefined;
   image(url: string, hint?: Hint): string;
+  /** Where the strip starts in what holds it, when not under a section's title: it may lie between pixel
+   * rows (the player's sheet), and the stills then sit on the nearest row, each text on the row the page
+   * draws it on. */
+  top?: number | undefined;
+  /** The player's strip: the episode playing says so, and none is marked as watched. */
+  playing?: string | undefined;
 }
 
 export function Episodes(props: EpisodesProps) {
   // Each episode with its place, made once per list: the ones drawn stay the same nodes as focus moves.
   const placed = createMemo(() => props.episodes.map((episode, i) => ({ episode, i })));
   const near = createMemo(() => placed().slice(Math.max(0, props.at - BEFORE), props.at + AFTER));
+  const top = () => props.top ?? LAYOUT.sectionContentTop;
+  const y = () => Math.round(top());
+  /** What an episode's two lines of text need to fall on the page's rows, from where the strip starts. */
+  const text = createMemo(() => twoLines(TYPE.episodeText, top() + TEXT_TOP));
   return (
-    <View x={SIZE.gutter - Math.max(0, props.at - 1) * LAYOUT.episodeStep} y={LAYOUT.sectionContentTop} transition={{ x: slide }}>
+    <View x={SIZE.gutter - Math.max(0, props.at - 1) * LAYOUT.episodeStep} y={y()} transition={{ x: slide }}>
       <For each={near()}>
         {({ episode: e, i }) => {
           const now = () => !!props.current && props.current.season === e.season && props.current.episode === e.episode;
@@ -109,10 +118,10 @@ export function Episodes(props: EpisodesProps) {
               <View w={STILL.w} h={STILL.h} color={COLOR.surface} borderRadius={SIZE.episodeRadius} />
               <Show when={still()}>{(src) => <View w={STILL.w} h={STILL.h} src={props.image(src(), { fit: [2 * STILL.w, 2 * STILL.h] })} textureOptions={cover} borderRadius={SIZE.episodeRadius} />}</Show>
               <View x={number.x} y={number.y} w={number.w} h={number.h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: number.src }) as never} />
-              <Show when={watched(e, props.current)}>
+              <Show when={props.playing === undefined ? watched(e, props.current) : props.playing === e.id}>
                 <View x={STILL.w - SIZE.watchedInset} y={SIZE.watchedInset} mountX={1} display="flex" alignItems="flexStart" h={WATCHED_HEIGHT} color={COLOR.chipGround} borderRadius={SIZE.badgeRadius}>
-                  <Text marginTop={SIZE.watchedPadY} marginLeft={SIZE.watchedPadX} marginRight={SIZE.watchedPadX} color={COLOR.good} {...textStyle(TYPE.watched)}>
-                    ✓ WATCHED
+                  <Text marginTop={SIZE.watchedPadY} marginLeft={SIZE.watchedPadX} marginRight={SIZE.watchedPadX} color={props.playing === undefined ? COLOR.good : COLOR.accent} {...textStyle(TYPE.watched)}>
+                    {props.playing === undefined ? '✓ WATCHED' : 'PLAYING'}
                   </Text>
                 </View>
               </Show>
@@ -134,12 +143,12 @@ export function Episodes(props: EpisodesProps) {
                   borderRadius={SIZE.episodeRadius + SIZE.episodeRing}
                 />
               </Show>
-              <Text y={lineY(TYPE.episodeName, NAME_TOP)} maxWidth={STILL.w} maxLines={1} overflowSuffix="…" wordBreak="break-all" color={COLOR.text} {...textStyle(TYPE.episodeName, e.name)}>
+              <Text y={lineY(TYPE.episodeName, top() + NAME_TOP) - y()} maxWidth={STILL.w} maxLines={1} overflowSuffix="…" wordBreak="break-all" color={COLOR.text} {...textStyle(TYPE.episodeName, e.name)}>
                 {e.name}
               </Text>
               <Show when={e.overview}>
                 {(overview) => (
-                  <Text y={TEXT_TOP + TEXT.dy} maxWidth={STILL.w} maxLines={2} overflowSuffix="…" color={COLOR.muted} {...textStyle(TYPE.episodeText, overview())} lineHeight={TEXT.lineHeight}>
+                  <Text y={top() + TEXT_TOP + text().dy - y()} maxWidth={STILL.w} maxLines={2} overflowSuffix="…" color={COLOR.muted} {...textStyle(TYPE.episodeText, overview())} lineHeight={text().lineHeight}>
                     {overview()}
                   </Text>
                 )}

@@ -1,7 +1,7 @@
 // The worker's entry: it starts the app when the page hands over the canvas, and passes on the remote and
 // which screen the page shows. Keys that come before the app is up wait for it.
 import { batch, createSignal } from 'solid-js';
-import type { SheetAnswer, StackedScreen, SurfaceEvent, ToWorker } from '../shared/host-protocol';
+import type { FilmStatus, SheetAnswer, StackedScreen, SurfaceEvent, ToWorker } from '../shared/host-protocol';
 import { TvApp } from './App';
 import type { KeyHub } from './keys';
 import { startApp, type Shown, type WorkerScope } from './start';
@@ -12,6 +12,8 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
   const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
   // The screens stacked over the tabs: each from when the page first shows it until it drops it.
   const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
+  // What the page has said of the film each player screen is drawn over: all of it, as last heard.
+  const [films, setFilms] = createSignal<Record<string, Partial<FilmStatus>>>({});
   const [previewing, setPreviewing] = createSignal(false);
   const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
   // One thing asked of the page at a time (the full trailer): the page answers it, or closes it.
@@ -24,7 +26,7 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
   scope.onmessage = (event) => {
     const message = event.data;
     if (message.type === 'init') {
-      void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, request }).then((hub) => {
+      void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, request, film: (key) => films()[key] ?? {} }).then((hub) => {
         keys = hub;
         for (const [code, up] of waiting.splice(0)) hub.press(code, up);
       });
@@ -35,7 +37,13 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
         if (screen && screen.kind !== 'tab' && !stacked().some((s) => s.key === screen.key)) setStacked([...stacked(), screen]);
         setShown({ screen, keys: message.keys });
       });
-    } else if (message.type === 'drop') setStacked(stacked().filter((s) => s.key !== message.key));
+    } else if (message.type === 'drop') {
+      batch(() => {
+        setStacked(stacked().filter((s) => s.key !== message.key));
+        const { [message.key]: _gone, ...rest } = films();
+        setFilms(rest);
+      });
+    } else if (message.type === 'film') setFilms({ ...films(), [message.key]: { ...films()[message.key], ...message.status } });
     else if (message.type === 'previewing') setPreviewing(message.on);
     else if (message.type === 'answer') {
       answered?.(message.answer);

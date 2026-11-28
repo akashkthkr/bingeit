@@ -191,9 +191,10 @@ whatever draws it: a key between rows making nodes (10-83 ms), the tree update a
 ## The app in two halves (since 2026-11-27)
 
 The page is no longer a thin host. It decides which screen is on top (its stack of screens) and still
-draws the ones not yet moved: the top bar, the full trailer, the player with its sheets, its own screens'
-messages, the launch screen. Under it lies the canvas, on which the worker draws the tabs (Search among
-them), each title's page and each person's titles, one more screen at each step of the migration.
+draws the ones not yet moved: the top bar, the full trailer, the film itself and what stands in its place
+while it starts, its own screens' messages, the launch screen. Under it lies the canvas, on which the
+worker draws the tabs (Search among them), each title's page, each person's titles and the player's
+interface over the film (see "The player", below), one more screen at each step of the migration.
 
 - **Who has the remote:** the page, except while focus is in a tab the worker draws: then the page forwards
   every key (`startHost`). The worker tells the page when focus leaves upwards and when a title is chosen.
@@ -262,6 +263,56 @@ What it took, and holds for every screen to come:
 - **Tabular digits** (`font-variant-numeric: tabular-nums`, which badges inherit too): a face's tabular
   twin is the same atlas with the digits re-spaced to the font's `tnum` advance (`src/tv/fonts/tabular.ts`).
 - **CSS letter spacing follows the last letter too**, inside its box (the badges).
+
+## The player: the film is the page's, its interface the worker's
+
+The video cannot leave the page: AVPlay's plane (a `<video>` element in a desktop browser) lies behind the
+page and the canvas, and only the page can drive it. So the player is cut in two along the line the code
+already had (`src/ui/player`):
+
+- **The film** (`film.ts`, on the page in both builds): the video player, loading subtitles and finding the
+  line for the moment playing, the engine's status, remembering how far it got, recovering a broken stream.
+- **The interface** (`player-state.ts`, shared by both renderers as `title-state.ts` is): what shows over
+  the film, where focus is, what each key does, the timers that hide the bars and settle a skip. It knows
+  the film only as a `Film`: what it is doing now, and what can be asked of it.
+- On the DOM screens the interface is given the film itself. In the WebGL build the page mounts a
+  `PlayerHost` (`src/ui/gl`) in place of the DOM player, and the worker draws a stacked screen of kind
+  `'player'` (`src/tv/player`) whose `Film` is a stand-in (`remote-film.ts`).
+
+How the two halves talk (`src/shared/host-protocol.ts`):
+
+- **Page to worker: `{ type: 'film', key, status }`**, where `status` is the fields of `FilmStatus` that
+  changed (started, rolling, playing, buffering, ended, the error, the length, the audio tracks, the
+  subtitles on offer and the one showing, the line showing now, the engine's swarm and downloaded parts,
+  how many seeks are done), with where the film is. Changes within one turn go in one message. The worker's
+  entry adds each message to what it heard before, so a screen made late still knows all of it.
+- **Worker to page: `{ type: 'film', ask }`**: play, pause, seek, an audio track, a subtitle choice, a
+  shift of the subtitles' timing, whether the bars show (`watch`), another episode, another version, close.
+- **How often.** With the bars hidden and the film playing, the page sends nothing but a subtitle's line when
+  it changes; the worker runs no timer and draws nothing, and the canvas is clear. While the bars show, the
+  page sends where the film is at most four times a second, and the engine's status once a second (it is
+  only asked for while something shows it, as before). When the bars come back, the worker first works the
+  position out from the last one heard and the time since, and the page says where the film is at once.
+- **What needs no message.** The worker looks up a series' episodes and the versions on offer with its own
+  catalogue, tells the engine where a skip is heading straight from the worker, and offers the versions
+  through `ask(sheet)` with `overVideo`. Play, pause and a subtitle choice show at once in the worker; the
+  page's word follows.
+- **What the page still draws for the player:** what stands in place of the film, not over it. The title's
+  art until the picture moves (the same picture as the Starting screen before it, which is the page's too)
+  and the card saying why a film cannot be played. Both go to the worker with the Starting screen.
+- **Keys.** The worker has the remote while the player is on top, also keys that are no action of the app's
+  (`useAllKeys`): any key brings the bars back.
+
+What the drawing took, beyond the rules above:
+
+- **A soft shadow under words** (the Audio & Subtitles strip): the shadow alone is drawn once per line on a
+  canvas (the words fall off the canvas, a canvas' width away) and laid under the same words drawn from the
+  atlases. To be measured on the TV: some twenty lines are drawn when the strip first opens.
+- **Characters the atlases lack that sit beside figures** (the minus before the time left, the dot before
+  the time ready ahead) are texts of their own, so the figures beside them never go to the canvas engine.
+- **A selector that reaches further than it reads:** `.next-card div` is also the keys' line inside the
+  card, which so has the card's padding twice. Each block's place is worked out in `layout.ts`, with the
+  numbers checked by hand in `layout.test.ts`.
 
 ## Risks and how we check them
 

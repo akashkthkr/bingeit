@@ -13,3 +13,8 @@ export function formatTime(ms: number): string {
 export function formatSpeed(bytesPerSecond: number): string {
   return bytesPerSecond >= 1048576 ? `${(bytesPerSecond / 1048576).toFixed(1)} MB/s` : `${Math.round(bytesPerSecond / 1024)} KB/s`;
 }
+
+/** "4 peers · 3.0 MB/s", once the engine has said how many. */
+export function formatSwarm(swarm: { peers?: number; downloadBps?: number }): string {
+  return swarm.peers === undefined ? '' : `${swarm.peers} ${swarm.peers === 1 ? 'peer' : 'peers'} · ${formatSpeed(swarm.downloadBps as number)}`;
+}

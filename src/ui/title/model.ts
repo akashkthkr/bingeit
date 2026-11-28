@@ -3,6 +3,7 @@
 import type { Episode, TitleDetail } from '../../shared/catalog/catalog';
 import type { FreeStream } from '../../shared/catalog/free';
 import type { StreamOption } from '../../shared/catalog/streams';
+import type { VersionChoice } from '../../shared/play';
 
 export type Section = 'info' | 'seasons' | 'episodes' | 'cast' | 'more';
 
@@ -43,7 +44,7 @@ export function health(seeds: number): number {
   return seeds >= 200 ? 4 : seeds >= 50 ? 3 : seeds >= 10 ? 2 : 1;
 }
 
-export type VersionChoice = { kind: 'auto' } | { kind: 'free'; free: FreeStream } | { kind: 'torrent'; stream: StreamOption };
+export type { VersionChoice } from '../../shared/play';
 
 export interface VersionOption {
   value: VersionChoice;

@@ -101,7 +101,7 @@ describe('App', () => {
     const listeners: Array<(event: SurfaceEvent) => void> = [];
     // As the host does: those listening when it happens hear it, and a screen that is gone no longer listens.
     const say = (event: SurfaceEvent) => [...listeners].forEach((listener) => listener(event));
-    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => void listeners.splice(listeners.indexOf(listener), 1))) };
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => void listeners.splice(listeners.indexOf(listener), 1))) };
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} />);
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false); // until the worker has Home's first row
@@ -155,9 +155,34 @@ describe('App', () => {
     press(DOWN);
     press(OK); // its Play button: the title's page is told to play
     expect(surface.answer).toHaveBeenLastCalledWith({ picked: 'play' });
-    say({ type: 'play', request: { card, playKey: card.id, title: card.name, magnet: 'magnet:?xt=urn:btih:abc', release: 'r', subtitles: { kind: 'movie', id: card.id } } });
+    const request = { card, playKey: card.id, title: card.name, magnet: 'magnet:?xt=urn:btih:abc', release: 'r', subtitles: { kind: 'movie' as const, id: card.id } };
+    say({ type: 'play', request });
     await tick();
     expect(visible()?.querySelector('.starting')).not.toBeNull();
+    // The film is the page's; the interface over it is the worker's, told apart by its key and told of the film.
+    await vi.advanceTimersByTimeAsync(1000);
+    const playerScreen = { kind: 'player', key: 'player-1', request: { ...request, fileIndex: 0 } };
+    expect(surface.show).toHaveBeenLastCalledWith(playerScreen, true);
+    expect(document.body.classList.contains('playing')).toBe(true);
+    expect(visible()?.querySelector('.player-opening')).not.toBeNull(); // its art, until the picture moves
+    expect(visible()?.querySelector('.ov')).toBeNull(); // no bars of the page's
+    expect(surface.film).toHaveBeenCalledWith('player-1', expect.objectContaining({ started: true, playing: true, duration: 1000 }));
+    // What the interface asks that is not the film's to do: another version, another episode, leaving.
+    say({ type: 'film', ask: { do: 'version', choice: { kind: 'auto' }, atMs: 500 } });
+    await tick();
+    expect(surface.drop).toHaveBeenLastCalledWith('player-1');
+    expect(visible()?.querySelector('.starting')).not.toBeNull(); // restarting on the best version
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(surface.show).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'player', key: 'player-2', request: expect.objectContaining({ startAtMs: 500 }) }), true);
+    say({ type: 'film', ask: { do: 'episode', episode: { id: 'tt1:1:2', season: 1, episode: 2, name: 'Two' } } });
+    await tick();
+    expect(visible()?.querySelector('.starting h2')?.textContent).toBe('S1:E2 · Two');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(surface.show).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'player-3' }), true);
+    say({ type: 'film', ask: { do: 'close' } });
+    expect(surface.drop).toHaveBeenLastCalledWith('player-3');
+    expect(surface.show).toHaveBeenLastCalledWith(title, true); // back on the title's page
+    expect(document.body.classList.contains('playing')).toBe(false);
   });
 
   it('shows the failure when the engine does not start', async () => {

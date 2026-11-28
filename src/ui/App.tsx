@@ -10,8 +10,8 @@ import { badgesFrom } from './browse/meta';
 import { FilterTab } from './browse/FilterTab';
 import { homeRows } from './browse/rows';
 import type { Progress } from './browse/Tile';
-import { versionOptions, type Person, type VersionChoice, type VersionOption } from './title/model';
-import { bestRequest, freeRequest, requestFor, type TitleBasics } from './title/requests';
+import type { Person, VersionChoice } from './title/model';
+import { bestRequest, freeRequest, requestFor, versionsOf, type TitleBasics } from './title/requests';
 import { PersonPage } from './title/PersonPage';
 import type { PlayRequest } from './title/play';
 import { TitlePage } from './title/TitlePage';
@@ -28,6 +28,7 @@ import { TrailerFrame } from './trailer/TrailerFrame';
 import type { TabId } from './shell/Nav';
 import { Shell } from './shell/Shell';
 import type { Surface } from '../host/host';
+import { PlayerHost } from './gl/PlayerHost';
 import { PreviewLayer } from './gl/PreviewLayer';
 import { SurfaceScreen } from './gl/SurfaceScreen';
 import { Splash } from './shell/Splash';
@@ -267,12 +268,6 @@ export function App(props: AppProps) {
     );
   }
 
-  /** The versions of what plays, for the player's Version button. */
-  function versionsOf(request: PlayRequest): Promise<VersionOption[]> {
-    const free = request.subtitles.kind === 'movie' ? props.catalog.free(request.card).catch(() => []) : Promise.resolve([]);
-    return Promise.all([free, props.catalog.streams(request.subtitles)]).then(([copies, list]) => versionOptions(copies, list));
-  }
-
   /** From the player: restart on another version, where it was. */
   function switchVersion(request: PlayRequest, choice: VersionChoice, atMs: number): void {
     const episode = episodeIn(request);
@@ -305,6 +300,7 @@ export function App(props: AppProps) {
   /** Title pages opened so far, and people's: each one the worker draws is told apart by its number. */
   let titles = 0;
   let people = 0;
+  let films = 0;
 
   function screen(entry: Entry): JSX.Element {
     switch (entry.kind) {
@@ -381,21 +377,42 @@ export function App(props: AppProps) {
       case 'playing': {
         // The video plane sits behind the page: let it show through.
         document.body.classList.add('playing');
+        // The engine's downloads and recovery are only for torrents: a free copy streams from its site.
+        const film = {
+          player: props.createPlayer(),
+          url: entry.url,
+          report: props.engine.log,
+          subtitles: subtitleMenu(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText),
+          startAt: startAt(entry.request),
+          onProgress: (position: number, duration: number) => remember(entry.request, position, duration),
+          ...(entry.request.directUrl ? {} : { status: props.engine.status, onLost: () => recover(entry.request) }),
+        };
+        // The WebGL build: the page keeps the film, and the worker draws the interface over it (its episodes
+        // and versions it looks up itself).
+        if (props.surface) {
+          // Made once: the worker tells its players apart by this key.
+          const playerScreen = { kind: 'player' as const, key: `player-${++films}`, request: entry.request };
+          return (
+            <PlayerHost
+              {...film}
+              surface={props.surface}
+              screen={playerScreen}
+              onClose={stopPlaying}
+              onEpisode={(episode) => playEpisode(entry.request, episode)}
+              onVersion={(choice, atMs) => switchVersion(entry.request, choice, atMs)}
+            />
+          );
+        }
         // A series: its episodes, for the player's Episodes and Next episode.
         const [episodes, setEpisodes] = createSignal<Episode[] | undefined>(undefined);
         if (entry.request.subtitles.kind === 'series') props.catalog.detail(entry.request.card).then((d) => setEpisodes(d.episodes), () => setEpisodes([]));
         return (
           <PlayerScreen
-            player={props.createPlayer()}
-            url={entry.url}
+            {...film}
             title={entry.request.title}
             onClose={stopPlaying}
-            report={props.engine.log}
-            subtitles={subtitleMenu(props.catalog, entry.request.subtitles, entry.request.release, props.fetchText)}
-            startAt={startAt(entry.request)}
-            onProgress={(position, duration) => remember(entry.request, position, duration)}
-            // The engine's downloads, seek hints and recovery are only for torrents: a free copy streams from its site.
-            {...(entry.request.directUrl ? {} : { status: props.engine.status, onSeekHint: props.engine.seekHint, onLost: () => recover(entry.request) })}
+            // The engine's seek hints, too, are only for torrents.
+            {...(entry.request.directUrl ? {} : { onSeekHint: props.engine.seekHint })}
             subtitle={entry.request.episodeTitle}
             backdrop={entry.request.card.background}
             logo={entry.request.card.logo}
@@ -403,7 +420,7 @@ export function App(props: AppProps) {
             episodes={episodes}
             currentEpisode={entry.request.playKey}
             onEpisode={(episode) => playEpisode(entry.request, episode)}
-            versions={() => versionsOf(entry.request)}
+            versions={() => versionsOf(props.catalog, entry.request)}
             onVersion={(choice, atMs) => switchVersion(entry.request, choice, atMs)}
           />
         );
