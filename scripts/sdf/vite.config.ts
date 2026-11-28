@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { grayPng } from '../../src/tools/sdf/gray-png';
 
 // Serves the atlas generator (scripts/sdf) and saves what it makes into src/tv/fonts/sdf.
 const OUT = resolve(__dirname, '../../src/tv/fonts/sdf');
@@ -26,7 +27,9 @@ function saveAtlases(onDone: () => void): Plugin {
         req.on('data', (c: Buffer) => chunks.push(c));
         req.on('end', () => {
           mkdirSync(OUT, { recursive: true });
-          writeFileSync(resolve(OUT, file), Buffer.concat(chunks));
+          // The canvas writes RGBA; the atlas is one channel (src/tools/sdf/gray-png.ts).
+          const body = Buffer.concat(chunks);
+          writeFileSync(resolve(OUT, file), file.endsWith('.png') ? grayPng(body) : body);
           res.end();
         });
       });
