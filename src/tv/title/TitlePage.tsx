@@ -11,6 +11,7 @@ import { CANVAS, COLOR, LAYOUT, SIZE, TYPE } from '../../ui/design/tokens';
 import type { TrailerAvailability } from '../../ui/trailer/availability';
 import { seasonName, type Section } from '../../ui/title/model';
 import { SECTION_HEIGHT, VERSIONS_SUB, createTitleState, versionsTitle, type TitleStateProps } from '../../ui/title/title-state';
+import { HERO_GRID, heroImages } from '../home/Hero';
 import { Strip } from '../home/Strip';
 import type { Hint } from '../images/hint';
 import { useKeys } from '../keys';
@@ -48,14 +49,15 @@ export function backdropImages(background: string | undefined, image: Image): st
 
 /** Whether every piece of the backdrop is ready to draw, and how it then shows: at once when they all were
  * within the turn the page was made (a backdrop already on the GPU), with a fade when any came later. */
-export function createArt(count: number, later: (run: () => void) => unknown = (run) => setTimeout(run, 0)) {
+export function createArt(count: number, later: (run: () => void) => unknown = (run) => setTimeout(run, 0), covered = false) {
   const [got, setGot] = createSignal(0);
   const [late, setLate] = createSignal(false);
   let opening = true;
   later(() => (opening = false));
   return {
     alpha: () => (got() >= count ? 1 : 0),
-    fade: () => (late() ? artFade : false),
+    // Over the same picture, stretched (`covered`): it takes its place unseen.
+    fade: () => (late() && !covered ? artFade : false),
     loaded() {
       if (!opening) setLate(true);
       setGot(got() + 1);
@@ -66,8 +68,9 @@ export function createArt(count: number, later: (run: () => void) => unknown = (
 export interface TitlePageProps extends TitleStateProps {
   trailers: Pick<TrailerAvailability, 'usable'>;
   image: Image;
-  /** Readies images (images/prepare.ts): the backdrop's pieces load while it is still hidden. */
-  prepare?: ((srcs: string[]) => void) | undefined;
+  /** Readies images (images/prepare.ts): the backdrop's pieces load while it is still hidden. It also
+   * says which images are on the GPU already. */
+  prepare?: (((srcs: string[]) => void) & { ready?(src: string): boolean }) | undefined;
   /** False while another screen is on top, or the page's own sheet has the remote. */
   enabled(): boolean;
   /** Whether the trailer preview asked for is playing now. */
@@ -112,7 +115,11 @@ export function TitlePage(props: TitlePageProps) {
     props.onPreview(card ? { card, x: SIZE.gutter, y: SIZE.titleSectionsTop + LAYOUT.rowTitleBlock + SIZE.trackInset } : undefined);
   });
 
-  const art = createArt(PIECES.length);
+  // Opened from a tile, the top section already holds this backdrop, smaller: the page opens on those
+  // pieces, stretched, and its own take their place once they are all there. Otherwise it would open dark.
+  const held = heroImages(props.card, props.image).art;
+  const warm = held.length > 0 && held.every((src) => props.prepare?.ready?.(src));
+  const art = createArt(PIECES.length, undefined, warm);
   const images = createMemo(() => backdropImages(title().background, props.image));
   // Hidden until every piece is there, and a hidden node loads nothing of its own.
   createEffect(() => props.prepare?.(images()));
@@ -126,6 +133,11 @@ export function TitlePage(props: TitlePageProps) {
     <View w={CANVAS.width} h={CANVAS.height}>
       {/* The page's own colour under the backdrop, except where the trailer plays under the canvas. */}
       <View w={CANVAS.width} h={CANVAS.height} color={COLOR.bg} alpha={behind() ? 0 : 1} transition={{ alpha: trailerFade }}>
+        <Show when={warm && art.alpha() === 0}>
+          <For each={held}>
+            {(src, k) => <View x={(k() % HERO_GRID.cols) * (CANVAS.width / HERO_GRID.cols)} y={Math.floor(k() / HERO_GRID.cols) * (CANVAS.height / HERO_GRID.rows)} w={CANVAS.width / HERO_GRID.cols} h={CANVAS.height / HERO_GRID.rows} src={src} />}
+          </For>
+        </Show>
         {/* The transition before the alpha it governs: they are applied in this order. */}
         <View transition={{ alpha: art.fade() }} alpha={art.alpha()}>
           <For each={PIECES}>{([i, j], k) => <View x={i * PIECE_W} y={j * PIECE_H} w={PIECE_W} h={PIECE_H} src={images()[k()] ?? ''} onEvent={{ loaded: art.loaded }} />}</For>

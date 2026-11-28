@@ -22,9 +22,13 @@ describe('createPreparer', () => {
     expect(made.get('a')?.preventCleanup).toBe(true);
     prepare(['f']);
     expect(made.get('a')?.preventCleanup).toBe(false);
+    // It knows what is on the GPU already.
+    expect([prepare.ready('ready-b'), prepare.ready('a'), prepare.ready('never-asked')]).toEqual([true, false, false]);
   });
 
   it('does nothing without textures (the DOM renderer)', () => {
-    expect(() => createPreparer(undefined)(['a'])).not.toThrow();
+    const prepare = createPreparer(undefined);
+    expect(() => prepare(['a'])).not.toThrow();
+    expect(prepare.ready('a')).toBe(false);
   });
 });

@@ -15,11 +15,14 @@ export interface TextureManagerLike {
 
 const KEEP_SETS = 2;
 
-export function createPreparer(textures: TextureManagerLike | undefined): (srcs: string[]) => void {
-  // The DOM renderer (under test) has no textures: nothing to ready.
-  if (!textures) return () => {};
+/** Readies images; and says whether one is on the GPU already (a screen can then open on it). */
+export type Preparer = ((srcs: string[]) => void) & { ready(src: string): boolean };
+
+export function createPreparer(textures: TextureManagerLike | undefined): Preparer {
+  // The DOM renderer (under test) has no textures: nothing to ready, nothing ready.
+  if (!textures) return Object.assign(() => {}, { ready: () => false });
   const sets: PreparedTexture[][] = [];
-  return (srcs) => {
+  const prepare = (srcs: string[]) => {
     const set = srcs.map((src) => {
       const texture = textures.createTexture('ImageTexture', { src });
       texture.preventCleanup = true;
@@ -29,4 +32,5 @@ export function createPreparer(textures: TextureManagerLike | undefined): (srcs:
     sets.push(set);
     while (sets.length > KEEP_SETS) for (const old of sets.shift() as PreparedTexture[]) if (!sets.some((s) => s.includes(old))) old.preventCleanup = false;
   };
+  return Object.assign(prepare, { ready: (src: string) => textures.createTexture('ImageTexture', { src }).state === 'loaded' });
 }

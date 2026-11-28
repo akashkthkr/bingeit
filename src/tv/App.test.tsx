@@ -38,7 +38,7 @@ describe('TvApp', () => {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp storage={storage} shown={shown} stacked={stacked} previewing={previewing} send={(event) => all.push(event)} ask={ask} request={request} fetch={fetch} image={(url) => url} prepare={() => {}} engine={{ log: vi.fn() } as never} />
+        <TvApp storage={storage} shown={shown} stacked={stacked} previewing={previewing} send={(event) => all.push(event)} ask={ask} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
       </Keys.Provider>
     ));
     await vi.waitFor(() => expect(screenText()).toContain('Dune'));

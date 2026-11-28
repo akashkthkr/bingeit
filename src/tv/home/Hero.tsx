@@ -26,6 +26,8 @@ const DESC = twoLines(TYPE.desc);
  * on the TV (a 750x422 piece took 4-13 ms there, and now and then 30-50). Eight of 375x422. */
 const COLS = 4;
 const ROWS = 2;
+/** How the backdrop is cut: its pieces come in rows, left to right. */
+export const HERO_GRID = { cols: COLS, rows: ROWS } as const;
 const PIECE_W = SIZE.heroArtWidth / COLS;
 const PIECE_H = SIZE.heroArtHeight / ROWS;
 const PIECES: Array<[number, number]> = Array.from({ length: COLS * ROWS }, (_, k) => [k % COLS, Math.floor(k / COLS)]);

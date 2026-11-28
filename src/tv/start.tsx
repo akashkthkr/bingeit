@@ -13,7 +13,7 @@ import { watchWorkerTasks, type TaskScope } from './perf/long-tasks';
 import { probeStage, type ProbedStage } from './perf/stage-probe';
 import { withHint, type Hint } from './images/hint';
 import { useSizedImages } from './images/decoder-thread';
-import { createPreparer, type TextureManagerLike } from './images/prepare';
+import { createPreparer, type Preparer, type TextureManagerLike } from './images/prepare';
 import { gentleUploads, type UploadingManager } from './images/upload-policy';
 import { DecoderWorker } from './images/decoder-worker';
 import { imageSource } from './images/source';
@@ -66,7 +66,7 @@ export interface AppDeps {
   /** Where to read an image from (see InitMessage.imagesThroughEngine), at the size it is shown. */
   image(url: string, hint?: Hint): string;
   /** Readies images ahead: decoded and on the GPU while the screen rests (images/prepare.ts). */
-  prepare(srcs: string[]): void;
+  prepare: Preparer;
   engine: EngineClient;
   fetch(url: string): Promise<Response>;
 }

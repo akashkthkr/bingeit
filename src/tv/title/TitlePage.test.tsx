@@ -194,6 +194,20 @@ describe('a film\'s page on the WebGL screens', () => {
     expect(onBack).toHaveBeenCalled();
   });
 
+  it('opens on the backdrop the top section already holds, stretched, until its own pieces are all there', async () => {
+    const lit = { ...film, background: 'b/1' };
+    const ready = vi.fn((src: string) => src.includes('"size":[375,422]'));
+    mount(lit, detailOf(lit), { prepare: Object.assign(vi.fn(), { ready }) });
+    await vi.advanceTimersByTimeAsync(0);
+    const held = () => nodes((node) => String(node.src ?? '').includes('"size":[375,422]'));
+    expect(held().map((piece) => [piece.x, piece.y, piece.w, piece.h])).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((k) => [(k % 4) * 480, Math.floor(k / 4) * 540, 480, 540]));
+    const own = nodes((node) => String(node.src ?? '').includes('"size":[320,360]'));
+    own.forEach((piece) => sayLoaded(piece, 320, 360));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(held()).toHaveLength(0); // its own took their place
+    expect(parent(own[0] as ElementNode).alpha).toBe(1);
+  });
+
   it('makes do with the card when its details do not come: no credits, no backdrop, its name', async () => {
     mount({ id: 'tt3', kind: 'movie', name: 'Unknown' }, new Error('offline'));
     await vi.advanceTimersByTimeAsync(0);
@@ -295,6 +309,10 @@ describe('a title page\'s parts', () => {
       later();
       late.loaded();
       expect([late.alpha(), late.fade()]).toEqual([1, { duration: 300 }]);
+      const covered = createArt(1, (run) => (later = run), true); // over the same picture, stretched: no fade
+      later();
+      covered.loaded();
+      expect([covered.alpha(), covered.fade()]).toEqual([1, false]);
       createArt(1); // by default, "later" is the next turn
       stop();
     });
