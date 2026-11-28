@@ -9,8 +9,10 @@ export interface Startup {
   report(log: (line: string) => void): void;
 }
 
-/** `sinceLaunch`: milliseconds since the page was launched, on this thread's clock. */
-export function createStartup(sinceLaunch: () => number, thread: string): Startup {
+/** `sinceLaunch`: milliseconds since the page was launched, on this thread's clock. `launchedAt`: when, in
+ * milliseconds since 1970 on the TV's clock, should the line say it (the TV's own part of a launch, before the
+ * page, is timed against it from outside: scripts/tv-lab). */
+export function createStartup(sinceLaunch: () => number, thread: string, launchedAt?: number): Startup {
   const steps: string[] = [];
   let sent = false;
   return {
@@ -18,7 +20,22 @@ export function createStartup(sinceLaunch: () => number, thread: string): Startu
     report(log) {
       if (sent) return;
       sent = true;
-      log(`start (${thread}, ms since launch): ${steps.join(', ')}`);
+      log(`start (${thread}, ms since launch${launchedAt === undefined ? '' : ` at ${Math.round(launchedAt)}`}): ${steps.join(', ')}`);
     },
+  };
+}
+
+/**
+ * A line for the engine's log, sent again every `ms` while the engine does not answer yet (it is launched
+ * once Home is up: host/bootstrap.ts), up to `tries` times.
+ */
+export function patientLog(post: (line: string) => Promise<unknown>, later: (send: () => void, ms: number) => unknown, tries = 40, ms = 500): (line: string) => void {
+  return (line) => {
+    let left = tries;
+    const send = () =>
+      void post(line).catch(() => {
+        if (--left > 0) later(send, ms);
+      });
+    send();
   };
 }

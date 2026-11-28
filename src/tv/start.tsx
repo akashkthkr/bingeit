@@ -2,18 +2,19 @@
 // The worker's start: the renderer on the page's canvas, the fonts, storage, the remote, then the app.
 import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/solid';
 import { createMemo, type JSX } from 'solid-js';
-import type { AssetsMessage, FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
-import { CANVAS_FACES, FIRST_CANVAS_FACES, FONT_METRICS, FONT_TABULAR, FONT_WEIGHTS, SDF_FACES, isLaterFace, tabularFaceNames, type SdfFace } from '../ui/design/tokens';
+import type { FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
+import { CANVAS_FACES, FIRST_CANVAS_FACES, FONT_METRICS, FONT_WEIGHTS, SDF_FACES, isLaterFace, type SdfFace } from '../ui/design/tokens';
 import { createCatalog, type Catalog } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
 import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
 import { jsonFetcher } from '../ui/service-client';
 import { warmHome } from './home/warm';
 import { createFrameProbe } from '../ui/perf/frame-probe';
-import { createStartup } from '../shared/startup';
+import { createStartup, patientLog } from '../shared/startup';
+import { knowClock, warmClock } from '../ui/shell/clock-text';
 import { registerFonts, type MakeFace } from './fonts';
-import { tabularAtlasUrl } from './fonts/tabular';
-import { unpackAtlases } from './fonts/atlas-pack';
+import { decodeAtlas, type LuminancePixels } from './fonts/atlas-binary';
+import { unpack } from './fonts/atlas-pack';
 import { TABULAR } from './text';
 import { probeGpu, type StageLike } from './perf/gpu-probe';
 import type { PreviewPace } from './preview-pace';
@@ -25,7 +26,7 @@ import { createPreparer, settled, type LoadingTextures, type Preparer, type Text
 import { gentleUploads, type UploadingManager } from './images/upload-policy';
 import { DecoderWorker } from './images/decoder-worker';
 import { imageSource } from './images/source';
-import { engineClient, type EngineClient } from '../ui/service-client';
+import { ENGINE, engineClient, type EngineClient } from '../ui/service-client';
 import { Keys, createKeyHub, type KeyHub } from './keys';
 import { workerPlatform, type FontSet } from './platform';
 import { rendererSettings } from './settings';
@@ -41,6 +42,8 @@ export interface WorkerScope {
   requestAnimationFrame(callback: (time: number) => void): unknown;
   setTimeout(handler: (...args: unknown[]) => void, ms?: number): unknown;
   fetch(url: string, init?: RequestInit): Promise<Response>;
+  /** Home's atlases, as the worker's prelude read them before its script ran (host/worker-prelude.ts). */
+  bootAtlases?: Promise<ArrayBuffer | undefined>;
 }
 
 /** Which screen the page shows (none while one of its own covers the canvas), and whether it has the remote. */
@@ -65,8 +68,6 @@ export interface PageLink {
   /** Asks the page for something it answers (the full trailer's Play): resolves with the answer, or nothing
    * when it was closed. */
   request(event: SurfaceEvent): Promise<SheetAnswer | undefined>;
-  /** The fonts and atlases, when the page sends them after the start (InitMessage.assetsFollow). */
-  assets?: Promise<AssetsMessage>;
 }
 
 export interface AppDeps {
@@ -102,12 +103,14 @@ export interface AppDeps {
 export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps: AppDeps) => JSX.Element, link: PageLink, now: () => number = () => performance.now(), makeFace?: MakeFace): Promise<KeyHub> {
   // Development builds: how long this thread's part of starting takes, from the page's launch.
   const launchedAt = init.launchedAt ?? performance.timeOrigin;
-  const startup = createStartup(() => performance.timeOrigin + now() - launchedAt, 'worker');
+  const startup = createStartup(() => performance.timeOrigin + now() - launchedAt, 'worker', launchedAt);
+  // The time as the page read it, for Home's first frame.
+  if (init.clock) knowClock(init.clock);
   // This thread was made at its origin; its script had run by the time this module was evaluated.
   startup.mark('created', performance.timeOrigin - launchedAt);
   startup.mark('evaluated', performance.timeOrigin + EVALUATED - launchedAt);
   startup.mark('worker');
-  const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(init.fontFamilies ?? Object.keys(init.fonts)))) as never, 'app');
+  const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(Object.keys(init.files.fonts)))) as never, 'app');
   startup.mark('renderer');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
   const stage = (renderer as unknown as { stage: { shManager: Parameters<typeof registerDefaultShaders>[0]; txManager?: { registerTextureType(name: string, type: unknown): void } } }).stage;
@@ -134,35 +137,42 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
     probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
   }
-  // The fonts and atlases: with the start, or after it (the page reads them while this thread makes its
-  // WebGL context and its renderer).
-  const files = link.assets ? await link.assets : init;
+  // A pack of atlases (fonts/atlas-pack.ts), read: undefined should it not read.
+  const readPack = (url: string) => scope.fetch(url).then((res) => (res.ok ? res.arrayBuffer() : undefined)).catch(() => undefined);
+  // Home's atlases, asked for by the prelude before this script was read (or here, without it).
+  const firstPack = await (scope.bootAtlases ?? readPack(init.files.atlases.first));
   startup.mark('assets');
-  // The atlases, cut from the one file the page read (fonts/atlas-pack.ts), or as the page listed them.
-  const atlases = files.atlasPack ? await unpackAtlases(files.atlasPack, (blob) => URL.createObjectURL(blob)) : files.atlases;
-  startup.mark('unpacked');
   // The faces drawn on a canvas register while the atlases load: neither waits for the other.
   // Home's canvas faces first; the families and the others with the later atlases, once Home is up.
-  const registered = registerFonts(scope.fonts, files.fonts, FONT_WEIGHTS, makeFace, FIRST_CANVAS_FACES, false).then(() => startup.mark('fonts'));
-  const canvasFonts = Object.entries(files.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
-  // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
-  const faces = SDF_FACES.filter((face) => atlases[`${face.file}.png`] && atlases[`${face.file}.json`]);
-  const atlasFont = (face: SdfFace) => ({ type: 'ssdf', fontFamily: face.name, atlasUrl: atlases[`${face.file}.png`], atlasDataUrl: atlases[`${face.file}.json`], metrics: FONT_METRICS[face.family] });
-  // Where figures line up, digits come from a face's tabular twin: the same atlas, re-spaced (fonts/tabular.ts).
-  // The build packs each twin ready (scripts/build.mjs, as <face>.tnum.json); without it, it is made here.
-  const tabular = tabularFaceNames();
-  const withTwins = async (some: SdfFace[]) => {
-    const twins = await Promise.all(
-      some
-        .filter((face) => tabular.has(face.name))
-        .map(async (face) => ({ ...atlasFont(face), fontFamily: face.name + TABULAR, atlasDataUrl: atlases[`${face.file}.tnum.json`] ?? (await tabularAtlasUrl(atlases[`${face.file}.json`] as string, FONT_TABULAR[face.family] as number, fetch, (blob) => URL.createObjectURL(blob))) })),
-    );
-    return [...some.map(atlasFont), ...twins];
+  const registered = registerFonts(scope.fonts, init.files.fonts, FONT_WEIGHTS, makeFace, FIRST_CANVAS_FACES, false).then(() => startup.mark('fonts'));
+  const canvasFonts = Object.entries(init.files.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
+  // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine; each atlas ready as
+  // it comes (fonts/atlas-binary.ts): its data made, its field one byte a pixel, both as the renderer takes
+  // them (scripts/renderer-patches.mjs). Where figures line up, digits come from a face's tabular twin: the
+  // same atlas (one texture: the same key), re-spaced (fonts/tabular.ts), packed beside it by the build.
+  const sdfFonts = (some: SdfFace[], pack: ArrayBuffer | undefined) => {
+    let files: Record<string, Uint8Array> = {};
+    try {
+      if (pack) files = unpack(pack);
+    } catch {
+      // Not a pack: its faces' text is left to the canvas engine.
+    }
+    return some.flatMap((face) => {
+      const glyphs = files[`${face.file}.glyphs`];
+      const luminance = files[`${face.file}.l8`];
+      if (!glyphs || !luminance) return [];
+      const data = decodeAtlas(glyphs);
+      const size = data.common as { scaleW: number; scaleH: number };
+      const pixels: LuminancePixels = { luminance, width: size.scaleW, height: size.scaleH };
+      const font = (fontFamily: string, atlasData: ReturnType<typeof decodeAtlas>) => ({ type: 'ssdf', fontFamily, atlasUrl: `atlas:${face.file}`, atlasData, atlasPixels: () => pixels, metrics: FONT_METRICS[face.family] });
+      const twin = files[`${face.file}.tnum.glyphs`];
+      return [font(face.name, data), ...(twin ? [font(face.name + TABULAR, decodeAtlas(twin))] : [])];
+    });
   };
   // Home's faces first; the rest once Home is up (isLaterFace). Home is made once they are in: made while
   // they loaded, all of it, it held this thread from them and Home came 1.5-3 s later (measured on the TV,
   // 2026-11-28). The page hears Home is ready only once its text can be drawn.
-  const firstFaces = withTwins(faces.filter((face) => !isLaterFace(face))).then((fonts) => loadFonts(fonts as never));
+  const firstFaces = loadFonts(sdfFonts(SDF_FACES.filter((face) => !isLaterFace(face)), firstPack) as never);
   // (Should one fail, Home is shown all the same, as before when a font did not come.)
   const textUp = firstFaces.then(
     () => void startup.mark('atlases'),
@@ -174,17 +184,21 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     if (laterFaces) return;
     laterFaces = true;
     // A face that does not load leaves its text to the canvas engine, as for Home's.
-    void withTwins(faces.filter(isLaterFace))
-      .then((fonts) => loadFonts([...canvasFonts, ...fonts] as never))
+    void readPack(init.files.atlases.later)
+      .then((pack) => loadFonts([...canvasFonts, ...sdfFonts(SDF_FACES.filter(isLaterFace), pack)] as never))
       .catch(() => undefined);
-    void registerFonts(scope.fonts, files.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES.filter((face) => !FIRST_CANVAS_FACES.includes(face)));
+    void registerFonts(scope.fonts, init.files.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES.filter((face) => !FIRST_CANVAS_FACES.includes(face)));
   };
   const source = imageSource(init.imagesThroughEngine);
   // Readying images ahead waits until Home's first screen has its own pictures (images/prepare.ts).
   let homeShown!: () => void;
   const shown = new Promise<void>((resolve) => (homeShown = resolve));
   const firstScreenIn = shown.then(() => settled(stage.txManager as LoadingTextures | undefined, scope.requestAnimationFrame.bind(scope), scope.setTimeout.bind(scope)));
-  void firstScreenIn.then(() => scope.postMessage({ type: 'settled' }));
+  void firstScreenIn.then(() => {
+    scope.postMessage({ type: 'settled' });
+    // This thread's clock formatter, now Home's start is over (ui/shell/clock-text.ts).
+    warmClock();
+  });
   let drawable = false;
   let readyHeld = false;
   const send = (message: ToHost) => {
@@ -197,7 +211,8 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     loadLaterFaces();
     if (!init.dev) return;
     startup.mark('home');
-    startup.report(engine.log);
+    // The engine is launched once Home is up (host/bootstrap.ts): the line waits for it.
+    startup.report(patientLog((line) => scope.fetch(`${ENGINE}/api/log`, { method: 'POST', body: line }), scope.setTimeout.bind(scope)));
   };
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));

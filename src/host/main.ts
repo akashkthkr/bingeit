@@ -10,14 +10,14 @@ import { bootstrap, type BootWindow, type Booted } from './bootstrap';
 import { startHost, type Surface } from './host';
 import { APP_WORKER_URL } from './worker';
 
-/** The text atlases (src/tv/fonts/sdf) in one file, packed by scripts/build.mjs (tv/fonts/atlas-pack.ts). */
-export const ATLAS_PACK = './assets/atlases.pack';
+/** The text atlases (src/tv/fonts/sdf) in two files, packed by scripts/build.mjs (tv/fonts/atlas-pack.ts). */
+export const ATLAS_PACKS = { first: './assets/atlases-first.pack', later: './assets/atlases-later.pack' };
 /** Each font family's file, as the worker loads it. */
 export const FONT_FILES = { [FONT.body]: manrope, [FONT.display]: bricolage, [FONT.logo]: fraunces, [FONT.logoItalic]: frauncesItalic };
 
 export async function startSurface(win: Window & typeof globalThis, dev: boolean, startup?: Startup): Promise<Surface> {
   const started = (win as { bootSurface?: Promise<Booted> }).bootSurface;
-  const booted = await (started ?? bootstrap(win as unknown as BootWindow, { worker: APP_WORKER_URL, fonts: FONT_FILES, pack: ATLAS_PACK, dev }));
+  const booted = await (started ?? bootstrap(win as unknown as BootWindow, { worker: APP_WORKER_URL, fonts: FONT_FILES, atlases: ATLAS_PACKS, dev }));
   startup?.mark('loader', booted.times.began);
   startup?.mark('worker made', booted.times.made);
   startup?.mark(started ? 'files (read from the start)' : 'files');

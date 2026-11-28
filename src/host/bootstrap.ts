@@ -1,12 +1,14 @@
 // Starts the worker that draws, from the page's own HTML at its first frame, before the app's script is
-// read (scripts/build.mjs puts it there). On the TV's web engine a worker is only made once the page's
-// thread is free, and reading the app's script kept that thread busy: the worker was made ~1.7-2.2 s after
-// launch (measured 2026-11-28). This makes the worker from its file, hands it the canvas and its start
-// (`init`) at once, then the fonts and the atlas pack once read (`assets`), and keeps what it says until
-// the app's script listens (host.ts takes it over).
-import type { AssetsMessage, InitMessage, ToHost } from '../shared/host-protocol';
+// read (scripts/build.mjs puts it there). The worker is made at once from a few lines (worker-prelude.ts)
+// and reads its own files: its script, Home's atlases, the fonts. The page only hands it the canvas and its
+// start (`init`) once it has the canvas, and keeps what it says until the app's script listens (host.ts takes
+// it over). On the TV the page's thread is slow to start (its first paint, Tizen's APIs): the page read the
+// worker's script and the atlases itself before, and the worker was made 0.35-0.75 s after launch and had
+// its atlases at ~0.9-1.0 s (measured 2026-11-28).
+import type { InitMessage, ToHost } from '../shared/host-protocol';
 import { actionFor } from '../ui/remote/keys';
-import { fontUrls, readBlob, type Xhr } from './fonts';
+import { readClock } from '../ui/shell/clock-text';
+import { preludeScript } from './worker-prelude';
 
 /** The launch screen fades out over this long (styles.css: .splash), then goes. */
 export const SPLASH_FADE_MS = 500;
@@ -19,13 +21,16 @@ export const PAGE_AFTER_HOME_MS = 1000;
 export interface BootFiles {
   /** The worker's script (a file of the package). */
   worker: string;
-
   /** Each font family's file. */
   fonts: Record<string, string>;
-  /** The atlases' pack. */
-  pack: string;
+  /** The atlases' packs: Home's faces, and the others (tv/fonts/atlas-pack.ts). */
+  atlases: { first: string; later: string };
   dev: boolean;
-  /** The engine's Tizen app id: launched now, so it answers by the time Home is drawn. */
+  /**
+   * The engine's Tizen app id: launched once Home is up, with the page's scripts. Home does not need it (the
+   * catalog is read from the internet, the posters by the worker), and launched first it took the page's
+   * thread 0.1-0.25 s (Tizen's APIs load on their first use) before the worker could be made.
+   */
   service?: string;
 }
 
@@ -55,13 +60,14 @@ export interface Booted {
 
 export interface BootWindow {
   document: { readyState?: string; getElementById(id: string): unknown; addEventListener(type: string, listener: (event: Event) => void): void; removeEventListener(type: string, listener: (event: Event) => void): void };
+  location: { href: string };
   localStorage: Storage;
   innerWidth: number;
   innerHeight: number;
   performance: { timeOrigin: number; now(): number };
   setTimeout(handler: () => void, ms: number): unknown;
-  URL: { createObjectURL(blob: Blob): string };
-  XMLHttpRequest: new () => unknown;
+  URL: { new (url: string, base: string): { href: string }; createObjectURL(blob: Blob): string };
+  Blob: new (parts: BlobPart[], options?: BlobPropertyBag) => Blob;
   Worker: new (url: string) => BootedWorker;
   tizen?: { application?: { launch(id: string, ok: () => void, fail: () => void): void } };
 }
@@ -76,32 +82,12 @@ export function snapshot(storage: Storage): Record<string, string> {
   return items;
 }
 
-/** A worker made from a file of the package: read as a blob (a page from file:// may not start one from a
- * file itself). */
-export async function workerFrom(url: string, win: Pick<BootWindow, 'URL' | 'XMLHttpRequest' | 'Worker'>): Promise<BootedWorker> {
-  const script = await readBlob(url, () => new win.XMLHttpRequest() as Xhr);
-  if (!script) throw new Error(`the worker's script did not load: ${url}`);
-  return new win.Worker(win.URL.createObjectURL(script));
-}
-
 export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Booted> {
-  // The engine first: it takes ~1.5 s to answer, which the launch screen waits for. The app's script
-  // launches it again, which does nothing once it runs.
-  if (files.service) {
-    try {
-      win.tizen?.application?.launch(files.service, () => {}, () => {});
-    } catch {
-      // the app's script tries again
-    }
-  }
-  const xhr = () => new win.XMLHttpRequest() as Xhr;
-  // The worker's script first: the pack (8.6 MB) took the page's thread ~0.4 s as it came in, which held
-  // the worker back when read alongside. The fonts and the pack are read while the worker starts: it gets
-  // the canvas at once, and them when they are read (InitMessage.assetsFollow).
   const began = win.performance.now();
-  const worker = await workerFrom(files.worker, win);
+  const absolute = (path: string) => new win.URL(path, win.location.href).href;
+  const atlases = { first: absolute(files.atlases.first), later: absolute(files.atlases.later) };
+  const worker = new win.Worker(win.URL.createObjectURL(new win.Blob([preludeScript({ worker: absolute(files.worker), atlases: atlases.first })], { type: 'text/javascript' })));
   const made = win.performance.now();
-  const assets = Promise.all([fontUrls(files.fonts, xhr, (blob) => win.URL.createObjectURL(blob)), readBlob(files.pack, xhr)]);
   // Started from the top of the page (scripts/boot-splash.mjs), it is made while the page is still being
   // read: the canvas is handed over once the page has it.
   if (win.document.readyState === 'loading') await new Promise<void>((resolve) => win.document.addEventListener('DOMContentLoaded', () => resolve()));
@@ -111,6 +97,16 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
   let may!: () => void;
   const pageMay = new Promise<void>((resolve) => (may = resolve));
   win.setTimeout(() => may(), PAGE_SCRIPTS_MAX_MS);
+  // The engine with the page's scripts, once Home is up (BootFiles.service). The app's script launches it
+  // again, which does nothing once it runs.
+  void pageMay.then(() => {
+    if (!files.service) return;
+    try {
+      win.tizen?.application?.launch(files.service, () => {}, () => {});
+    } catch {
+      // the app's script tries again
+    }
+  });
   let revealedAt: number | undefined;
   const forward = (up: boolean) => (event: Event) => {
     const keyCode = (event as KeyboardEvent).keyCode;
@@ -145,17 +141,15 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     canvas: offscreen,
     screen: { width: win.innerWidth, height: win.innerHeight },
     storage,
-    fonts: {},
-    atlases: {},
-    assetsFollow: true,
-    fontFamilies: Object.keys(files.fonts),
+    files: { fonts: Object.fromEntries(Object.entries(files.fonts).map(([family, path]) => [family, absolute(path)])), atlases },
     // A desktop browser reads the posters through the engine; the TV reads them itself (host-protocol.ts).
     imagesThroughEngine: win.tizen === undefined,
     dev: files.dev,
     launchedAt: win.performance.timeOrigin,
+    // Read here, where the thread is free while the worker starts (the first reading makes the formatter).
+    clock: readClock(),
   };
   worker.postMessage(init, [offscreen]);
-  void assets.then(([fonts, atlasPack]) => worker.postMessage({ type: 'assets', fonts, atlases: {}, ...(atlasPack ? { atlasPack } : {}) } satisfies AssetsMessage));
   return {
     worker,
     storage: JSON.stringify(storage),

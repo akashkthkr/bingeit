@@ -7,6 +7,7 @@ import { build as esbuild } from 'esbuild';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { build as vite } from 'vite';
 import { withBootSplash } from './boot-splash.mjs';
+import { grayPixels } from './png-gray.mjs';
 import { tsModule } from './ts-module.mjs';
 
 const dev = process.argv.includes('--dev');
@@ -40,21 +41,26 @@ if (gl) renameSync(`${out}/gl.html`, htmlPath);
 // Tizen serves its web APIs (AVPlay) from $WEBAPIS; it must load before the app script.
 const webapis = '<script src="$WEBAPIS/webapis/webapis.js"></script>\n    ';
 writeFileSync(htmlPath, readFileSync(htmlPath, 'utf8').replace(/ type="module" crossorigin/g, ' defer').replace('<script defer', `${webapis}<script defer`));
-// The text atlases as one file, read by the page in one request (src/tv/fonts/atlas-pack.ts).
-// With each tabular twin made here, not at every launch (src/tv/fonts/tabular.ts).
-// Each atlas's data lean (src/tv/fonts/lean.ts): what the renderer reads, kerning between usual characters.
-const { packFiles, tabularAtlas, leanAtlas, usual, ascii, SDF_FACES, FONT_TABULAR, tabularFaceNames } = await tsModule(
-  "export { packFiles } from './src/tv/fonts/atlas-pack'; export { tabularAtlas } from './src/tv/fonts/tabular'; export { leanAtlas, usual, ascii } from './src/tv/fonts/lean'; export { SDF_FACES, FONT_TABULAR, tabularFaceNames } from './src/ui/design/tokens';",
+// The text atlases in two files, each read by the worker in one request (src/tv/fonts/atlas-pack.ts): Home's
+// faces as it starts, the others once Home is up. Each atlas ready as the worker uses it (atlas-binary.ts):
+// its data lean (lean.ts: what the renderer reads, kerning between usual characters) as numbers, its distance
+// field one byte a pixel; with each tabular twin made here, not at every launch (tabular.ts).
+const { packFiles, encodeAtlas, tabularAtlas, leanAtlas, usual, ascii, SDF_FACES, FONT_TABULAR, tabularFaceNames, isLaterFace } = await tsModule(
+  "export { packFiles } from './src/tv/fonts/atlas-pack'; export { encodeAtlas } from './src/tv/fonts/atlas-binary'; export { tabularAtlas } from './src/tv/fonts/tabular'; export { leanAtlas, usual, ascii } from './src/tv/fonts/lean'; export { SDF_FACES, FONT_TABULAR, tabularFaceNames, isLaterFace } from './src/ui/design/tokens';",
 );
 const sdf = 'src/tv/fonts/sdf';
-const readAtlas = (f) => JSON.parse(readFileSync(`${sdf}/${f}`, 'utf8'));
-const atlasFiles = readdirSync(sdf)
-  .filter((f) => /\.(png|json)$/.test(f))
-  .sort()
-  .map((f) => [f, f.endsWith('.json') ? Buffer.from(JSON.stringify(leanAtlas(readAtlas(f), usual))) : readFileSync(`${sdf}/${f}`)]);
 const tabularNames = tabularFaceNames();
-const twins = SDF_FACES.filter((face) => tabularNames.has(face.name)).map((face) => [`${face.file}.tnum.json`, Buffer.from(JSON.stringify(leanAtlas(tabularAtlas(readAtlas(`${face.file}.json`), FONT_TABULAR[face.family]), ascii)))]);
-writeFileSync(`${out}/assets/atlases.pack`, packFiles([...atlasFiles, ...twins]));
+const atlasFiles = (faces) =>
+  faces.flatMap((face) => {
+    const atlas = JSON.parse(readFileSync(`${sdf}/${face.file}.json`, 'utf8'));
+    const { width, height, pixels } = grayPixels(readFileSync(`${sdf}/${face.file}.png`));
+    if (width !== atlas.common.scaleW || height !== atlas.common.scaleH) throw new Error(`build: ${face.file}.png is ${width}x${height}, its data says ${atlas.common.scaleW}x${atlas.common.scaleH}`);
+    const twin = tabularNames.has(face.name) ? [[`${face.file}.tnum.glyphs`, encodeAtlas(leanAtlas(tabularAtlas(atlas, FONT_TABULAR[face.family]), ascii))]] : [];
+    return [[`${face.file}.glyphs`, encodeAtlas(leanAtlas(atlas, usual))], [`${face.file}.l8`, pixels], ...twin];
+  });
+const ATLASES = { first: './assets/atlases-first.pack', later: './assets/atlases-later.pack' };
+writeFileSync(`${out}/${ATLASES.first}`, packFiles(atlasFiles(SDF_FACES.filter((face) => !isLaterFace(face)))));
+writeFileSync(`${out}/${ATLASES.later}`, packFiles(atlasFiles(SDF_FACES.filter(isLaterFace))));
 // The WebGL build: the worker is started by the page itself at its first frame, before the app's script is
 // read (src/host/bootstrap.ts), with the files as built.
 let boot = '';
@@ -69,7 +75,7 @@ if (gl) {
   const files = {
     worker: one(/^main-[\w-]+\.js$/, 'worker script'),
     fonts: { [FONT.body]: one(/^Manrope-[\w-]+\.woff2$/, 'Manrope'), [FONT.display]: one(/^BricolageGrotesque-[\w-]+\.woff2$/, 'Bricolage'), [FONT.logo]: one(/^Fraunces-(?!Italic)[\w-]+\.woff2$/, 'Fraunces'), [FONT.logoItalic]: one(/^Fraunces-Italic-[\w-]+\.woff2$/, 'Fraunces Italic') },
-    pack: './assets/atlases.pack',
+    atlases: ATLASES,
     dev,
     service: `${identity.package}.Engine`,
   };

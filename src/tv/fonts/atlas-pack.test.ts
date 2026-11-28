@@ -1,35 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { packFiles, unpackAtlases } from './atlas-pack';
+import { packFiles, unpack } from './atlas-pack';
 
 describe('the atlas pack', () => {
-  it('holds each file whole, and is cut back into one URL per file', async () => {
-    const png = Uint8Array.from([137, 80, 78, 71]);
-    const json = new TextEncoder().encode('{"chars":[]}');
-    const pack = packFiles([['manrope-400.png', png], ['manrope-400.json', json]]);
-    const cut: Blob[] = [];
-    const urls = await unpackAtlases(new Blob([pack]), (blob) => `blob:${cut.push(blob)}`);
-    expect(urls).toEqual({ 'manrope-400.png': 'blob:1', 'manrope-400.json': 'blob:2' });
-    const bytes = (blob: Blob) => new Promise<number[]>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve([...new Uint8Array(reader.result as ArrayBuffer)]);
-      reader.readAsArrayBuffer(blob);
-    });
-    expect(await bytes(cut[0] as Blob)).toEqual([...png]);
-    expect(String.fromCharCode(...(await bytes(cut[1] as Blob)))).toBe('{"chars":[]}');
-    expect([cut[0]?.type, cut[1]?.type]).toEqual(['image/png', 'application/json']);
-  });
-
-  it('fails as the file it reads fails', async () => {
-    const broken = { slice: () => broken, size: 0, type: '' } as unknown as Blob;
-    const reader = globalThis.FileReader;
-    globalThis.FileReader = class {
-      onerror: (() => void) | null = null;
-      error = new Error('unreadable');
-      readAsArrayBuffer() {
-        this.onerror?.();
-      }
-    } as never;
-    await expect(unpackAtlases(broken, () => '')).rejects.toThrow('unreadable');
-    globalThis.FileReader = reader;
+  it('holds each file whole, from an 8-byte boundary, and gives each back as a view of itself', () => {
+    const glyphs = Uint8Array.from([1, 2, 3]);
+    const pixels = Uint8Array.from([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    const pack = packFiles([['manrope-400.glyphs', glyphs], ['manrope-400.l8', pixels], ['empty', new Uint8Array(0)]]);
+    const files = unpack(pack.buffer);
+    expect(Object.keys(files)).toEqual(['manrope-400.glyphs', 'manrope-400.l8', 'empty']);
+    expect([...(files['manrope-400.glyphs'] as Uint8Array)]).toEqual([1, 2, 3]);
+    expect([...(files['manrope-400.l8'] as Uint8Array)]).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1]);
+    expect(files.empty?.length).toBe(0);
+    expect(Object.values(files).every((view) => view.buffer === pack.buffer && view.byteOffset % 8 === 0)).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { tabularAtlas, tabularAtlasUrl } from './tabular';
+import { describe, expect, it } from 'vitest';
+import { tabularAtlas } from './tabular';
 
 const atlas = {
   info: { size: 48 },
@@ -24,15 +24,5 @@ describe('a face\'s tabular twin', () => {
     expect(twin.chars[2]).toBe(atlas.chars[2]);
     expect(twin.kernings).toEqual([{ first: 65, second: 86, amount: -2 }]);
     expect(twin.info).toBe(atlas.info);
-  });
-
-  it('is offered as a URL to its data, or the face\'s own data should it not be readable', async () => {
-    const made: Blob[] = [];
-    const makeUrl = (blob: Blob) => (made.push(blob), 'blob:twin');
-    const good = vi.fn(() => Promise.resolve({ json: () => Promise.resolve(atlas) }));
-    expect(await tabularAtlasUrl('a.json', 0.62, good, makeUrl)).toBe('blob:twin');
-    expect(made[0]?.type).toBe('application/json');
-    expect(made[0]?.size).toBeGreaterThan(100);
-    expect(await tabularAtlasUrl('a.json', 0.62, () => Promise.reject(new Error('offline')), makeUrl)).toBe('a.json');
   });
 });

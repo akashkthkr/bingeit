@@ -77,19 +77,4 @@ describe('the worker entry', () => {
     expect(await second).toBeUndefined();
     send({ type: 'answer' }); // none asked: ignored
   });
-
-  it('hands the app the fonts and atlases the page sends after the start', async () => {
-    vi.resetModules();
-    const { listen } = await import('./main');
-    const { startApp } = await import('./start');
-    vi.mocked(startApp).mockClear();
-    const scope = { onmessage: null as ((e: MessageEvent) => void) | null, postMessage: vi.fn(), requestAnimationFrame: vi.fn(), fetch: vi.fn() };
-    listen(scope as never);
-    const send = (data: unknown) => scope.onmessage?.({ data } as MessageEvent);
-    send({ type: 'init', canvas: {}, screen: { width: 1, height: 1 }, storage: {}, fonts: {}, atlases: {}, assetsFollow: true, fontFamilies: [], imagesThroughEngine: false, dev: false });
-    const link = vi.mocked(startApp).mock.calls[0]?.[3] as PageLink;
-    const assets = { type: 'assets', fonts: { Manrope: 'blob:m' }, atlases: {} };
-    send(assets);
-    expect(await link.assets).toEqual(assets);
-  });
 });

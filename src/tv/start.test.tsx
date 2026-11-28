@@ -2,9 +2,10 @@
 import { Text } from '@solidtv/solid';
 import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
-import type { AssetsMessage, ToHost } from '../shared/host-protocol';
+import type { ToHost } from '../shared/host-protocol';
 import { useKeys } from './keys';
 import { packFiles } from './fonts/atlas-pack';
+import { encodeAtlas } from './fonts/atlas-binary';
 import { startApp, type AppDeps } from './start';
 import { screenText } from './testing/render';
 
@@ -12,7 +13,7 @@ function scope() {
   const frames: Array<(t: number) => void> = [];
   const sent: ToHost[] = [];
   // An atlas's data reads as one; everything else is empty.
-  const fetch = vi.fn((url: string, _init?: RequestInit) => Promise.resolve(new Response(url === 'blob:json' ? JSON.stringify({ info: { size: 48 }, chars: [{ id: 48, xoffset: 0, xadvance: 29 }], kernings: [] }) : '')));
+  const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('')));
   return { frames, sent, fetch, s: { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => frames.push(f), setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch } };
 }
 
@@ -25,7 +26,7 @@ describe('startApp', () => {
     const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
     const shown = () => ({ screen: { kind: 'tabs' as const }, keys: true });
     const request = vi.fn(() => Promise.resolve({ picked: 7 }));
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, fonts: { Manrope: 'blob:manrope' }, atlases: { 'manrope-700.png': 'blob:png', 'manrope-700.json': 'blob:json', 'manrope-400.png': 'blob:only-png' }, imagesThroughEngine: false, dev: false }, s, (d) => {
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { a: '1' }, clock: { minute: 0, text: '00:00' }, files: { fonts: { Manrope: 'file:///assets/Manrope.woff2' }, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: false, dev: false }, s, (d) => {
       deps = d;
       useKeys((action) => heard.push(action));
       return <Text>Hello from the worker</Text>;
@@ -54,33 +55,32 @@ describe('startApp', () => {
     expect(s.fetch).toHaveBeenCalledWith('http://x/', undefined);
   });
 
-  it('cuts the atlases from the one file the page read', async () => {
+  it('takes Home\'s atlases as the prelude read them, and reads the others once Home is up', async () => {
     const { s, fetch } = scope();
-    const made: string[] = [];
-    vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: (blob: Blob) => `blob:${made.push(blob.type)}` }));
-    const json = new TextEncoder().encode('{}');
-    // With manrope-700's tabular twin made by the build: the worker uses it as it is.
-    const atlasPack = new Blob([packFiles([['manrope-700.json', json], ['manrope-700.png', Uint8Array.from([1])], ['manrope-700.tnum.json', json]])]);
-    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, atlasPack, imagesThroughEngine: true, dev: false }, s, () => <Text>x</Text>, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
-    expect(made).toEqual(['application/json', 'image/png', 'application/json']);
-    expect(fetch.mock.calls.some(([url]) => String(url).startsWith('blob:'))).toBe(false); // no twin made here
-    vi.unstubAllGlobals();
-  });
-
-  it('takes the fonts and atlases when the page sends them after the start, and shows Home should a face not load', async () => {
-    const scopeFrames = scope();
-    const { s, sent } = scopeFrames;
-    // The tabular twin is made here from the face's data, which does not read: the face fails.
-    s.fetch.mockImplementation(() => Promise.reject(new Error('unreadable')));
-    let came: (assets: AssetsMessage) => void = () => {};
-    const assets = new Promise<AssetsMessage>((resolve) => (came = resolve));
-    const started = startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, assetsFollow: true, fontFamilies: ['Manrope'], imagesThroughEngine: true, dev: false }, s, (d) => {
+    const glyphs = encodeAtlas({ chars: [], kernings: [], info: { size: 48 }, common: { scaleW: 1, scaleH: 1 }, distanceField: {} });
+    const bootAtlases = Promise.resolve(packFiles([['manrope-700.glyphs', glyphs], ['manrope-700.l8', Uint8Array.from([1])]]).buffer);
+    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, { ...s, bootAtlases }, (d) => {
       d.send({ type: 'ready' });
       return <Text>x</Text>;
-    }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined), assets });
+    }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
+    expect(fetch).not.toHaveBeenCalledWith('file:///first.pack');
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('file:///later.pack'));
+  });
+
+  it('waits for Home\'s atlases, and shows Home should they not read', async () => {
+    const scopeFrames = scope();
+    const { s, sent } = scopeFrames;
+    let came: (pack: ArrayBuffer | undefined) => void = () => {};
+    const bootAtlases = new Promise<ArrayBuffer | undefined>((resolve) => (came = resolve));
+    // The later atlases do not read either.
+    s.fetch.mockImplementation((url: string) => (url.endsWith('.pack') ? Promise.reject(new Error('unreadable')) : Promise.resolve(new Response(''))));
+    const started = startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, { ...s, bootAtlases }, (d) => {
+      d.send({ type: 'ready' });
+      return <Text>x</Text>;
+    }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
     await Promise.resolve();
     expect(sent).toEqual([]); // nothing made before the atlases come
-    came({ type: 'assets', fonts: {}, atlases: { 'manrope-700.png': 'blob:png', 'manrope-700.json': 'blob:json' } });
+    came(undefined);
     await started;
     await vi.waitFor(() => expect(sent).toContainEqual({ type: 'ready' })); // Home is shown all the same
     // Two frames on, nothing left loading (no textures here): its first screen is settled.
@@ -91,6 +91,17 @@ describe('startApp', () => {
     await vi.waitFor(() => expect(sent).toContainEqual({ type: 'settled' }));
   });
 
+  it('reads Home\'s atlases itself without the prelude, and starts without them should the pack be no pack', async () => {
+    const { s, fetch, sent } = scope();
+    fetch.mockImplementation((url: string) => Promise.resolve(new Response(url === 'file:///first.pack' ? new Uint8Array([0, 0]) : '', { status: url === 'file:///later.pack' ? 404 : 200 })));
+    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, (d) => {
+      d.send({ type: 'ready' });
+      return <Text>x</Text>;
+    }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
+    expect(fetch).toHaveBeenCalledWith('file:///first.pack');
+    await vi.waitFor(() => expect(sent).toContainEqual({ type: 'ready' }));
+  });
+
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
     const { frames, fetch, s } = scope();
     let clock = 0;
@@ -99,7 +110,7 @@ describe('startApp', () => {
       deps = d;
       return <Text>x</Text>;
     };
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true, launchedAt: performance.timeOrigin }, s, app, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) }, () => clock);
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: true, launchedAt: performance.timeOrigin }, s, app, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) }, () => clock);
     // Pressed 40 ms before it reached the worker (ms since 1970, as the page sends it).
     keys.press(39, false, performance.timeOrigin + clock - 40);
     const perf = () => fetch.mock.calls.find(([url, init]) => String(url).endsWith('/api/log') && String(init?.body).startsWith('perf:'));
@@ -114,7 +125,6 @@ describe('startApp', () => {
     keys.press(39, false); // a key without its press time (one from before the app was up) is not timed
     // Home's first row: this thread's starting, step by step, in one line.
     deps?.send({ type: 'ready' });
-    const lines = fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/log')).map(([, init]) => String(init?.body));
-    expect(lines.at(-1)).toMatch(/^start \(worker, ms since launch\): created -?\d+, evaluated -?\d+, worker \d+, renderer \d+, assets \d+, unpacked \d+, (fonts \d+, atlases|atlases \d+, fonts) \d+, home \d+$/);
+    await vi.waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/log')).map(([, init]) => String(init?.body)).at(-1)).toMatch(/^start \(worker, ms since launch at \d+\): created -?\d+, evaluated -?\d+, worker \d+, renderer \d+, assets \d+, (fonts \d+, atlases|atlases \d+, fonts) \d+, home \d+$/));
   });
 });

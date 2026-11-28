@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CANVAS, CANVAS_FACES, COLOR, LAYOUT, SDF_FACES, SIZE, TYPE, applyDesign, canvasFace, canvasFont, cssColor, designProperties, sdfFace, u } from './tokens';
+import { CANVAS, CANVAS_FACES, COLOR, LAYOUT, SDF_FACES, SIZE, TYPE, applyDesign, canvasFace, canvasFont, cssColor, designProperties, sdfFace, tabularFaceNames, u } from './tokens';
 import { designUnits, toUnits } from './units';
 
 describe('design tokens', () => {
@@ -69,5 +69,11 @@ describe('design units in the stylesheet', () => {
     // Nothing drawn on a canvas asks for an atlas: the top bar's own text uses faces the atlases already hold.
     expect(SDF_FACES.some((face) => face.family.startsWith('Fraunces'))).toBe(false);
     expect([sdfFace(TYPE.tab).file, sdfFace(TYPE.clock).file]).toEqual(['manrope-600', 'manrope-400']);
+  });
+
+  it('names the faces whose figures line up somewhere: the build packs a tabular twin for each', () => {
+    const names = tabularFaceNames();
+    expect(names.has(sdfFace(TYPE.clock).name)).toBe(true);
+    expect(names.has(sdfFace(TYPE.tab).name)).toBe(false);
   });
 });

@@ -5,6 +5,7 @@
 // in one of them.
 import type { Episode, TitleCard, TitleDetail } from './catalog/catalog';
 import type { AudioTrack, PlayRequest, VersionChoice } from './play';
+import type { ClockReading } from '../ui/shell/clock-text';
 
 /** Everything the worker needs to start: the screen's canvas and what only the page can read. */
 export interface InitMessage {
@@ -14,12 +15,9 @@ export interface InitMessage {
   screen: { width: number; height: number };
   /** localStorage as it was at start; the worker keeps its own copy and sends writes back. */
   storage: Record<string, string>;
-  /** Font family -> a URL the worker can load (blob URLs: package files are the page's to read). */
-  fonts: Record<string, string>;
-  /** The text atlases (src/tv/fonts/sdf): file name -> a URL the worker can load. */
-  atlases: Record<string, string>;
-  /** Or all of them in one file, for the worker to cut up (tv/fonts/atlas-pack.ts). */
-  atlasPack?: Blob;
+  /** The package's files the worker reads itself (absolute URLs: bootstrap.ts): each font family's file, and
+   * the atlases' packs, Home's faces and the others (tv/fonts/atlas-pack.ts). */
+  files: { fonts: Record<string, string>; atlases: { first: string; later: string } };
   /**
    * Images through the engine's pass-through (/img): in a desktop browser, where the posters' host sends
    * no CORS header and a worker may not read them. The TV's access policy lets the worker read them
@@ -30,21 +28,9 @@ export interface InitMessage {
   dev: boolean;
   /** When the page was launched (its performance.timeOrigin): development builds time starting from it. */
   launchedAt?: number;
-  /**
-   * The fonts and atlases come after, in an `assets` message: the page hands over the canvas the moment the
-   * worker exists, so the worker makes its WebGL context (~0.4 s on the TV) while the page reads them.
-   */
-  assetsFollow?: boolean;
-  /** The font families that will come (`fonts`' keys), when they follow. */
-  fontFamilies?: string[];
-}
-
-/** The fonts and atlases, when the page sent the start without them (`InitMessage.assetsFollow`). */
-export interface AssetsMessage {
-  type: 'assets';
-  fonts: Record<string, string>;
-  atlases: Record<string, string>;
-  atlasPack?: Blob;
+  /** The time as the page read it: the top bar shows it without the worker formatting it at its start
+   * (ui/shell/clock-text.ts). */
+  clock?: ClockReading;
 }
 
 /** A key from the remote, as the page received it. */
@@ -263,7 +249,7 @@ export interface SayMessage {
   text: string;
 }
 
-export type ToWorker = InitMessage | AssetsMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage | SayMessage;
+export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage | SayMessage;
 
 /** The worker wrote to storage; the page writes it to localStorage. `null` removes the key. */
 export interface StorageMessage {

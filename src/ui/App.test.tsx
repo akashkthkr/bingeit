@@ -119,8 +119,9 @@ describe('App', () => {
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} startup={startup} bootSplash={boot} />);
     expect(screen.queryByTestId('splash')).toBeNull();
     expect(startup.mark).toHaveBeenCalledWith('shown', 1234);
-    expect(startup.report).toHaveBeenCalled();
+    expect(startup.report).not.toHaveBeenCalled(); // reported once the engine answers: it is launched after Home
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
+    expect(startup.report).toHaveBeenCalled();
     expect(boot.classList.contains('gone')).toBe(false); // the loader's to fade, not the app's
     expect(surface.show).toHaveBeenCalledWith({ kind: 'tabs' }, true);
   });

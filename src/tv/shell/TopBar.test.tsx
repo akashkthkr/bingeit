@@ -17,13 +17,18 @@ const lines = () => nodes((node) => node.h === SIZE.tabLine && node.color === CO
 const icon = () => nodes((node) => node.w === SIZE.tabIcon && node.h === SIZE.tabIcon)[0] as ElementNode;
 const clock = () => nodes((node) => /^\d\d:\d\d$/.test(String((node as { text?: string }).text)))[0] as ElementNode;
 
+/** The time as a TV set to 24 hours writes it, whatever this machine's own way. */
+class TwentyFourHours {
+  format(date?: Date | number) {
+    const d = new Date(date ?? 0);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+}
+
 let dispose = () => {};
 beforeEach(() => {
   vi.useFakeTimers();
-  // The time as a TV set to 24 hours writes it, whatever this machine's own way.
-  vi.spyOn(Date.prototype, 'toLocaleTimeString').mockImplementation(function (this: Date) {
-    return `${String(this.getHours()).padStart(2, '0')}:${String(this.getMinutes()).padStart(2, '0')}`;
-  });
+  vi.stubGlobal('Intl', Object.create(Intl, { DateTimeFormat: { value: TwentyFourHours } }));
   // What changes is set at once: the tests read where things end up.
   Config.animationsEnabled = false;
 });
@@ -31,6 +36,7 @@ afterEach(() => {
   Config.animationsEnabled = true;
   dispose();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 

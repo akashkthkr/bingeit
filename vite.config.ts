@@ -1,6 +1,8 @@
 import solid from 'vite-plugin-solid';
 import { defineConfig } from 'vite';
 import { designUnits } from './src/ui/design/units';
+// @ts-expect-error: a build script, plain JavaScript
+import { rendererPatches } from './scripts/renderer-patches.mjs';
 
 // In the WebGL build (docs/tv-rendering.md) the browse tabs are drawn by a worker (src/tv), whose JSX
 // targets @solidtv/solid's renderer rather than the page.
@@ -12,7 +14,8 @@ export default defineConfig({
   base: './',
   plugins: [solid()],
   resolve: { dedupe: ['solid-js', '@solidtv/solid'] },
-  worker: { format: 'iife', plugins: () => [universal()] },
+  // The renderer as patched for ready-made text atlases (scripts/renderer-patches.mjs).
+  worker: { format: 'iife', plugins: () => [universal(), rendererPatches()] },
   // The stylesheet is written in design pixels; they become screen-relative units (src/ui/design).
   css: { postcss: { plugins: [designUnits()] } },
   build: {

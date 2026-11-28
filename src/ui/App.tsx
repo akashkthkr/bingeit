@@ -126,10 +126,11 @@ export function App(props: AppProps) {
   if (revealedAt !== undefined) {
     props.startup?.mark('home', revealedAt);
     props.startup?.mark('shown', revealedAt);
-    props.startup?.report(props.engine.log);
   }
   createEffect(() => homeReady() && revealedAt === undefined && props.startup?.mark('home'));
   createEffect(() => !health.loading && props.startup?.mark('engine'));
+  // Shown by the loader, Home came before the engine was launched (host/bootstrap.ts): reported once it answers.
+  createEffect(() => !health.loading && revealedAt !== undefined && props.startup?.report(props.engine.log));
   createEffect(() => {
     // The WebGL build's Home is the worker's and needs no engine (only a trailer or a film does): it is shown
     // without waiting for it, which answered only ~3.5 s after launch on the TV.

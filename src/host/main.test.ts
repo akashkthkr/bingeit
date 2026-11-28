@@ -34,11 +34,11 @@ describe('the canvas under the page', () => {
   it('starts the worker itself on a page that did not', async () => {
     document.body.innerHTML = '<canvas id="screen"></canvas>';
     bootstrap.mockResolvedValue(booted());
-    const { ATLAS_PACK, FONT_FILES, startSurface } = await import('./main');
+    const { ATLAS_PACKS, FONT_FILES, startSurface } = await import('./main');
     const mark = vi.fn();
     await startSurface(window, false, { mark, report: vi.fn() });
     expect(mark).toHaveBeenCalledWith('files');
-    expect(bootstrap).toHaveBeenCalledWith(window, { worker: './assets/main.js', fonts: FONT_FILES, pack: ATLAS_PACK, dev: false });
+    expect(bootstrap).toHaveBeenCalledWith(window, { worker: './assets/main.js', fonts: FONT_FILES, atlases: ATLAS_PACKS, dev: false });
     expect(Object.keys(FONT_FILES)).toEqual(['Manrope', 'Bricolage Grotesque', 'Fraunces', 'Fraunces Italic']); // the logo's italics are a file of their own
   });
 });

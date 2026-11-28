@@ -3,6 +3,11 @@
 import { Text } from '@solidtv/solid';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToHost } from '../shared/host-protocol';
+import { loadFonts } from '@solidtv/solid';
+import { SDF_FACES, isLaterFace } from '../ui/design/tokens';
+import { encodeAtlas } from './fonts/atlas-binary';
+import { packFiles } from './fonts/atlas-pack';
+import { TABULAR } from './text';
 import { startApp } from './start';
 
 vi.mock('@solidtv/solid', async (original) => ({ ...(await original<typeof import('@solidtv/solid')>()), loadFonts: vi.fn(() => Promise.reject(new Error('no atlas'))) }));
@@ -12,10 +17,26 @@ describe('startApp, a face that does not load', () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="app"></div>');
     const sent: ToHost[] = [];
     const s = { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: () => {}, setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch: vi.fn(() => Promise.resolve(new Response(''))) };
-    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: { 'manrope-700.png': 'blob:png', 'manrope-700.json': 'blob:json' }, imagesThroughEngine: true, dev: false }, s, (d) => {
+    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, (d) => {
       d.send({ type: 'ready' });
       return <Text>x</Text>;
     }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
     await vi.waitFor(() => expect(sent).toContainEqual({ type: 'ready' }));
+  });
+
+  it('hands the renderer each of Home\'s faces ready, its twin on the same texture', async () => {
+    const face = SDF_FACES.find((f) => !isLaterFace(f)) as (typeof SDF_FACES)[number];
+    const glyphs = encodeAtlas({ chars: [{ id: 48, x: 0, y: 0, width: 2, height: 3, xoffset: 0, yoffset: 0, xadvance: 29 }], kernings: [], info: { size: 48 }, common: { scaleW: 4, scaleH: 2 }, distanceField: {} });
+    const l8 = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
+    const bootAtlases = Promise.resolve(packFiles([[`${face.file}.glyphs`, glyphs], [`${face.file}.l8`, l8], [`${face.file}.tnum.glyphs`, glyphs]]).buffer);
+    vi.mocked(loadFonts).mockClear();
+    const s = { postMessage: () => {}, requestAnimationFrame: () => {}, setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch: vi.fn(() => Promise.resolve(new Response(''))), bootAtlases };
+    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, () => <Text>x</Text>, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
+    const fonts = vi.mocked(loadFonts).mock.calls[0]?.[0] as unknown as Array<{ fontFamily: string; atlasUrl: string; atlasData: { chars: unknown[] }; atlasPixels(): { luminance: Uint8Array; width: number; height: number } }>;
+    expect(fonts.map((f) => [f.fontFamily, f.atlasUrl])).toEqual([[face.name, `atlas:${face.file}`], [face.name + TABULAR, `atlas:${face.file}`]]);
+    expect(fonts[0]?.atlasData.chars).toHaveLength(1);
+    const pixels = fonts[0]?.atlasPixels();
+    expect([[...(pixels?.luminance ?? [])], pixels?.width, pixels?.height]).toEqual([[...l8], 4, 2]);
+    expect(fonts[1]?.atlasPixels()).toBe(pixels); // one texture for both
   });
 });
