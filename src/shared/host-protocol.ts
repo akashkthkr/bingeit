@@ -18,6 +18,8 @@ export interface InitMessage {
   fonts: Record<string, string>;
   /** The text atlases (src/tv/fonts/sdf): file name -> a URL the worker can load. */
   atlases: Record<string, string>;
+  /** Or all of them in one file, for the worker to cut up (tv/fonts/atlas-pack.ts). */
+  atlasPack?: Blob;
   /**
    * Images through the engine's pass-through (/img): in a desktop browser, where the posters' host sends
    * no CORS header and a worker may not read them. The TV's access policy lets the worker read them

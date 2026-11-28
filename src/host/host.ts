@@ -18,6 +18,8 @@ export interface HostDeps {
   screen: { width: number; height: number };
   fonts: Record<string, string>;
   atlases: Record<string, string>;
+  /** The atlases in one file (tv/fonts/atlas-pack.ts), in place of `atlases`. */
+  atlasPack?: Blob;
   imagesThroughEngine: boolean;
   dev: boolean;
   /** When the page was launched (performance.timeOrigin). */
@@ -59,7 +61,7 @@ export function startHost(deps: HostDeps): Surface {
   let shown: ScreenAsk | undefined;
   let keys = false;
   deps.canvas.style.visibility = 'hidden';
-  deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: first, fonts: deps.fonts, atlases: deps.atlases, imagesThroughEngine: deps.imagesThroughEngine, dev: deps.dev, ...(deps.launchedAt === undefined ? {} : { launchedAt: deps.launchedAt }) }, [canvas]);
+  deps.worker.postMessage({ type: 'init', canvas, screen: deps.screen, storage: first, fonts: deps.fonts, atlases: deps.atlases, ...(deps.atlasPack ? { atlasPack: deps.atlasPack } : {}), imagesThroughEngine: deps.imagesThroughEngine, dev: deps.dev, ...(deps.launchedAt === undefined ? {} : { launchedAt: deps.launchedAt }) }, [canvas]);
   const forward = (up: boolean) => (event: Event) => {
     if (!keys) return; // the page's own screens have the remote
     const keyCode = (event as KeyboardEvent).keyCode;

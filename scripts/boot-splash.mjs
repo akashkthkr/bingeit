@@ -5,14 +5,11 @@
 // (Samsung's webapis.js, then the app's) are only asked for once a frame with the launch screen is on the
 // screen: the web engine otherwise runs them, ~1 s of parsing on the TV, before its first paint. The app
 // removes this copy as it draws its own.
-import { build } from 'esbuild';
 import { readdirSync, readFileSync } from 'node:fs';
+import { tsModule } from './ts-module.mjs';
 
 /** The design tokens and the stylesheet's unit conversion, as the app has them. */
-async function design() {
-  const out = await build({ stdin: { contents: "export { designProperties } from './src/ui/design/tokens'; export { toUnits } from './src/ui/design/units';", resolveDir: '.', loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'neutral', logLevel: 'silent' });
-  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
-}
+const design = () => tsModule("export { designProperties } from './src/ui/design/tokens'; export { toUnits } from './src/ui/design/units';");
 
 export async function withBootSplash(html, assetsDir) {
   const { designProperties, toUnits } = await design();

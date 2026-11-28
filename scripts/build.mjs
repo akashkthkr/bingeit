@@ -4,9 +4,10 @@
 //   node scripts/build.mjs --dev    # service also reachable from the LAN
 //   node scripts/build.mjs --app webgl   # a separate app on the TV, beside the current one (src/shared/identity.ts)
 import { build as esbuild } from 'esbuild';
-import { copyFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { build as vite } from 'vite';
 import { withBootSplash } from './boot-splash.mjs';
+import { tsModule } from './ts-module.mjs';
 
 const dev = process.argv.includes('--dev');
 // --gl: the browse tabs drawn by a worker on a canvas under the page (docs/tv-rendering.md).
@@ -39,6 +40,11 @@ if (gl) renameSync(`${out}/gl.html`, htmlPath);
 // Tizen serves its web APIs (AVPlay) from $WEBAPIS; it must load before the app script.
 const webapis = '<script src="$WEBAPIS/webapis/webapis.js"></script>\n    ';
 writeFileSync(htmlPath, readFileSync(htmlPath, 'utf8').replace(/ type="module" crossorigin/g, ' defer').replace('<script defer', `${webapis}<script defer`));
+// The text atlases as one file, read by the page in one request (src/tv/fonts/atlas-pack.ts).
+const { packFiles } = await tsModule("export { packFiles } from './src/tv/fonts/atlas-pack';");
+const sdf = 'src/tv/fonts/sdf';
+const atlasFiles = readdirSync(sdf).filter((f) => /\.(png|json)$/.test(f)).sort();
+writeFileSync(`${out}/assets/atlases.pack`, packFiles(atlasFiles.map((f) => [f, readFileSync(`${sdf}/${f}`)])));
 // The launch screen drawn by the page itself, at its first paint (scripts/boot-splash.mjs).
 writeFileSync(htmlPath, await withBootSplash(readFileSync(htmlPath, 'utf8'), `${out}/assets`));
 

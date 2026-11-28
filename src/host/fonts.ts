@@ -23,3 +23,15 @@ export function fontUrls(files: Record<string, string>, xhr: () => Xhr, blobUrl:
     });
   return Promise.all(Object.entries(files).map(async ([family, url]) => [family, await read(url)] as const)).then(Object.fromEntries);
 }
+
+/** A package file as itself (a Blob, handed to the worker without copying); undefined if unreadable. */
+export function readBlob(url: string, xhr: () => Xhr): Promise<Blob | undefined> {
+  return new Promise((resolve) => {
+    const request = xhr();
+    request.open('GET', url);
+    request.responseType = 'blob';
+    request.onload = () => resolve(request.response as Blob);
+    request.onerror = () => resolve(undefined);
+    request.send();
+  });
+}

@@ -4,6 +4,7 @@ import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToHost } from '../shared/host-protocol';
 import { useKeys } from './keys';
+import { packFiles } from './fonts/atlas-pack';
 import { startApp, type AppDeps } from './start';
 import { screenText } from './testing/render';
 
@@ -51,6 +52,18 @@ describe('startApp', () => {
     deps?.prepare(['https://images.metahub.space/a']); // nothing to ready under test
     await deps?.fetch('http://x/');
     expect(s.fetch).toHaveBeenCalledWith('http://x/', undefined);
+  });
+
+  it('cuts the atlases from the one file the page read', async () => {
+    const { s, fetch } = scope();
+    const made: string[] = [];
+    vi.stubGlobal('URL', Object.assign(Object.create(URL), { createObjectURL: (blob: Blob) => `blob:${made.push(blob.type)}` }));
+    const json = new TextEncoder().encode('{}');
+    const atlasPack = new Blob([packFiles([['manrope-700.json', json], ['manrope-700.png', Uint8Array.from([1])]])]);
+    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, atlasPack, imagesThroughEngine: true, dev: false }, s, () => <Text>x</Text>, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
+    expect(made).toEqual(expect.arrayContaining(['application/json', 'image/png']));
+    expect(fetch.mock.calls.some(([url]) => String(url).startsWith('blob:'))).toBe(true); // its data read for the tabular twin
+    vi.unstubAllGlobals();
   });
 
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {

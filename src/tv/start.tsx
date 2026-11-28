@@ -13,6 +13,7 @@ import { createFrameProbe } from '../ui/perf/frame-probe';
 import { createStartup } from '../shared/startup';
 import { registerFonts, type MakeFace } from './fonts';
 import { tabularAtlasUrl } from './fonts/tabular';
+import { unpackAtlases } from './fonts/atlas-pack';
 import { TABULAR } from './text';
 import { probeGpu, type StageLike } from './perf/gpu-probe';
 import { watchWorkerTasks, type TaskScope } from './perf/long-tasks';
@@ -125,25 +126,27 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     probeGpu((renderer as unknown as { stage: StageLike }).stage, engine.log, now);
     probeStage((renderer as unknown as { stage: Partial<ProbedStage> }).stage, engine.log, now);
   }
+  // The atlases, cut from the one file the page read (fonts/atlas-pack.ts), or as the page listed them.
+  const atlases = init.atlasPack ? await unpackAtlases(init.atlasPack, (blob) => URL.createObjectURL(blob)) : init.atlases;
   // The faces drawn on a canvas register while the atlases load: neither waits for the other.
   const registered = registerFonts(scope.fonts, init.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES).then(() => startup.mark('fonts'));
   const canvasFonts = Object.entries(init.fonts).map(([fontFamily, fontUrl]) => ({ fontFamily, fontUrl, metrics: FONT_METRICS[fontFamily] }));
   // Single-channel distance fields (scripts/sdf), drawn by Lightning's SDF text engine.
-  const faces = SDF_FACES.filter((face) => init.atlases[`${face.file}.png`] && init.atlases[`${face.file}.json`]);
-  const atlasFont = (face: SdfFace) => ({ type: 'ssdf', fontFamily: face.name, atlasUrl: init.atlases[`${face.file}.png`], atlasDataUrl: init.atlases[`${face.file}.json`], metrics: FONT_METRICS[face.family] });
+  const faces = SDF_FACES.filter((face) => atlases[`${face.file}.png`] && atlases[`${face.file}.json`]);
+  const atlasFont = (face: SdfFace) => ({ type: 'ssdf', fontFamily: face.name, atlasUrl: atlases[`${face.file}.png`], atlasDataUrl: atlases[`${face.file}.json`], metrics: FONT_METRICS[face.family] });
   // Where figures line up, digits come from a face's tabular twin: the same atlas, re-spaced (fonts/tabular.ts).
   const tabular = new Set(Object.values(TYPE).filter((type) => 'tabular' in type).map((type) => sdfFace(type).name));
   const withTwins = async (some: SdfFace[]) => {
     const twins = await Promise.all(
       some
         .filter((face) => tabular.has(face.name))
-        .map(async (face) => ({ ...atlasFont(face), fontFamily: face.name + TABULAR, atlasDataUrl: await tabularAtlasUrl(init.atlases[`${face.file}.json`] as string, FONT_TABULAR[face.family] as number, fetch, (blob) => URL.createObjectURL(blob)) })),
+        .map(async (face) => ({ ...atlasFont(face), fontFamily: face.name + TABULAR, atlasDataUrl: await tabularAtlasUrl(atlases[`${face.file}.json`] as string, FONT_TABULAR[face.family] as number, fetch, (blob) => URL.createObjectURL(blob)) })),
     );
     return [...some.map(atlasFont), ...twins];
   };
   // Home's faces first; the rest once Home is up (isLaterFace).
-  const atlases = withTwins(faces.filter((face) => !isLaterFace(face))).then((fonts) => loadFonts([...canvasFonts, ...fonts] as never));
-  await Promise.all([registered, atlases.then(() => startup.mark('atlases'))]);
+  const firstFaces = withTwins(faces.filter((face) => !isLaterFace(face))).then((fonts) => loadFonts([...canvasFonts, ...fonts] as never));
+  await Promise.all([registered, firstFaces.then(() => startup.mark('atlases'))]);
   let laterFaces = false;
   const loadLaterFaces = () => {
     if (laterFaces) return;
