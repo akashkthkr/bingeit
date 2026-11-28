@@ -49,10 +49,12 @@ export interface Booted {
   pageMay: Promise<void>;
   /** When Home was shown, on the page's clock, should it have been before the app's script took over. */
   revealedAt(): number | undefined;
+  /** When (page's clock) the loader started, and had the worker made: development builds time starting. */
+  times: { began: number; made: number };
 }
 
 export interface BootWindow {
-  document: { getElementById(id: string): unknown; addEventListener(type: string, listener: (event: Event) => void): void; removeEventListener(type: string, listener: (event: Event) => void): void };
+  document: { readyState?: string; getElementById(id: string): unknown; addEventListener(type: string, listener: (event: Event) => void): void; removeEventListener(type: string, listener: (event: Event) => void): void };
   localStorage: Storage;
   innerWidth: number;
   innerHeight: number;
@@ -96,8 +98,13 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
   // The worker's script first: the pack (8.6 MB) took the page's thread ~0.4 s as it came in, which held
   // the worker back when read alongside. The fonts and the pack are read while the worker starts: it gets
   // the canvas at once, and them when they are read (InitMessage.assetsFollow).
+  const began = win.performance.now();
   const worker = await workerFrom(files.worker, win);
+  const made = win.performance.now();
   const assets = Promise.all([fontUrls(files.fonts, xhr, (blob) => win.URL.createObjectURL(blob)), readBlob(files.pack, xhr)]);
+  // Started from the top of the page (scripts/boot-splash.mjs), it is made while the page is still being
+  // read: the canvas is handed over once the page has it.
+  if (win.document.readyState === 'loading') await new Promise<void>((resolve) => win.document.addEventListener('DOMContentLoaded', () => resolve()));
   const canvas = win.document.getElementById('screen') as { transferControlToOffscreen(): OffscreenCanvas; style: { visibility: string } };
   // Home is shown from here the moment the worker has it ready, and the remote goes to it, before the app's
   // script is read (that script then takes over: host.ts). Waiting for it, Home waited for the page's script.
@@ -161,5 +168,6 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     },
     pageMay,
     revealedAt: () => revealedAt,
+    times: { began, made },
   };
 }

@@ -143,6 +143,17 @@ describe('bootstrap', () => {
     expect(booted.revealedAt()).toBeUndefined();
   });
 
+  it('started before the page has been read, hands the canvas over once it has', async () => {
+    const { win, posted, keyListeners } = page();
+    (win.document as { readyState?: string }).readyState = 'loading';
+    const booting = bootstrap(win, { worker: './w.js', fonts: {}, pack: './p', dev: false });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(posted).toEqual([]); // the worker is made; the canvas is not there yet
+    keyListeners.get('DOMContentLoaded')?.(new Event('DOMContentLoaded'));
+    await booting;
+    expect((posted[0]?.message as { type: string }).type).toBe('init');
+  });
+
   it('fails plainly when the worker\'s own file does not read', async () => {
     const { win } = page(['./w.js']);
     await expect(workerFrom('./w.js', win)).rejects.toThrow('the worker\'s script did not load: ./w.js');

@@ -43,8 +43,12 @@ export async function withBootSplash(html, assetsDir, boot = '') {
   // In the WebGL build they are asked for once Home is shown and its first screen has its pictures
   // (bootstrap.ts: `pageMay`): read before, they took the TV's CPU from the worker's own start and Home came
   // ~0.8 s later (measured 2026-11-28); the loader shows Home and hands it the remote meanwhile.
-  const loader = `<script>${boot}requestAnimationFrame(function(){window.bootFrame=performance.now();var load=${load};if(window.bootSurface)window.bootSurface.then(function(b){return b.pageMay}).then(load,load);else setTimeout(load,0);});</script>`;
+  const loader = `<script>requestAnimationFrame(function(){window.bootFrame=performance.now();var load=${load};if(window.bootSurface)window.bootSurface.then(function(b){return b.pageMay}).then(load,load);else setTimeout(load,0);});</script>`;
+  // The worker's start runs first of all, at the top of the page: read at its end, after the styles and the
+  // launch screen, it began ~0.3-0.45 s later on the TV (measured 2026-11-28). It hands the canvas over once
+  // the page has been read (bootstrap.ts).
   return page
+    .replace('<meta charset="utf-8" />', boot ? `<meta charset="utf-8" />\n    <script>${boot}</script>` : '<meta charset="utf-8" />')
     .replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">${splash}</div>`)
     .replace('</body>', `  ${loader}\n  </body>`);
