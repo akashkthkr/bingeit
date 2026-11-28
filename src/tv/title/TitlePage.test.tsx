@@ -100,7 +100,8 @@ describe('a film\'s page on the WebGL screens', () => {
     // The backdrop: eighteen pieces, readied while hidden, shown when the last is there.
     const pieces = nodes((node) => String(node.src ?? '').startsWith('b/1'));
     expect(pieces).toHaveLength(18);
-    expect(prepare).toHaveBeenLastCalledWith(pieces.map((piece) => piece.src));
+    // With them, the small blurred picture the title will start on.
+    expect(prepare).toHaveBeenLastCalledWith([...pieces.map((piece) => piece.src), 'b/1#{"size":[480,270],"blur":1.414}']);
     expect(parent(pieces[0] as ElementNode).alpha).toBe(0);
     pieces.forEach((piece) => sayLoaded(piece, 320, 360));
     await vi.advanceTimersByTimeAsync(700); // they came after the page was made: a fade
@@ -231,8 +232,10 @@ describe('a series\' page on the WebGL screens', () => {
   const detail = detailOf(series, { episodes, year: '2022' });
 
   it('opens on the episode being watched: its season picked, the ones before it watched, how far in on its still', async () => {
-    mount(series, detail, { watching: { playKey: 'tt2:1:2', positionMs: 25, durationMs: 100 } });
+    const { prepare } = mount(series, detail, { watching: { playKey: 'tt2:1:2', positionMs: 25, durationMs: 100 } });
     await vi.advanceTimersByTimeAsync(0);
+    // Its logo is readied at both sizes: each is hidden until its size is known, and a hidden picture loads nothing.
+    expect(prepare.mock.lastCall?.[0]).toEqual(expect.arrayContaining(['l/2#{"fit":[480,100]}', 'l/2#{"fit":[300,64]}']));
     for (const text of ['SERIES', 'Resume', 'Start over', 'Season 1', 'Season 2', 'Specials', 'Episodes ', '· Season 1 · 3 episodes', 'Ep 1.1', 'About 1', '✓ WATCHED', '3 seasons']) expect(screenText()).toContain(text);
     expect(nodes((node) => (node as { text?: string }).text === '✓ WATCHED')).toHaveLength(1);
     // The second episode's still is its own; the others show the title's backdrop. Its bar is a quarter full.

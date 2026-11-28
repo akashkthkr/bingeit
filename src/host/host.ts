@@ -35,8 +35,10 @@ export interface Surface {
   answer(answer?: SheetAnswer): void;
   /** Whether the trailer preview a screen asked for is playing now. */
   previewing(on: boolean): void;
-  /** What has changed in the film a player screen is drawn over. */
+  /** What has changed in the film a player screen is drawn over (or in the trailer, for a trailer's). */
   film(key: string, status: Partial<FilmStatus>): void;
+  /** Something to say over the worker's screens, as one of its own messages. */
+  say(text: string): void;
 }
 
 function snapshot(storage: Storage): Record<string, string> {
@@ -72,6 +74,20 @@ export function startHost(deps: HostDeps): Surface {
     else if (message.value === null) deps.storage.removeItem(message.key);
     else deps.storage.setItem(message.key, message.value);
   });
+  // A screen that leaves the top, or the stack, is told of at the end of the turn: when another of the
+  // worker's takes its place in the same turn (a title starting, then its player), the worker hears of
+  // that one first and never draws a frame of nothing between the two.
+  let leaving = false;
+  const dropped: string[] = [];
+  const later = () => {
+    if (leaving) return;
+    leaving = true;
+    void Promise.resolve().then(() => {
+      leaving = false;
+      if (shown === undefined) tell();
+      for (const key of dropped.splice(0)) deps.worker.postMessage({ type: 'drop', key });
+    });
+  };
   const tell = () => {
     // What the page's screens wrote meanwhile (a title watched, kept or liked) goes with it.
     const items = snapshot(deps.storage);
@@ -90,15 +106,19 @@ export function startHost(deps: HostDeps): Surface {
       if (!shown || screenId(shown) !== screenId(screen)) return;
       shown = undefined;
       keys = false;
-      tell();
+      later();
     },
     on(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    drop: (key) => deps.worker.postMessage({ type: 'drop', key }),
+    drop(key) {
+      dropped.push(key);
+      later();
+    },
     answer: (answer) => deps.worker.postMessage({ type: 'answer', ...(answer ? { answer } : {}) }),
     previewing: (on) => deps.worker.postMessage({ type: 'previewing', on }),
     film: (key, status) => deps.worker.postMessage({ type: 'film', key, status }),
+    say: (text) => deps.worker.postMessage({ type: 'say', text }),
   };
 }

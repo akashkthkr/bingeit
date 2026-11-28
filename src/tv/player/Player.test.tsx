@@ -67,8 +67,8 @@ function mount(over: Partial<PlayerProps> = {}, first: Partial<FilmStatus> = ROL
 const parent = (node: ElementNode, up = 1): ElementNode => (up === 0 ? node : parent(node.parent as ElementNode, up - 1));
 const texts = (text: string) => nodes((node) => (node as { text?: string }).text === text);
 const coloured = (color: number) => nodes((node) => node.color === color);
-/** The bars: everything that fades with them. */
-const overlay = () => parent(textNode('Dune'));
+/** The bars: everything that fades with them. (Until the picture moves, the name is also in the art under them.) */
+const overlay = () => parent(texts('Dune').at(-1) as ElementNode);
 const asks = (asked: FilmAsk[], what: FilmAsk['do']) => asked.filter((ask) => ask.do === what);
 /** Whether anything drawn now says this (what has gone leaves the page a moment later than the screen). */
 const says = (part: string) => nodes((node) => String((node as { text?: string }).text ?? '').includes(part)).length > 0;
@@ -211,6 +211,44 @@ describe('the player\'s interface on the WebGL screens', () => {
   it('puts the episode\'s line under the name when the title has no logo', () => {
     mount({ subtitle: 'S1:E2 · Ep 2' });
     expect(textNode('S1:E2 · Ep 2').y).toBe(lineY(TYPE.playerEpisode, 64 + 55 + 12));
+  });
+
+  it('stands the title\'s art in the film\'s place until the picture moves: the picture the title started on', () => {
+    const prepare = vi.fn();
+    const { say } = mount({ logo: 'l/1', subtitle: 'S1:E2 · Ep 2', backdrop: 'b/1', prepare }, {});
+    const soft = 'b/1#{"size":[480,270],"blur":1.414}';
+    const art = () => nodes((node) => node.src === soft);
+    expect(prepare).toHaveBeenCalledWith([soft]);
+    expect([art()[0]?.x, art()[0]?.y, art()[0]?.w, art()[0]?.color]).toEqual([-48, -27, 2016, COLOR.startDim]);
+    // Under the logo (until it is there, the room it may take: 100, a hair less) and the episode's line.
+    const top = 210 + 100 - 1 / 64 + 14 + 61 + 18;
+    expect(textNode('Starting playback…')).toMatchObject({ x: 120, y: lineY(TYPE.startStatus, top), color: COLOR.text });
+    expect(says('peers')).toBe(false); // the engine has said nothing yet
+    say({ swarm });
+    expect(textNode('4 peers · 3.0 MB/s')).toMatchObject({ y: lineY(TYPE.startStatus, top + 38 + 18), color: COLOR.muted });
+    say({ started: true, playing: true, duration: 600_000 });
+    expect(says('Starting playback…')).toBe(true); // open, not moving yet
+    say({ rolling: true, position: 0 });
+    expect([says('Starting playback…'), art().length]).toEqual([false, 0]);
+  });
+
+  it('says why a film cannot be played, in the middle of a dark ground, instead of the art', async () => {
+    const { say, press, onClose } = mount({}, {});
+    const why = 'The stream could not be opened';
+    say({ error: why });
+    expect(says('Starting playback…')).toBe(false);
+    const ground = coloured(COLOR.errorGround)[0] as ElementNode;
+    expect([ground.w, ground.h]).toEqual([1920, 1080]);
+    // A column centred down the screen: a 77 unit title, 20 and 12, the reason's 44, 12, and 44 more.
+    expect(textNode('This video can\'t be played')).toMatchObject({ x: 160, y: lineY(TYPE.errorTitle, 435.5), color: COLOR.text });
+    expect(textNode(why)).toMatchObject({ x: 160, y: lineY(TYPE.message, 435.5 + 109), color: COLOR.muted });
+    expect(textNode('Press Back to return.').y).toBe(lineY(TYPE.message, 435.5 + 109 + 56));
+    await vi.advanceTimersByTimeAsync(600);
+    sayLoaded(textNode(why), 1600, 88); // a reason of two lines: the column is a line taller
+    expect(textNode('This video can\'t be played').y).toBe(lineY(TYPE.errorTitle, 413.5));
+    expect(textNode('Press Back to return.').y).toBe(lineY(TYPE.message, 413.5 + 109 + 88 + 12));
+    press(BACK);
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('says that the film waits for more of itself, with what the engine is doing once it has said', () => {

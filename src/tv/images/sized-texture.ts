@@ -4,6 +4,7 @@
 // anything moves, so the pieces spread over frames. All of it runs on the image thread (decoder-thread.ts);
 // an image is decoded once and every size and piece is cut from that.
 import { ImageTexture } from '@solidtv/renderer';
+import { blurred } from './blur';
 import { readHint } from './hint';
 
 export interface Decoder {
@@ -34,7 +35,7 @@ function lru<T>(keep: number, drop: (value: T) => void = () => {}) {
   };
 }
 
-export function createImageLoader(decoder: Decoder, later: (f: () => void, ms: number) => unknown = setTimeout) {
+export function createImageLoader(decoder: Decoder, later: (f: () => void, ms: number) => unknown = setTimeout, blur: (image: ImageBitmap, sigma: number) => ImageBitmap = blurred) {
   const files = lru<Promise<Blob>>(KEEP_FILES);
   const decoded = lru<Promise<ImageBitmap>>(KEEP_DECODED, (old) => void old.then((bitmap) => later(() => bitmap.close(), RELEASE_MS), () => {}));
   return async (src: string): Promise<{ data: ImageBitmap; premultiplyAlpha: boolean }> => {
@@ -42,7 +43,7 @@ export function createImageLoader(decoder: Decoder, later: (f: () => void, ms: n
     const blob = await files(url, () => decoder.fetch(url));
     const options: ImageBitmapOptions = { premultiplyAlpha: blob.type.includes('png') ? 'premultiply' : 'none', colorSpaceConversion: 'none', imageOrientation: 'none' };
     // Without a hint, the image as it is (posters). With one, every size and piece is cut from one decode.
-    if (!hint.size && !hint.fit && !hint.crop) return { data: await decoder.decode(blob, undefined, options), premultiplyAlpha: false };
+    if (!hint.size && !hint.fit && !hint.crop && !hint.blur) return { data: await decoder.decode(blob, undefined, options), premultiplyAlpha: false };
     const whole = await decoded(url, () => decoder.decode(blob, undefined, options));
     const [cx, cy, cw, ch] = hint.crop ?? [0, 0, 1, 1];
     const crop: [number, number, number, number] = [Math.round(cx * whole.width), Math.round(cy * whole.height), Math.round(cw * whole.width), Math.round(ch * whole.height)];
@@ -52,7 +53,9 @@ export function createImageLoader(decoder: Decoder, later: (f: () => void, ms: n
       [w, h] = [Math.max(1, Math.round(crop[2] * scale)), Math.max(1, Math.round(crop[3] * scale))];
     }
     const sized: ImageBitmapOptions = w === crop[2] && h === crop[3] ? {} : { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' };
-    return { data: await decoder.decode(whole, crop, sized), premultiplyAlpha: false };
+    const cut = await decoder.decode(whole, crop, sized);
+    // Blurred here, once, at the size it was asked for (blur.ts): never on the thread that draws.
+    return { data: hint.blur ? blur(cut, hint.blur) : cut, premultiplyAlpha: false };
   };
 }
 

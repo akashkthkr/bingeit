@@ -13,7 +13,7 @@ import { Paragraph } from '../Paragraph';
 import { sized } from '../sized';
 import { lineY, linesOf, normalLineHeight, textStyle } from '../text';
 import { playMark } from './drawn';
-import { NAME_LINE, infoLayout, logoBox } from './layout';
+import { NAME_LINE, infoLayout } from './layout';
 
 /** A button grows a little when focused (the CSS: scale 1.05 over 120 ms). */
 const GROW = { scale: 1.05, duration: 120 };
@@ -44,7 +44,7 @@ export function Info(props: InfoProps) {
     if (props.title.cast.length) lines.push({ strong: 'Starring', names: props.title.cast.slice(0, 3).join(', ') });
     return lines;
   });
-  const at = createMemo(() => infoLayout({ logoHeight: props.title.logo ? logoBox(logoHeight(), SIZE.heroLogoMaxHeight) : undefined, nameLines: nameLines(), descLines: props.title.description ? descLines() : 0, peopleLines: people().length }));
+  const at = createMemo(() => infoLayout({ logoHeight: props.title.logo ? logoHeight() : undefined, nameLines: nameLines(), descLines: props.title.description ? descLines() : 0, peopleLines: people().length }));
   const logoLoaded = sized((w, h) => {
     setLogoHeight(h);
     setLogoWidth(w);

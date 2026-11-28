@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KBD_HEIGHT, barLayout, bubbleLayout, bufferingLayout, cueBottom, cueLayout, episodeTextLines, episodesLayout, nextLayout, stripLayout, tint } from './layout';
+import { KBD_HEIGHT, barLayout, bubbleLayout, bufferingLayout, cardLayout, cueBottom, cueLayout, episodeTextLines, episodesLayout, nextLayout, stripLayout, tint } from './layout';
 
 // The numbers here are worked out by hand from the stylesheet (src/ui/styles.css, from "Player" on).
 describe('where the player\'s parts sit', () => {
@@ -24,6 +24,13 @@ describe('where the player\'s parts sit', () => {
   it('centres the buffering card, taller once the engine has something to say', () => {
     expect(bufferingLayout(false)).toEqual({ x: 536, w: 848, top: 414.5, height: 251, spinner: 450.5, title: 546.5, live: 599.5, note: 599.5 });
     expect(bufferingLayout(true)).toMatchObject({ top: 393.5, height: 293, live: 578.5, note: 620.5 });
+  });
+
+  it('centres a card of any make: with no spinner and no line under its title, only its padding and the title', () => {
+    // 36 + a 41 unit line + 36; with a spinner 76 and 20 more; each line under the title 12 and 30.
+    expect(cardLayout(false, 0)).toEqual({ x: 536, w: 848, top: 483.5, height: 113, spinner: 519.5, title: 519.5, first: 572.5, line: 42 });
+    expect(cardLayout(true, 0)).toMatchObject({ top: 435.5, height: 209, title: 567.5 });
+    expect(cardLayout(false, 1)).toMatchObject({ top: 462.5, height: 155, title: 498.5, first: 551.5 });
   });
 
   it('builds the next-episode card up from 120 units over the foot', () => {

@@ -191,10 +191,12 @@ whatever draws it: a key between rows making nodes (10-83 ms), the tree update a
 ## The app in two halves (since 2026-11-27)
 
 The page is no longer a thin host. It decides which screen is on top (its stack of screens) and still
-draws the ones not yet moved: the full trailer, the film itself and what stands in its place while it
-starts, its own screens' messages, the launch screen. Under it lies the canvas, on which the worker draws
-the tabs under their top bar (Search among them), each title's page, each person's titles and the player's
-interface over the film (see "The player", below), one more screen at each step of the migration.
+draws what cannot or must not leave it: the film itself and the trailer's YouTube player, the launch screen
+(up before the worker has started) and the message that the engine did not start (nothing else can be
+counted on then). Under it lies the canvas, on which the worker draws the tabs under their top bar (Search
+among them), each title's page, each person's titles, a title starting, the player's interface over the
+film (see "The player", below), the full trailer's over its video, and the plain message that something
+went wrong (see "Starting, the trailer and the messages").
 
 - **Who has the remote:** the page, except while focus is in a screen the worker draws: then the page
   forwards every key (`startHost`). The worker tells the page when a title is chosen.
@@ -250,7 +252,7 @@ What it took, and holds for every screen to come:
   rule above, so a button's label can sit a row higher in its box than in the next title's. A screen with
   such a block lays its parts out from one running, fractional position (`src/tv/title/layout.ts`), not
   with the binding's flex.
-- **A logo held to its box's height is a hair short of it** in the page's layout (63.98 of 64: the width is
+- **A logo held to its box's height in a flex row is a hair short of it** (63.98 of 64: the width is
   worked out, cut to a 64th, and the height worked back). What is centred on it lands a row higher.
 - **A box left to the binding is cut from its parent's as first placed**, and the renderer skips whatever
   box lies outside the screen: a column that slides up needs its width and height stated, or it vanishes.
@@ -312,9 +314,11 @@ How the two halves talk (`src/shared/host-protocol.ts`):
   catalogue, tells the engine where a skip is heading straight from the worker, and offers the versions
   through `ask(sheet)` with `overVideo`. Play, pause and a subtitle choice show at once in the worker; the
   page's word follows.
-- **What the page still draws for the player:** what stands in place of the film, not over it. The title's
-  art until the picture moves (the same picture as the Starting screen before it, which is the page's too)
-  and the card saying why a film cannot be played. Both go to the worker with the Starting screen.
+- **What stands in the film's place is the worker's too** (`Opening` and `PlayerError` in
+  `src/tv/player/Player.tsx`): the title's art until the picture moves (the very picture the Starting screen
+  showed before it: the same texture, so nothing changes on screen as the player takes over) and the card
+  saying why a film cannot be played. The worker knows `rolling` and `error` from the film's status. The
+  page draws nothing for the player.
 - **Keys.** The worker has the remote while the player is on top, also keys that are no action of the app's
   (`useAllKeys`): any key brings the bars back.
 
@@ -328,6 +332,38 @@ What the drawing took, beyond the rules above:
 - **A selector that reaches further than it reads:** `.next-card div` is also the keys' line inside the
   card, which so has the card's padding twice. Each block's place is worked out in `layout.ts`, with the
   numbers checked by hand in `layout.test.ts`.
+
+## Starting, the trailer and the messages
+
+The last screens the page drew are worker screens, stacked like a title's page (`StartingScreen`,
+`TrailerScreen`, `ProblemScreen` in `src/shared/host-protocol.ts`).
+
+- **While a title starts** (`src/tv/starting`, logic shared with the DOM screen in
+  `src/ui/screens/starting-state.ts`). Whoever draws it asks the engine how the start goes: in the WebGL
+  build that is the worker (`deps.engine.status`, twice a second), and nothing of it crosses to the page.
+  The page starts the title (`play`, `race`) and hears one thing back: `{ type: 'started', id, release,
+  fileIndex }`, or `back` when the viewer gives up.
+- **Its backdrop is blurred once, small, on the image thread** (`src/tv/starting/backdrop.ts`,
+  `src/tv/images/blur.ts`; the hint `blur=` in an image's address). The CSS's `blur(6px) brightness(0.4)`
+  then `scale(1.05)`: the catalogue's 480x270 backdrop is blurred by 1.414 of its pixels through a 2D
+  canvas' filter, uploaded once (it counts as a small upload), drawn stretched by 4 x 1.05 about the
+  screen's middle and darkened by the node's tint (102/255). A title's page readies it with its own
+  backdrop, so Play opens on it. Where the canvas has no filter the picture is only darkened.
+- **The full trailer** (`src/tv/trailer`, logic shared with the DOM screen in
+  `src/ui/title/trailer-state.ts`). The YouTube player stays an iframe on the page, and it is the one kept
+  for previews: no second player is made (making one blocks the TV's page for about a second). While the
+  trailer's screen is up, `PreviewLayer` lends the player to `TrailerHost` (`src/ui/gl`): its video is
+  loaded "whole" (the engine's trailer page then plays it to its end instead of looping it), under the
+  canvas over the whole screen. To the worker the trailer is a film as any other: `TrailerHost` makes a
+  `PageFilm` of it, `forwardFilm` tells the worker what changes and the worker's `createRemoteFilm` stands
+  in for it, with the same messages and the same economy (nothing sent while the controls are hidden). The
+  interface is the player's pieces (`src/tv/player/parts.tsx`). Its Play button asks `{ do: 'title' }`.
+- **A plain message** (`src/tv/Problem.tsx`): OK or Back sends `back`.
+- **What the page has to say** over a worker screen (an episode nobody shares) goes to the worker as
+  `{ type: 'say', text }` and shows as its own messages do.
+- **No frame of nothing between two worker screens.** The page tells of a screen that leaves the top, or
+  the stack, at the end of the turn (`startHost`): when another takes its place in the same turn, the
+  worker hears of that one first.
 
 ## Risks and how we check them
 

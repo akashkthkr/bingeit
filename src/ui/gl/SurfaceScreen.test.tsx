@@ -18,6 +18,7 @@ function surface() {
     drop: (key) => void calls.push(`drop ${key}`),
     previewing: () => {},
     film: () => {},
+    say: () => {},
     on: (l) => ((listener = l), () => void calls.push('stopped')),
     answer: (answer) => void calls.push(`answer ${JSON.stringify(answer)}`),
   };
@@ -130,12 +131,30 @@ describe('SurfaceScreen', () => {
     expect(calls.slice(-3)).toEqual(['stopped', 'hide player-1', 'drop player-1']);
   });
 
+  it('for a title starting: passes on the torrent that will play, and Back; then drops it', () => {
+    const { it: s, calls, say } = surface();
+    const onStarted = vi.fn();
+    const onBack = vi.fn();
+    const { unmount } = render(() => (
+      <KeysActive.Provider value={() => true}>
+        <SurfaceScreen screen={{ kind: 'starting', key: 'starting-1', title: 'Dune' }} surface={s} onStarted={onStarted} onBack={onBack} />
+      </KeysActive.Provider>
+    ));
+    expect(calls).toEqual(['show starting-1 true']);
+    say({ type: 'started', id: 'abc', release: 'Dune.2021', fileIndex: 3 });
+    expect(onStarted).toHaveBeenCalledWith('abc', 'Dune.2021', 3);
+    say({ type: 'back' });
+    expect(onBack).toHaveBeenCalled();
+    unmount();
+    expect(calls.slice(-3)).toEqual(['stopped', 'hide starting-1', 'drop starting-1']);
+  });
+
   it('for a screen that hears of nothing but titles opened: ignores the rest', () => {
     const { it: s, say } = surface();
     const onOpen = vi.fn();
     render(() => <SurfaceScreen screen={tabs} surface={s} onOpen={onOpen} />);
     const card = { id: 'tt1', kind: 'movie' as const, name: 'Dune' };
-    for (const event of [{ type: 'resume', card }, { type: 'ready' }, { type: 'back' }, { type: 'person', person: { name: 'Zendaya', role: 'Actor' } }, { type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [] }, playLabel: 'Play' }] as SurfaceEvent[]) say(event);
+    for (const event of [{ type: 'resume', card }, { type: 'ready' }, { type: 'back' }, { type: 'person', person: { name: 'Zendaya', role: 'Actor' } }, { type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [] }, playLabel: 'Play' }, { type: 'started', id: 'abc', release: undefined, fileIndex: 0 }, { type: 'film', ask: { do: 'close' } }] as SurfaceEvent[]) say(event);
     say({ type: 'play', request: { card, playKey: 'tt1', title: 'Dune', magnet: 'm', release: 'r', subtitles: { kind: 'movie', id: 'tt1' } } });
     say({ type: 'open', card });
     expect(onOpen).toHaveBeenCalledWith(card);

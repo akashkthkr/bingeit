@@ -16,6 +16,7 @@ import { Strip } from '../home/Strip';
 import type { Hint } from '../images/hint';
 import { useKeys } from '../keys';
 import { sized } from '../sized';
+import { softBackdrop } from '../starting/backdrop';
 import { lineY, normalLineHeight, textStyle } from '../text';
 import { Info } from './Info';
 import { logoBox } from './layout';
@@ -121,8 +122,11 @@ export function TitlePage(props: TitlePageProps) {
   const warm = held.length > 0 && held.every((src) => props.prepare?.ready?.(src));
   const art = createArt(PIECES.length, undefined, warm);
   const images = createMemo(() => backdropImages(title().background, props.image));
-  // Hidden until every piece is there, and a hidden node loads nothing of its own.
-  createEffect(() => props.prepare?.(images()));
+  // Hidden until every piece is there, and a hidden node loads nothing of its own. With them, the small
+  // blurred picture the title starts on (starting/backdrop.ts): Play then opens on it, not on a fade.
+  // And its logo at both sizes: each is hidden until its size is known, and would never load of its own.
+  const logos = () => (title().logo ? [props.image(title().logo as string, { fit: [SIZE.heroLogoMaxWidth, SIZE.heroLogoMaxHeight] }), props.image(title().logo as string, { fit: [SIZE.compactLogoMaxWidth, SIZE.compactLogoMaxHeight] })] : []);
+  createEffect(() => props.prepare?.([...images(), ...logos(), ...[softBackdrop(title().background, props.image)].filter((src): src is string => src !== undefined)]));
   /** The backdrop gives way to the trailer playing under the canvas. */
   const behind = () => props.previewing() && state.backdropTrailer();
   // The compact header's logo or name, at its size once drawn: the year sits beside it, centred on it.

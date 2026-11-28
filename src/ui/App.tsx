@@ -29,8 +29,9 @@ import type { TabId } from './shell/Nav';
 import { Shell } from './shell/Shell';
 import type { Surface } from '../host/host';
 import { PlayerHost } from './gl/PlayerHost';
-import { PreviewLayer } from './gl/PreviewLayer';
+import { PreviewLayer, type WholeTrailer } from './gl/PreviewLayer';
 import { SurfaceScreen } from './gl/SurfaceScreen';
+import { TrailerHost } from './gl/TrailerHost';
 import { Splash } from './shell/Splash';
 import { Toast, createToasts } from './shell/Toast';
 
@@ -42,6 +43,9 @@ export const SPLASH_MS = 1600;
 /** The launch screen never stays longer than this for Home's lists. */
 export const SPLASH_MAX_MS = 6000;
 const FADE_MS = 500;
+const LAST_PLAYED = 'Last played';
+/** A version's own label, without the "Last played" it races under when it is the one played last time. */
+const ownLabel = (label: string): string => label.replace(new RegExp(`^(?:${LAST_PLAYED}(?: · )?)+`), '');
 const TAB_KIND: Partial<Record<TabId, Kind>> = { movies: 'movie', tv: 'series', anime: 'anime' };
 
 export { badgeTarget } from './browse/describe';
@@ -79,6 +83,10 @@ export function App(props: AppProps) {
   // Screens stack up; the ones below stay mounted so Back returns to where you were.
   const [stack, setStack] = createSignal<Entry[]>([{ kind: 'shell' }]);
   const toasts = createToasts();
+  /** A message from the page's own doings: in the WebGL build the worker draws it, as it does its own. */
+  const say = (text: string) => (props.surface ? props.surface.say(text) : toasts.show(text));
+  // The WebGL build: the full trailer, while its screen is up, plays in the player kept for previews.
+  const [wholeTrailer, setWholeTrailer] = createSignal<WholeTrailer | undefined>(undefined);
   // The launch screen: at least SPLASH_MS, until the engine answers and until Home has its first row to
   // show (or SPLASH_MAX_MS, should the lists not come); then a fade; then gone. Home filling in piece by
   // piece is not seen.
@@ -201,7 +209,9 @@ export function App(props: AppProps) {
     if (!last || !request.candidates) return request;
     const hash = (magnet: string) => /btih:([0-9a-f]+)/i.exec(magnet)?.[1]?.toLowerCase();
     const others = request.candidates.filter((c) => hash(c.magnet) !== hash(last.magnet));
-    const preferred = { magnet: last.magnet, bitrateBps: 0, height: last.height ?? 0, label: `Last played${last.label ? ` · ${last.label}` : ''}`, preferred: true, ...(last.fileIndex === undefined ? {} : { fileIndex: last.fileIndex }) };
+    // Its own label, should one saved earlier still carry the words (they were once saved with it, and stacked up).
+    const was = ownLabel(last.label ?? '');
+    const preferred = { magnet: last.magnet, bitrateBps: 0, height: last.height ?? 0, label: `${LAST_PLAYED}${was ? ` · ${was}` : ''}`, preferred: true, ...(last.fileIndex === undefined ? {} : { fileIndex: last.fileIndex }) };
     return { ...request, candidates: [preferred, ...others] };
   }
 
@@ -238,7 +248,8 @@ export function App(props: AppProps) {
       magnet: won?.magnet ?? request.magnet,
       release: release ?? request.release,
       fileIndex,
-      ...(won ? { height: won.height, label: won.label } : {}),
+      // The version's own label is what is remembered: not the "Last played" it raced under.
+      ...(won ? { height: won.height, label: won.preferred ? ownLabel(won.label) : won.label } : {}),
     };
   }
 
@@ -260,9 +271,9 @@ export function App(props: AppProps) {
       (list) => {
         const next = bestRequest(basics(request), list, episode, { bandwidthBps: bandwidth() });
         if (next) play(next, true);
-        else toasts.show(`Nobody is sharing S${episode.season}:E${episode.episode} right now`);
+        else say(`Nobody is sharing S${episode.season}:E${episode.episode} right now`);
       },
-      () => toasts.show('Could not look up that episode. Check the TV\'s connection.'),
+      () => say('Could not look up that episode. Check the TV\'s connection.'),
     );
   }
 
@@ -282,9 +293,9 @@ export function App(props: AppProps) {
       (list) => {
         const best = bestRequest(basics(request), list, episode, options);
         if (best) play(best, true);
-        else toasts.show('Nobody is sharing another version right now');
+        else say('Nobody is sharing another version right now');
       },
-      () => toasts.show('Could not look up versions. Check the TV\'s connection.'),
+      () => say('Could not look up versions. Check the TV\'s connection.'),
     );
   }
 
@@ -299,6 +310,9 @@ export function App(props: AppProps) {
   let titles = 0;
   let people = 0;
   let films = 0;
+  let starts = 0;
+  let trailersShown = 0;
+  let problems = 0;
 
   function screen(entry: Entry): JSX.Element {
     switch (entry.kind) {
@@ -348,20 +362,44 @@ export function App(props: AppProps) {
           return <SurfaceScreen screen={personScreen} surface={props.surface} onOpen={(card) => push({ kind: 'detail', card })} onBack={pop} />;
         }
         return <PersonPage catalog={props.catalog} person={entry.person} onOpen={(card) => push({ kind: 'detail', card })} onBack={pop} />;
-      case 'trailer':
+      case 'trailer': {
+        const playTitle = () => {
+          pop();
+          entry.play();
+        };
+        // The WebGL build: the worker draws the trailer's interface over the kept player, which stays the
+        // page's, under the canvas.
+        if (props.surface) {
+          const trailerScreen = { kind: 'trailer' as const, key: `trailer-${++trailersShown}`, name: entry.title.name, logo: entry.title.logo, playLabel: entry.playLabel };
+          return <TrailerHost surface={props.surface} screen={trailerScreen} title={entry.title} stage={setWholeTrailer} onPlay={playTitle} onBack={pop} />;
+        }
         return (
           <TrailerPage
             title={entry.title}
             engine={ENGINE}
             playLabel={entry.playLabel}
-            onPlay={() => {
-              pop();
-              entry.play();
-            }}
+            onPlay={playTitle}
             onBack={pop}
           />
         );
-      case 'starting':
+      }
+      case 'starting': {
+        const ready = (id: string, release: string | undefined, fileIndex: number) => replaceTop({ kind: 'playing', request: winner(entry.request, id, release, fileIndex), url: props.engine.streamUrl(id) });
+        // The WebGL build: the worker draws it, and asks the engine how the start goes; the page hears
+        // when the film can play.
+        if (props.surface) {
+          const startingScreen = {
+            kind: 'starting' as const,
+            key: `starting-${++starts}`,
+            title: entry.request.card.name,
+            logo: entry.request.card.logo,
+            subtitle: entry.request.episodeTitle,
+            backdrop: entry.request.card.background,
+            resumeAtMs: startAt(entry.request),
+            label: entry.request.candidates ? undefined : entry.request.label,
+          };
+          return <SurfaceScreen screen={startingScreen} surface={props.surface} onStarted={ready} onBack={stopPlaying} />;
+        }
         return (
           <Starting
             engine={props.engine}
@@ -371,10 +409,11 @@ export function App(props: AppProps) {
             backdrop={entry.request.card.background}
             resumeAtMs={startAt(entry.request)}
             label={entry.request.candidates ? undefined : entry.request.label}
-            onReady={(id, release, fileIndex) => replaceTop({ kind: 'playing', request: winner(entry.request, id, release, fileIndex), url: props.engine.streamUrl(id) })}
+            onReady={ready}
             onCancel={stopPlaying}
           />
         );
+      }
       case 'playing': {
         // The video plane sits behind the page: let it show through.
         document.body.classList.add('playing');
@@ -427,6 +466,12 @@ export function App(props: AppProps) {
         );
       }
       case 'problem':
+        // The WebGL build: the worker draws the message too; OK or Back there comes back here.
+        if (props.surface) {
+          // Made once, as the others are: a prop is worked out anew each time it is read.
+          const problemScreen = { kind: 'problem' as const, key: `problem-${++problems}`, message: entry.message };
+          return <SurfaceScreen screen={problemScreen} surface={props.surface} onBack={pop} />;
+        }
         return <ProblemScreen message={entry.message} onBack={pop} />;
     }
   }
@@ -444,7 +489,7 @@ export function App(props: AppProps) {
         </Match>
         <Match when={!health.loading}>
           {/* The WebGL build: trailer previews play in one kept player, over or under what the worker draws. */}
-          <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} />}</Show>
+          <Show when={props.surface}>{(surface) => <PreviewLayer surface={surface()} engine={ENGINE} whole={wholeTrailer} />}</Show>
           <For each={stack()}>
             {(entry, i) => {
               const top = () => i() === stack().length - 1 && splash() !== 'on';

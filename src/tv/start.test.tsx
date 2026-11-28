@@ -28,10 +28,11 @@ describe('startApp', () => {
       deps = d;
       useKeys((action) => heard.push(action));
       return <Text>Hello from the worker</Text>;
-    }, { shown, stacked: () => [], film: () => ({}), previewing: () => false, stored, request });
+    }, { shown, stacked: () => [], film: () => ({}), previewing: () => false, said: () => ({ text: 'Hello' }), stored, request });
     expect(screenText()).toContain('Hello from the worker');
     expect(deps?.storage().getItem('a')).toBe('1');
     expect(deps?.film('player-1')).toEqual({}); // what the page says of a film reaches the screens
+    expect(deps?.said()).toEqual({ text: 'Hello' }); // and what it has to say over them
     deps?.storage().setItem('b', '2');
     deps?.send({ type: 'ready' });
     expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'ready' }]);
@@ -53,7 +54,7 @@ describe('startApp', () => {
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
     const { frames, fetch, s } = scope();
     let clock = 0;
-    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true }, s, () => <Text>x</Text>, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, stored: () => undefined, request: () => Promise.resolve(undefined) }, () => clock);
+    const keys = await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, fonts: {}, atlases: {}, imagesThroughEngine: true, dev: true }, s, () => <Text>x</Text>, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) }, () => clock);
     keys.press(39, false);
     while (!fetch.mock.calls.some(([url]) => String(url).endsWith('/api/log'))) {
       clock += 16;

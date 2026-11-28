@@ -136,6 +136,17 @@ describe('trailer page', () => {
     vi.advanceTimersByTime(500);
     expect(b.posted[b.posted.length - 1]).toEqual({ source: 'bingeit-trailer', id: 'yt8', state: 'hidden' });
     expect(b.player.seekTo).toHaveBeenCalledWith(0, true);
+    // The full trailer in the same player: it plays to its end, neither hidden nor sent back.
+    b.player.seekTo.mockClear();
+    b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt8', whole: true });
+    vi.advanceTimersByTime(500);
+    expect(b.posted[b.posted.length - 1]).toEqual({ source: 'bingeit-trailer', id: 'yt8', state: 'time', time: 118.5, duration: 120, playing: false });
+    expect(b.player.seekTo).not.toHaveBeenCalled();
+    b.config().events.onStateChange?.({ data: 0 });
+    expect(b.posted[b.posted.length - 1]).toEqual({ source: 'bingeit-trailer', id: 'yt8', state: 'ended' });
+    b.send({ target: 'bingeit-trailer', cmd: 'load', id: 'yt9' }); // a preview again: it loops
+    vi.advanceTimersByTime(500);
+    expect(b.player.seekTo).toHaveBeenCalledWith(0, true);
     vi.useRealTimers();
   });
 

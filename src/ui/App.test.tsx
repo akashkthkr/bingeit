@@ -101,8 +101,10 @@ describe('App', () => {
     const listeners: Array<(event: SurfaceEvent) => void> = [];
     // As the host does: those listening when it happens hear it, and a screen that is gone no longer listens.
     const say = (event: SurfaceEvent) => [...listeners].forEach((listener) => listener(event));
-    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => void listeners.splice(listeners.indexOf(listener), 1))) };
-    render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} />);
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn((listener: (event: SurfaceEvent) => void) => (listeners.push(listener), () => void listeners.splice(listeners.indexOf(listener), 1))) };
+    const eng = engine();
+    const cat = catalog();
+    render(() => <App connect={() => Promise.resolve(health)} engine={eng} catalog={cat} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} />);
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(false); // until the worker has Home's first row
     expect(screen.queryByTestId('hero')).toBeNull(); // the page draws no top section or rows for Home
@@ -146,41 +148,94 @@ describe('App', () => {
     say({ type: 'back' });
     expect(surface.drop).toHaveBeenLastCalledWith('title-3');
     expect(surface.show).toHaveBeenLastCalledWith(title, true);
-    say({ type: 'trailer', title: { ...card, genres: [], cast: [], episodes: [], trailers: ['yt1'] }, playLabel: 'Play the film' });
+    // The full trailer: its interface is the worker's, over the player kept for previews, which stays the
+    // page's (under the canvas) and plays the trailer whole.
+    const frame = screen.getByTestId('preview-spot').querySelector('iframe') as HTMLIFrameElement;
+    const posted: unknown[] = [];
+    vi.spyOn(frame.contentWindow as Window, 'postMessage').mockImplementation((message: unknown) => void posted.push(message));
+    window.dispatchEvent(new MessageEvent('message', { data: { source: 'bingeit-trailer', state: 'ready' }, source: frame.contentWindow }));
+    const trailer = { type: 'trailer' as const, title: { ...card, genres: [], cast: [], episodes: [], trailers: ['yt1'] }, playLabel: 'Play the film' };
+    say(trailer);
     await tick();
-    expect(visible()?.querySelector('.trailer-page')).not.toBeNull();
-    press(DOWN); // from the bar to the buttons
-    press(DOWN);
-    press(OK); // its Play button: the title's page is told to play
+    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'trailer', key: 'trailer-1', name: 'Inception', logo: undefined, playLabel: 'Play the film' }, true);
+    expect(visible()?.textContent).toBe(''); // the page draws nothing for it
+    expect(document.querySelectorAll('iframe')).toHaveLength(1); // no second player
+    expect(posted.at(-1)).toEqual({ target: 'bingeit-trailer', cmd: 'load', id: 'yt1', whole: true });
+    expect(screen.getByTestId('preview-spot').classList.contains('under')).toBe(true);
+    expect(surface.film).toHaveBeenLastCalledWith('trailer-1', expect.objectContaining({ started: false, playing: true }));
+    say({ type: 'film', ask: { do: 'close' } }); // Back from it
+    expect(surface.drop).toHaveBeenLastCalledWith('trailer-1');
+    expect(surface.show).toHaveBeenLastCalledWith(title, true);
+    expect(posted.at(-1)).toEqual({ target: 'bingeit-trailer', cmd: 'pause' });
+    say(trailer);
+    await tick();
+    expect(surface.show).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'trailer', key: 'trailer-2' }), true);
+    say({ type: 'film', ask: { do: 'title' } }); // its Play button: the title's page is told to play
+    expect(surface.drop).toHaveBeenLastCalledWith('trailer-2');
     expect(surface.answer).toHaveBeenLastCalledWith({ picked: 'play' });
-    const request = { card, playKey: card.id, title: card.name, magnet: 'magnet:?xt=urn:btih:abc', release: 'r', subtitles: { kind: 'movie' as const, id: card.id } };
+    // While the title starts: the worker draws that too, and asks the engine how it goes. The page starts
+    // it, and hears when the film can play.
+    const request = { card: { ...card, logo: 'l/1', background: 'b/1' }, playKey: card.id, title: card.name, magnet: 'magnet:?xt=urn:btih:abc', release: 'r', label: '1080p · 2 GB', subtitles: { kind: 'movie' as const, id: card.id } };
     say({ type: 'play', request });
     await tick();
-    expect(visible()?.querySelector('.starting')).not.toBeNull();
+    expect(eng.play).toHaveBeenCalledWith(request.magnet, undefined);
+    const starting = { kind: 'starting', key: 'starting-1', title: 'Inception', logo: 'l/1', subtitle: undefined, backdrop: 'b/1', resumeAtMs: 0, label: '1080p · 2 GB' };
+    expect(surface.show).toHaveBeenLastCalledWith(starting, true);
+    expect(visible()?.textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(eng.status).not.toHaveBeenCalled(); // one asks the engine, and it is not the page
+    say({ type: 'back' }); // given up
+    expect(eng.stop).toHaveBeenCalledTimes(1);
+    expect(surface.drop).toHaveBeenLastCalledWith('starting-1');
+    expect(surface.show).toHaveBeenLastCalledWith(title, true);
+    // Versions racing: none is named, the worker's screen shows them all.
+    say({ type: 'play', request: { ...request, candidates: [{ magnet: request.magnet, bitrateBps: 1, height: 1080, label: '1080p' }] } });
+    await tick();
+    expect(eng.race).toHaveBeenCalledTimes(1);
+    expect(surface.show).toHaveBeenLastCalledWith({ ...starting, key: 'starting-2', label: undefined }, true);
+    say({ type: 'started', id: 'abc', release: 'Inception.2010.1080p', fileIndex: 0 });
+    await tick();
     // The film is the page's; the interface over it is the worker's, told apart by its key and told of the film.
-    await vi.advanceTimersByTimeAsync(1000);
-    const playerScreen = { kind: 'player', key: 'player-1', request: { ...request, fileIndex: 0 } };
-    expect(surface.show).toHaveBeenLastCalledWith(playerScreen, true);
+    expect(surface.drop).toHaveBeenLastCalledWith('starting-2');
+    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'player', key: 'player-1', request: expect.objectContaining({ magnet: request.magnet, release: 'Inception.2010.1080p', fileIndex: 0, label: '1080p' }) }, true);
     expect(document.body.classList.contains('playing')).toBe(true);
-    expect(visible()?.querySelector('.player-opening')).not.toBeNull(); // its art, until the picture moves
-    expect(visible()?.querySelector('.ov')).toBeNull(); // no bars of the page's
+    expect(visible()?.textContent).toBe(''); // the page draws nothing over the film: not its art either
+    await tick();
     expect(surface.film).toHaveBeenCalledWith('player-1', expect.objectContaining({ started: true, playing: true, duration: 1000 }));
     // What the interface asks that is not the film's to do: another version, another episode, leaving.
     say({ type: 'film', ask: { do: 'version', choice: { kind: 'auto' }, atMs: 500 } });
     await tick();
     expect(surface.drop).toHaveBeenLastCalledWith('player-1');
-    expect(visible()?.querySelector('.starting')).not.toBeNull(); // restarting on the best version
-    await vi.advanceTimersByTimeAsync(1000);
+    // Restarting on the best version (the only one there is), from where it was.
+    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'starting', key: 'starting-3', title: 'Inception', logo: 'l/1', subtitle: undefined, backdrop: 'b/1', resumeAtMs: 500, label: '1080p · 9 seeds' }, true);
+    say({ type: 'started', id: 'h', release: undefined, fileIndex: 0 });
+    await tick();
     expect(surface.show).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'player', key: 'player-2', request: expect.objectContaining({ startAtMs: 500 }) }), true);
     say({ type: 'film', ask: { do: 'episode', episode: { id: 'tt1:1:2', season: 1, episode: 2, name: 'Two' } } });
     await tick();
-    expect(visible()?.querySelector('.starting h2')?.textContent).toBe('S1:E2 · Two');
-    await vi.advanceTimersByTimeAsync(1000);
+    expect(surface.show).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'starting', key: 'starting-4', subtitle: 'S1:E2 · Two' }), true);
+    say({ type: 'started', id: 'h', release: undefined, fileIndex: 0 });
+    await tick();
     expect(surface.show).toHaveBeenLastCalledWith(expect.objectContaining({ key: 'player-3' }), true);
+    // What the page has to say of its own doings (an episode nobody shares) is the worker's to draw.
+    vi.mocked(cat.streams).mockResolvedValueOnce([]);
+    say({ type: 'film', ask: { do: 'episode', episode: { id: 'tt1:1:3', season: 1, episode: 3, name: 'Three' } } });
+    await tick();
+    expect(surface.say).toHaveBeenLastCalledWith('Nobody is sharing S1:E3 right now');
+    expect(document.querySelector('.toast')).toBeNull();
     say({ type: 'film', ask: { do: 'close' } });
     expect(surface.drop).toHaveBeenLastCalledWith('player-3');
     expect(surface.show).toHaveBeenLastCalledWith(title, true); // back on the title's page
     expect(document.body.classList.contains('playing')).toBe(false);
+    // The engine refuses to start something: the message is the worker's too. OK or Back there comes back.
+    vi.mocked(eng.play).mockRejectedValueOnce(new Error('No such torrent'));
+    say({ type: 'play', request });
+    await tick();
+    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'problem', key: 'problem-1', message: 'No such torrent' }, true);
+    expect(visible()?.textContent).toBe('');
+    say({ type: 'back' });
+    expect(surface.drop).toHaveBeenLastCalledWith('problem-1');
+    expect(surface.show).toHaveBeenLastCalledWith(title, true);
   });
 
   it('shows the failure when the engine does not start', async () => {
@@ -325,7 +380,7 @@ describe('App', () => {
       ]),
     );
     const history = memory();
-    history.save({ card, playKey: 'tt1', positionMs: 600_000, durationMs: 6_000_000, source: { magnet: 'magnet:?xt=urn:btih:b&dn=B', release: 'B', height: 720, label: '720p', fileIndex: 2 } });
+    history.save({ card, playKey: 'tt1', positionMs: 600_000, durationMs: 6_000_000, source: { magnet: 'magnet:?xt=urn:btih:b&dn=B', release: 'B', height: 720, label: 'Last played · Last played · 720p', fileIndex: 2 } }); // as an earlier build saved it: the words stacked up at each resume
     const e = engine({ status: vi.fn(() => Promise.resolve({ phase: 'ready' as const, id: 'b', name: 'B', stats, files: [], fileIndex: 2, fileLength: 10, bufferedBytes: 10 })) });
     const p = player();
     (p.open as ReturnType<typeof vi.fn>).mockResolvedValue({ durationMs: 6_000_000 });
@@ -344,7 +399,7 @@ describe('App', () => {
     ]);
     press(BACK);
     await tick();
-    expect(history.lastSource('tt1')).toEqual({ magnet: 'magnet:?xt=urn:btih:b&dn=B', release: 'B', height: 720, label: 'Last played · 720p', fileIndex: 2 });
+    expect(history.lastSource('tt1')).toEqual({ magnet: 'magnet:?xt=urn:btih:b&dn=B', release: 'B', height: 720, label: '720p', fileIndex: 2 }); // its own label, without the words it raced under
   });
 
   it('labels a remembered torrent plainly when little is known about it', async () => {

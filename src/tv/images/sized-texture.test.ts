@@ -46,6 +46,19 @@ describe('the sized image loader', () => {
     ]);
   });
 
+  it('blurs a picture asked for blurred, once cut to its size', async () => {
+    const { d, decoded } = decoder('image/jpeg', 480, 270);
+    const soft = { soft: true } as unknown as ImageBitmap;
+    const blur = vi.fn(() => soft);
+    const load = createImageLoader(d, () => {}, blur);
+    expect(await load('https://x/small#size=480x270&blur=1.414')).toEqual({ data: soft, premultiplyAlpha: false });
+    expect(blur).toHaveBeenCalledWith(expect.objectContaining({ width: 480, height: 270 }), 1.414);
+    // A file of that size already is cut from as it is; one with nothing but a blur asked of it, too.
+    expect(decoded.map((x) => [x.from, x.options.resizeWidth])).toEqual([['file', undefined], ['bitmap', undefined]]);
+    expect((await load('https://x/small#blur=2')).data).toBe(soft);
+    expect(blur).toHaveBeenLastCalledWith(expect.anything(), 2);
+  });
+
   it('decodes posters as they are', async () => {
     const { d, decoded } = decoder('image/jpeg', 300, 450);
     await createImageLoader(d)('https://x/p');

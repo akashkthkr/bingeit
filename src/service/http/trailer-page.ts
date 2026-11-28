@@ -11,7 +11,8 @@
 // With mode=kept the page holds one player for every preview (docs/loading.md): loading a player blocks
 // the screens' thread for about a second on the TV, so it is done once, and each preview only changes
 // the video ("load"). Its reports carry the video's id, so one about the last video is not taken for
-// the next.
+// the next. The same player plays the full trailer (a "load" with `whole`): to its end, never hidden or
+// sent back to its start, so the screens need no second player for it.
 
 /** A preview hides this long before its end, so YouTube's end screen never shows; it loops by itself. */
 export const HIDE_BEFORE_END_S = 2.5;
@@ -26,6 +27,8 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
   const full = query.get('mode') === 'full';
   const kept = query.get('mode') === 'kept';
   let current = id;
+  /** The kept player's video is to play to its end (the full trailer), not to loop as a preview does. */
+  let whole = false;
   let player: any;
   const post = (message: Record<string, unknown>) => win.parent.postMessage(Object.assign({ source: 'bingeit-trailer', id: current }, message), '*');
   // Autoplay with sound can be refused: rather a silent trailer than none.
@@ -60,7 +63,7 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
       const duration = player.getDuration() || 0;
       const time = player.getCurrentTime() || 0;
       post({ state: 'time', time, duration, playing: player.getPlayerState() === 1 });
-      if (!full && duration > 0 && time > duration - hideBeforeEndS) {
+      if (!full && !whole && duration > 0 && time > duration - hideBeforeEndS) {
         post({ state: 'hidden' });
         if (kept) player.seekTo(0, true);
       }
@@ -72,6 +75,7 @@ export function runTrailerPage(win: any, doc: any, hideBeforeEndS: number, sound
     if (!player || message.target !== 'bingeit-trailer') return;
     if (message.cmd === 'load') {
       current = message.id;
+      whole = message.whole === true;
       player.loadVideoById(current);
       orMuted();
     }

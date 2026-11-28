@@ -78,6 +78,18 @@ export const COLOR = {
   /** The logo's progress bar: what is left to play, and its knob. */
   logoTrack: 0xffffff2e,
   logoKnob: 0xffffffff,
+  /** While a title starts. The tint that darkens its blurred backdrop to 0.4 of itself (the CSS's
+   * brightness(0.4): 102 of 255), and the shade over it, from the left edge to the right. */
+  startDim: 0x666666ff,
+  startShadeLeft: 0x0a0a10e6,
+  startShadeRight: 0x0a0a1066,
+  /** A version racing: its ground, its meter's track (the bar's too), and the mark of the speed it needs. */
+  racer: 0xffffff0f,
+  meterTrack: 0xffffff1f,
+  meterMark: 0xf2f1f799,
+  /** The ground of the card that says why a film cannot be played; what went wrong, in a plain message. */
+  errorGround: 0x000000cc,
+  alert: 0xff8a8aff,
 } as const;
 
 /** Opacities: the hero's backdrop, under its fades, and a widened tile's foot shade. */
@@ -194,6 +206,18 @@ export const TYPE = {
    * italics. Its letters sit 0.03 of its size closer (the CSS: -0.03em). */
   logo: { family: FONT.logo, size: 42, weight: 900, spacing: -0.03 * 42, lineHeight: 1 },
   logoItalic: { family: FONT.logoItalic, size: 42, weight: 900, spacing: -0.03 * 42, lineHeight: 1 },
+  /** While a title starts: the episode under its name, a line of what is happening, a racing version's
+   * figures, the share downloaded after the bar, the line at the foot. */
+  startEpisode: { family: FONT.display, size: 50, weight: 800, spacing: -1 },
+  startStatus: { family: FONT.body, size: 28, weight: 400, spacing: 0 },
+  racer: { family: FONT.body, size: 24, weight: 400, spacing: 0, tabular: true },
+  startPercent: { family: FONT.body, size: 26, weight: 400, spacing: 0 },
+  startFoot: { family: FONT.body, size: 22, weight: 400, spacing: 0 },
+  /** Why a film cannot be played: the card's title; and a plain message's title, its words and its hint. */
+  errorTitle: { family: FONT.body, size: 56, weight: 700, spacing: 0 },
+  problemTitle: { family: FONT.body, size: 72, weight: 800, spacing: -1 },
+  message: { family: FONT.body, size: 32, weight: 400, spacing: 0 },
+  messageHint: { family: FONT.body, size: 26, weight: 400, spacing: 0 },
 } as const;
 
 /** Type drawn on a canvas, not from the atlases: outlined, with a shadow, or set among shapes (the logo). */
@@ -588,6 +612,45 @@ export const SIZE = {
   avNoteLeft: 14,
   avTrackNoteTop: 8,
   avLine: 1,
+  /** While a title starts. Its backdrop: how far it is blurred. Its words: where they start and how wide
+   * they run; the space above the episode's line (when the name's own margin is not larger) and above
+   * each line of what is happening. */
+  startBlur: 6,
+  startInfoTop: 200,
+  startInfoWidth: 1100,
+  startEpisodeTop: 8,
+  startStatusTop: 18,
+  /** The versions racing: the space above them and between them; one of them (its height, padding and
+   * corners, the line around the winner); its columns (name, peers, speed; the meter takes the rest) and
+   * the space between them; its meter, and how far the mark of the speed it needs reaches beyond it. */
+  racersTop: 40,
+  racersGap: 14,
+  racerHeight: 64,
+  racerPad: 24,
+  racerRadius: 14,
+  racerLine: 2,
+  racerNameWidth: 420,
+  racerPeersWidth: 120,
+  racerSpeedWidth: 150,
+  racerColumnGap: 24,
+  meterHeight: 10,
+  meterMarkWidth: 3,
+  meterMarkOutset: 8,
+  /** The bar of the first minutes downloading: the space above it, its width, the space to the figure. */
+  startBarTop: 44,
+  startBarWidth: 640,
+  startBarGap: 24,
+  /** The line at the foot: how far above the screen's foot it ends. */
+  startFootBottom: 90,
+  /** Why a film cannot be played: the card's side padding, the space under its title and above each line. */
+  errorPadX: 160,
+  errorTitleBottom: 20,
+  errorLineTop: 12,
+  /** A plain message: its padding, the space under its title and above its hint. */
+  messagePadX: 120,
+  messagePadY: 96,
+  messageTitleBottom: 24,
+  messageHintTop: 16,
 } as const;
 
 /** Derived sizes: computed, never typed in. */

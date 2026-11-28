@@ -5,10 +5,10 @@ import { SIZE, TYPE } from '../../ui/design/tokens';
 import { layoutUnit, normalLineHeight } from '../text';
 
 /** The CSS: the logo's margins, and the name's when the title has none (and its lines, 0.95 of its size). */
-const LOGO_TOP = 10;
-const LOGO_BOTTOM = 14;
-const NAME_TOP = 12;
-const NAME_BOTTOM = 18;
+export const LOGO_TOP = 10;
+export const LOGO_BOTTOM = 14;
+export const NAME_TOP = 12;
+export const NAME_BOTTOM = 18;
 export const NAME_LINE = TYPE.title.size * 0.95;
 /** A line of the description, as the page spaces it. */
 export const DESC_LINE = layoutUnit(TYPE.desc.size * TYPE.desc.lineHeight);
@@ -35,8 +35,10 @@ export function infoLayout(parts: InfoParts): { head: number; meta: number; desc
 }
 
 /**
- * A logo's height as the page lays it out, from its height as drawn. One held to its box's height is a
- * hair short of it there: Chromium works the width out from the height, cuts it to a 64th of a pixel, and
- * works the height back from that. What sits beside or under it is placed from that height.
+ * A logo's height as the page lays it out in a flex row (the header once scrolled, the player's top bar),
+ * from its height as drawn. One held to its box's height is a hair short of it there: as a flex item its
+ * width is worked out from the height and cut to a 64th of a pixel, and its height worked back from that
+ * (63.984 of 64, read off the page). What is centred on it lands a row higher. In ordinary flow (a title's
+ * info, the screen a title starts on) the height is the box's exactly.
  */
 export const logoBox = (drawn: number, max: number): number => (drawn >= max ? max - 1 / 64 : drawn);
