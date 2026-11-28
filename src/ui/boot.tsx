@@ -43,9 +43,14 @@ export function boot(surface?: Surface, startup?: Startup): void {
   // Development builds: key presses from a laptop (scripts/remote.sh), and muting the TV while it is tested.
   if (import.meta.env.BINGEIT_DEV) {
     startDevRemote(deps.fetch, document, { mute: () => muteTv(tv.tizen?.tvaudiocontrol, engine.log) });
-    // How smooth each burst of keys is on the TV: one "perf:" line per burst in the engine's log.
-    const frames = { requestAnimationFrame: (f: (t: number) => void) => window.requestAnimationFrame(f), now: () => performance.now() };
-    startFrameProbe(frames, window, engine.log, longTasksOf(globalThis.PerformanceObserver));
+    // How smooth each burst of keys is on the TV: one "perf:" line per burst in the engine's log. Not over the
+    // WebGL screens, whose worker has its own probe: on the TV every frame this page asks for has its
+    // compositor wait for the GPU (a glGetError that finishes all queued work, 5-20 ms), which held the
+    // worker's frames back too (traced 2026-11-28).
+    if (!surface) {
+      const frames = { requestAnimationFrame: (f: (t: number) => void) => window.requestAnimationFrame(f), now: () => performance.now() };
+      startFrameProbe(frames, window, engine.log, longTasksOf(globalThis.PerformanceObserver));
+    }
   }
 
   // The launch screen the page's HTML drew before any script ran (scripts/build.mjs) gives way to the app's

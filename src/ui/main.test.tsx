@@ -26,6 +26,19 @@ describe('screens entry point', () => {
     expect(frame).toHaveBeenCalled();
   });
 
+  it('leaves frame timing to the worker over the WebGL screens (the page asks for no frames)', async () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    vi.stubEnv('BINGEIT_DEV', true as unknown as string);
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    const { boot } = await import('./boot');
+    const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn(() => () => {}) };
+    boot(surface as never);
+    const frame = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', frame);
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39, bubbles: true }));
+    expect(frame).not.toHaveBeenCalled();
+  });
+
   it('renders the app, registers media keys and starts connecting', async () => {
     document.body.innerHTML = '<div id="root"><div id="boot-splash" class="splash"></div></div>'; // as the page's HTML holds it
     vi.stubGlobal('bootFrame', performance.now() - 5000); // on the screen a while already: its minimum is up
