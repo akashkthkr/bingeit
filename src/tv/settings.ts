@@ -24,6 +24,11 @@ export function rendererSettings(canvas: OffscreenCanvas, screen: { width: numbe
     fontEngines: [SdfTextRenderer, CanvasTextRenderer],
     // Already off the main thread: no image workers of its own. Chromium 85 decodes with every option.
     numImageWorkers: 0,
+    // Without workers of its own the renderer lets 4 images load at once, first come first served, to spare
+    // its thread a decode; ours run on the image thread, so the gate spared nothing and only queued: at
+    // launch on the TV the top section's 8 pieces and the next titles' readied images (200-600 ms each to
+    // cut there) held Home's posters until ~10 s (measured 2026-11-28).
+    imageDecodeConcurrency: 64,
     createImageBitmapSupport: 'full',
     premultiplyAlphaHonored: true,
     // Images load this far beyond the screen (design units): four tiles to the right, one to the left, the

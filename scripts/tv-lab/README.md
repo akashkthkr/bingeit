@@ -13,6 +13,7 @@ after the launch; the script connects again. (Keep the TV muted: `APP=webgl scri
 | `worker-profile.mjs` | A CPU profile of the worker around presses, and what ran in each late frame. |
 | `trace.mjs` + `trace-summary.py` | A Chromium trace of every thread (the TV runs single-process: page, worker, compositor, GPU). |
 | `eval-page.mjs <base> '<expr>'` | Runs an expression in the app's page. |
+| `compare-launch.mjs`, `compare-images.mjs`, `compare-keys.mjs` | Either app (`BingeItApp` or `BingeItWGL`), cold-launched and timed the same way: launch screen and Home; each startup picture asked and arrived; key to frame and late frames for the same presses. (The inspector cannot take screenshots on this TV: the call never returns.) |
 | `browse.py` | A realistic browse of Home (60 presses, rests 0.25-6 s) and its press-to-frame from the worker's probe. |
 
 Findings and figures: `docs/ROADMAP.md` (2026-11-28).
