@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Kind, ListOptions, TitleCard } from '../../shared/catalog/catalog';
+import { PREVIEW_REST_MS } from '../design/motion';
 import { FilterTab } from './FilterTab';
 
 const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
@@ -123,7 +124,7 @@ describe('FilterTab', () => {
     ));
     await vi.advanceTimersByTimeAsync(0);
     press(DOWN);
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(PREVIEW_REST_MS);
     expect(screen.getByTestId('preview')).toBeTruthy();
     expect(badgesOf).toHaveBeenCalled();
     expect(document.querySelector('.cw')?.textContent).toBe('5 min left');

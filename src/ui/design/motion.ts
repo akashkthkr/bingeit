@@ -1,10 +1,16 @@
 // How the screens move, defined once for the page and the WebGL screens (docs/tv-rendering.md).
 
-/** Focus must rest this long on a tile before its trailer starts: scrolling past loads nothing. */
-export const PREVIEW_REST_MS = 500;
 /**
- * The top section and the widened tile follow focus once it rests this long: skimming along a row
- * then moves only the focus ring and the row, as smooth TV interfaces do.
+ * Focus must rest this long on a tile before its trailer starts: scrolling past loads nothing.
+ * It was 500 ms. On the TV a preview's player blocks the screen for about a second while it loads
+ * (measured 2026-11-27 from the product owner's own browsing: 340 ms a key on average), so at 500 ms
+ * nearly every stop froze the next key. At this length it loads while a title is being read, not
+ * between two presses. To come back down once one player is kept and reused (docs/loading.md).
+ */
+export const PREVIEW_REST_MS = 1200;
+/**
+ * The top section follows focus once it rests this long: skimming along a row then changes only the
+ * tiles, as smooth TV interfaces do. (The focused tile itself widens from the key.)
  */
 export const REST_MS = 300;
 /**
