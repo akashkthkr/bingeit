@@ -11,6 +11,7 @@ import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, u
 import type { Surface } from '../../host/host';
 import type { PreviewSpot } from '../../shared/host-protocol';
 import { Img } from '../browse/meta';
+import { PREVIEW_REST_MS } from '../design/motion';
 import { u } from '../design/tokens';
 import { Trailers } from '../trailer/availability';
 import type { TrailerCommand } from '../trailer/TrailerFrame';
@@ -34,8 +35,10 @@ export interface WholeTrailer {
  * the full trailer (`whole`); without `after`, at once. Loading it is
  * about a second of YouTube's script on the page's thread, which is where the remote's keys arrive and which
  * starting the worker needs too: at launch it held the worker back ~0.9 s (measured on the TV, 2026-11-28).
+ * As long as a preview's rest: made after 1.5 s, it held the page 1.1-3.4 s in blocks of up to ~750 ms
+ * just as the viewer, having looked at Home a moment, began to browse (measured the same day).
  */
-export const PLAYER_QUIET_MS = 1500;
+export const PLAYER_QUIET_MS = PREVIEW_REST_MS;
 
 export function PreviewLayer(props: { surface: Surface; engine: string; whole?: (() => WholeTrailer | undefined) | undefined; after?: (() => boolean) | undefined }) {
   const trailers = useContext(Trailers);
