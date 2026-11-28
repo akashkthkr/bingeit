@@ -125,7 +125,8 @@ export function MetaLine(props: { card: TitleCard; badges?: string[] | undefined
       <Show when={props.card.rating}>
         {(rating) => (
           <View display="flex" alignItems="center">
-            <Text color={COLOR.warn} {...textStyle(TYPE.meta)}>
+            {/* The star and its space are the rating's own text, in its weight (the CSS: .imdb::before). */}
+            <Text color={COLOR.warn} {...textStyle(TYPE.metaStrong)}>
               {'★ '}
             </Text>
             <Text color={COLOR.text} {...textStyle(TYPE.metaStrong)}>

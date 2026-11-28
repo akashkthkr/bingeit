@@ -49,8 +49,9 @@ export function Tile(props: TileProps) {
         {(poster) => <View x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} src={props.image(poster())} borderRadius={R} />}
       </Show>
       <Show when={props.kindChip && props.card.kind !== 'movie'}>
-        <View x={left + SIZE.chipInset} y={SIZE.chipInset} display="flex" color={COLOR.chipGround} borderRadius={SIZE.badgeRadius} alpha={props.wide ? 0 : 1}>
-          <Text marginTop={SIZE.chipPadY} marginBottom={SIZE.chipPadY} marginLeft={SIZE.chipPadX} marginRight={SIZE.chipPadX} color={COLOR.text} {...textStyle(TYPE.chip)}>
+        {/* Aligned, so the layout heeds the text's top margin; CSS's letter spacing also follows the last letter. */}
+        <View x={left + SIZE.chipInset} y={SIZE.chipInset} display="flex" alignItems="flexStart" color={COLOR.chipGround} borderRadius={SIZE.badgeRadius} alpha={props.wide ? 0 : 1}>
+          <Text marginTop={SIZE.chipPadY} marginBottom={SIZE.chipPadY} marginLeft={SIZE.chipPadX} marginRight={SIZE.chipPadX + TYPE.chip.spacing} color={COLOR.text} {...textStyle(TYPE.chip)}>
             {KIND_NAME[props.card.kind].toUpperCase()}
           </Text>
         </View>
