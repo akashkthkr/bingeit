@@ -108,6 +108,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   startup.mark('evaluated', performance.timeOrigin + EVALUATED - launchedAt);
   startup.mark('worker');
   const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(init.fontFamilies ?? Object.keys(init.fonts)))) as never, 'app');
+  startup.mark('renderer');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
   const stage = (renderer as unknown as { stage: { shManager: Parameters<typeof registerDefaultShaders>[0]; txManager?: { registerTextureType(name: string, type: unknown): void } } }).stage;
   registerDefaultShaders(stage.shManager);
@@ -136,8 +137,10 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // The fonts and atlases: with the start, or after it (the page reads them while this thread makes its
   // WebGL context and its renderer).
   const files = link.assets ? await link.assets : init;
+  startup.mark('assets');
   // The atlases, cut from the one file the page read (fonts/atlas-pack.ts), or as the page listed them.
   const atlases = files.atlasPack ? await unpackAtlases(files.atlasPack, (blob) => URL.createObjectURL(blob)) : files.atlases;
+  startup.mark('unpacked');
   // The faces drawn on a canvas register while the atlases load: neither waits for the other.
   // Home's canvas faces first; the families and the others with the later atlases, once Home is up.
   const registered = registerFonts(scope.fonts, files.fonts, FONT_WEIGHTS, makeFace, FIRST_CANVAS_FACES, false).then(() => startup.mark('fonts'));
