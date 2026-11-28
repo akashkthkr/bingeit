@@ -1,18 +1,29 @@
 /** @jsxImportSource @solidtv/solid */
-import type { ElementNode } from '@solidtv/solid';
+import { Config, type ElementNode } from '@solidtv/solid';
 import { createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PersonScreen, StackedScreen, SurfaceEvent, TitleScreen } from '../shared/host-protocol';
+import { COLOR, SIZE } from '../ui/design/tokens';
 import { TvApp } from './App';
 import { Keys, createKeyHub } from './keys';
 import type { Shown } from './start';
 import { nodes, renderTv, screenText, textNode } from './testing/render';
+import { OVER } from './text';
+
+const UP = 38, DOWN = 40, LEFT = 37, RIGHT = 39, OK = 13, BACK = 10009;
+/** The top bar's tabs, as they read on screen. */
+const BAR = 'HomeMoviesTVAnimeMy List';
 
 let dispose = () => {};
-afterEach(() => dispose());
+// What changes in the top bar is set at once: the test reads where things end up.
+beforeEach(() => void (Config.animationsEnabled = false));
+afterEach(() => {
+  Config.animationsEnabled = true;
+  dispose();
+});
 
 describe('TvApp', () => {
-  it('draws Home while the page shows it, takes the remote while focus is in it, and tells the page what happens; a screen\'s sheet and its messages are drawn here too', async () => {
+  it('draws the tabs under their top bar while the page shows them, keeps which is selected and where focus is, and tells the page what happens; a screen\'s sheet and its messages are drawn here too', async () => {
     const fetch = vi.fn((url: string) =>
       url.includes('/catalog/movie/top')
         ? Promise.resolve(new Response(JSON.stringify({ metas: [{ id: 'tt1', name: 'Dune', poster: 'https://images.metahub.space/poster/small/tt1/img' }, { id: 'tt7', name: 'Tenet', trailers: [{ source: 'yt7' }] }] })))
@@ -30,7 +41,7 @@ describe('TvApp', () => {
     const stored = (items: Record<string, string>): Storage => ({ getItem: (key: string) => items[key] ?? null, setItem: (key: string, value: string) => void saved.push([key, value]) }) as Storage;
     const [storage, setStorage] = createSignal(stored({}));
     const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
-    const tab = (id: 'home' | 'movies' | 'mylist' | 'search', keys: boolean): Shown => ({ screen: { kind: 'tab', tab: id }, keys });
+    const tabs = (keys: boolean): Shown => ({ screen: { kind: 'tabs' }, keys });
     const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
     const [previewing] = createSignal(false);
     const request = vi.fn(() => Promise.resolve<{ picked: string } | undefined>(undefined));
@@ -40,65 +51,110 @@ describe('TvApp', () => {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
-        <TvApp storage={storage} shown={shown} stacked={stacked} previewing={previewing} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} />
+        <TvApp storage={storage} shown={shown} stacked={stacked} previewing={previewing} send={(event) => all.push(event)} request={request} fetch={fetch} image={(url) => url} prepare={Object.assign(() => {}, { ready: () => false })} engine={{ log: vi.fn() } as never} now={() => new Date(2026, 10, 27, 14, 5)} />
       </Keys.Provider>
     ));
+    const press = (...codes: number[]) => codes.forEach((code) => keys.press(code, false));
+    // The top bar: the tab focus is on is a white pill; the selected one's name is in the text's colour.
+    const bar = () => nodes((node) => node.colorTop === COLOR.navShade)[0] as ElementNode;
+    const focusedTab = () => nodes((node) => node.color === COLOR.text && node.parent === bar()).map((pill) => ((pill.children as ElementNode[])[0] as { text?: string }).text ?? 'Search');
+    const selectedTab = () => nodes((node) => node.h === SIZE.tabLine && node.color === COLOR.accent && node.alpha === 1 && node.parent?.parent === bar()).map((line) => ((line.parent?.children as ElementNode[])[0] as { text?: string }).text ?? 'Search');
     await vi.waitFor(() => expect(screenText()).toContain('Dune'));
     expect(sent.list).toEqual([{ type: 'ready' }]);
-    keys.press(13, false); // focus is not in the tab: the page has the remote
+    expect(bar().parent?.alpha).toBe(0); // nothing is shown until the page says so
+    press(OK); // the page has the remote (its launch screen is still up)
     expect(sent.list).toHaveLength(1);
-    setShown(tab('home', true));
-    keys.press(13, false);
-    keys.press(38, false);
-    expect(sent.list.slice(1)).toEqual([{ type: 'open', card: { id: 'tt1', kind: 'movie', name: 'Dune', poster: 'https://images.metahub.space/poster/small/tt1/img' } }, { type: 'up' }]);
+    setShown(tabs(false));
+    expect(bar().parent?.alpha).toBe(1);
+    expect(screenText()).toMatch(/\d\d\D\d\d/); // the clock
+    press(OK);
+    expect(sent.list).toHaveLength(1);
+    setShown(tabs(true));
+    expect([selectedTab(), focusedTab()]).toEqual([['Home'], []]); // focus starts in Home's content
+    press(OK);
+    expect(sent.list.slice(1)).toEqual([{ type: 'open', card: { id: 'tt1', kind: 'movie', name: 'Dune', poster: 'https://images.metahub.space/poster/small/tt1/img' } }]);
+    // Up from the top of a tab: focus goes to the bar, which is the worker's own. The page hears nothing of it.
+    press(UP);
+    expect([selectedTab(), focusedTab()]).toEqual([[], ['Home']]);
+    press(OK); // into the tab again, by the key that brought focus there and no further
+    expect([selectedTab(), focusedTab(), sent.list.length]).toEqual([['Home'], [], 2]);
     // A film watched on the page: Continue watching comes first, and OK plays on.
     setStorage(stored(watched));
     await vi.waitFor(() => expect(screenText()).toContain('Continue watching'));
-    keys.press(13, false);
+    press(OK);
     expect(sent.list[sent.list.length - 1]).toEqual({ type: 'resume', card: { id: 'tt9', kind: 'movie', name: 'Arrival' } });
-    // The other tabs are made when the page first shows them, and kept.
-    setShown(tab('movies', true));
+    // The other tabs are made when focus first moves onto them in the bar, and kept.
+    expect(screenText()).not.toContain('All genres'); // Movies' chips
+    press(UP, RIGHT);
+    expect(screenText()).toContain('All genres');
+    // A tab made later is still drawn under the bar (what is on screen reads in the order it is drawn).
+    expect(screenText().indexOf('All genres')).toBeLessThan(screenText().indexOf(BAR));
+    expect(focusedTab()).toEqual(['Movies']);
+    setShown(tabs(false)); // the page has the remote: the bar hears nothing
+    press(RIGHT);
+    setShown(tabs(true));
+    expect(focusedTab()).toEqual(['Movies']);
+    press(DOWN); // into Movies, on its chips: the tab does not hear the key that brought focus to it
     await vi.waitFor(() => expect(screenText()).toContain('Top 10 films right now'));
     await new Promise((done) => setTimeout(done, 20)); // its rows' lists, already fetched for Home, arrive
     // A chip: its choices in a sheet over the tab. The sheet alone hears the remote, while focus is in its tab.
     const told = sent.list.length;
     const sheetIsOpen = () => screenText().includes('Pick one. Back closes without changing anything.');
-    keys.press(13, false);
+    press(OK);
     expect(sheetIsOpen()).toBe(true);
-    keys.press(40, false); // down the sheet, not into the tab's rows
-    keys.press(10009, false); // Back: closed without a choice
+    press(DOWN); // down the sheet, not into the tab's rows
+    press(BACK); // Back: closed without a choice
     await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
-    keys.press(13, false); // still on the chip: its sheet again
+    expect(focusedTab()).toEqual([]); // nor did the tab under it hear that Back: focus is still on its chip
+    press(OK); // its sheet again
     expect(sheetIsOpen()).toBe(true);
+    // The sheet dims the top bar too: the bar comes before it, and its dimming draws the text met so far first.
+    expect(nodes((node) => node.color === COLOR.scrim).map((scrim) => scrim.zIndex)).toEqual([OVER]);
+    expect(screenText().indexOf(BAR)).toBeLessThan(screenText().indexOf('Pick one.'));
     const over = (textNode('Genre').parent as ElementNode).parent as ElementNode;
-    setShown(tab('movies', false)); // focus in the top bar: the sheet waits
-    keys.press(10009, false);
-    setShown(tab('home', true)); // another tab on top: it stays with its own, out of sight
+    setShown(tabs(false)); // the page has the remote: the sheet waits
+    press(BACK);
+    setShown({ screen: null, keys: false }); // one of the page's screens covers the canvas: the sheet stays with its tab, out of sight
     expect([sheetIsOpen(), over.alpha]).toEqual([true, 0]);
-    setShown(tab('movies', true));
+    setShown(tabs(true));
     expect(over.alpha).toBe(1);
-    keys.press(10009, false);
+    press(BACK);
     await vi.waitFor(() => expect(sheetIsOpen()).toBe(false));
     expect(sent.list).toHaveLength(told); // none of it is the page's to act on
-    keys.press(40, false);
-    keys.press(13, false);
+    press(DOWN, OK);
     expect(sent.list[sent.list.length - 1]).toMatchObject({ type: 'open', card: { id: 'tt1' } });
-    setShown(tab('mylist', true));
+    // Along the bar to My List: the tabs passed on the way are made too. It stops at the last tab.
+    press(UP, UP);
+    expect(focusedTab()).toEqual(['Movies']);
+    press(RIGHT, RIGHT, RIGHT, RIGHT);
+    expect(focusedTab()).toEqual(['My List']);
+    press(DOWN);
+    expect([selectedTab(), focusedTab()]).toEqual([['My List'], []]);
     await vi.waitFor(() => expect(screenText()).toContain('Your list is empty.'));
     setStorage(stored({ 'bingeit.library': JSON.stringify({ list: [{ id: 'tt5', kind: 'series', name: 'Severance' }] }) }));
     await vi.waitFor(() => expect(screenText()).toContain('My List · 1 title'));
-    // Where a preview plays: the shown tab's, once focus has rested there; none while the page covers the canvas.
-    setShown(tab('home', true));
+    // Back in a tab gives focus to the bar, and that Back does no more; Back in the bar returns Home, and
+    // stays there.
+    press(BACK);
+    expect(focusedTab()).toEqual(['My List']);
+    press(BACK);
+    expect(focusedTab()).toEqual(['Home']);
+    press(BACK, LEFT, LEFT, LEFT); // it stops at the first tab
+    expect(focusedTab()).toEqual(['Search']);
+    press(RIGHT, DOWN);
+    expect([selectedTab(), focusedTab()]).toEqual([['Home'], []]);
+    // Where a preview plays: the selected tab's, once focus has rested there; none while the page covers the canvas.
     await vi.waitFor(() => expect(all[all.length - 1]).toMatchObject({ type: 'preview', spot: { card: { kind: 'movie' }, x: expect.any(Number) } }), { timeout: 3000 });
     setShown({ screen: null, keys: false });
     expect(all[all.length - 1]).toEqual({ type: 'preview' });
-    setShown(tab('movies', false));
-    expect(screenText()).toContain('My List'); // still there, not shown
+    expect(bar().parent?.alpha).toBe(0);
+    expect(screenText()).toContain('My List · 1 title'); // still there, not shown
     // A title's page, stacked over the tabs: what it asks for goes to the page.
     const title: TitleScreen = { kind: 'title', key: 'title-1', card: { id: 'tt1', kind: 'movie', name: 'Dune', trailers: ['yt1'] }, bandwidthBps: 40e6 };
     setStorage(stored({ 'bingeit.history': JSON.stringify([entry('tt9', 'Arrival')]) })); // another title is being watched, not this one
     setStacked([title]);
     setShown({ screen: title, keys: true });
+    expect(bar().parent?.alpha).toBe(0); // a stacked screen has no top bar
     await vi.waitFor(() => expect(screenText()).toContain('More like this'));
     await vi.waitFor(() => expect(screenText()).toContain('Starring'));
     keys.press(39, false); // Trailer
@@ -146,18 +202,23 @@ describe('TvApp', () => {
     expect(sent.list[sent.list.length - 1]).toMatchObject({ type: 'open', card: { id: 'tt7' } });
     keys.press(10009, false);
     expect(sent.list[sent.list.length - 1]).toEqual({ type: 'back' });
-    setShown(tab('home', true));
+    setShown(tabs(true)); // back to the tabs: as they were left
+    expect([selectedTab(), focusedTab(), bar().parent?.alpha]).toEqual([['Home'], [], 1]);
     setStacked([]); // dropped by the page
     await new Promise((done) => setTimeout(done, 20));
     expect(screenText()).not.toContain('More like this');
     expect(screenText()).not.toContain('ACTOR');
     // Search: what is popular before anything is typed; a search that led somewhere is remembered through
     // the worker's storage, and offered again once the field is empty.
-    setShown(tab('search', true));
+    press(UP, LEFT, DOWN);
+    expect([selectedTab(), focusedTab()]).toEqual([['Search'], []]);
     await vi.waitFor(() => expect(screenText()).toContain('Popular right now'));
     expect(screenText()).not.toContain('Recent searches');
-    keys.press(38, false);
-    expect(sent.list[sent.list.length - 1]).toEqual({ type: 'up' });
+    const told2 = sent.list.length;
+    press(UP); // from its keyboard's first line to the bar, and back
+    expect(focusedTab()).toEqual(['Search']);
+    press(DOWN);
+    expect(sent.list).toHaveLength(told2);
     keys.press(13, false); // a
     await vi.waitFor(() => expect(screenText()).toContain('Results for “a” · 2 titles'));
     for (let i = 0; i < 6; i++) keys.press(39, false); // off the keyboard, into the results

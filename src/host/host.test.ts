@@ -28,52 +28,52 @@ describe('startHost', () => {
     });
   });
 
-  it('forwards the remote only while focus is in a tab, keeping the app\'s keys from the page', () => {
+  it('forwards the remote only while focus is in a screen the worker draws, keeping the app\'s keys from the page', () => {
     const { sent, worker } = fakeWorker();
     const keys = new EventTarget();
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys, storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     const early = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
     keys.dispatchEvent(early); // the page's own screens have the remote
     expect(early.defaultPrevented).toBe(false);
-    surface.show({ kind: 'tab', tab: 'home' }, true);
+    surface.show({ kind: 'tabs' }, true);
     const right = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
     keys.dispatchEvent(right);
     const other = new KeyboardEvent('keydown', { keyCode: 999, cancelable: true });
     keys.dispatchEvent(other);
     keys.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 39 }));
-    surface.show({ kind: 'tab', tab: 'home' }, false); // focus went to the top bar
+    surface.show({ kind: 'tabs' }, false); // one of the page's own screens has the remote (the launch screen)
     keys.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 37 }));
     expect(right.defaultPrevented).toBe(true);
     expect(other.defaultPrevented).toBe(false);
     expect(sent.slice(1).map((s) => s.message)).toEqual([
-      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true },
+      { type: 'show', screen: { kind: 'tabs' }, keys: true },
       { type: 'key', keyCode: 39, up: false },
       { type: 'key', keyCode: 999, up: false },
       { type: 'key', keyCode: 39, up: true },
-      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: false },
+      { type: 'show', screen: { kind: 'tabs' }, keys: false },
     ]);
   });
 
-  it('shows the canvas only while a tab is on it, and sends storage along when the page has changed it', () => {
+  it('shows the canvas only while a screen is on it, and sends storage along when the page has changed it', () => {
     const { sent, worker } = fakeWorker();
     const style = { visibility: '' };
     localStorage.clear();
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     expect(style.visibility).toBe('hidden');
-    surface.show({ kind: 'tab', tab: 'home' }, true);
+    surface.show({ kind: 'tabs' }, true);
     expect(style.visibility).toBe('visible');
-    surface.hide({ kind: 'tab', tab: 'movies' }); // another tab's leaving does not hide this one
+    surface.hide({ kind: 'person', key: 'person-1', person: { name: 'Zendaya', role: 'Actor' } }); // another screen's leaving does not hide this one
     expect(style.visibility).toBe('visible');
-    localStorage.setItem('bingeit.list', '[1]'); // a title kept on its page, which covers the canvas
-    surface.hide({ kind: 'tab', tab: 'home' });
+    localStorage.setItem('bingeit.list', '[1]'); // a title kept while it played, which covers the canvas
+    surface.hide({ kind: 'tabs' });
     expect(style.visibility).toBe('hidden');
-    surface.show({ kind: 'tab', tab: 'home' }, true);
-    surface.show({ kind: 'tab', tab: 'home' }, true);
+    surface.show({ kind: 'tabs' }, true);
+    surface.show({ kind: 'tabs' }, true);
     expect(sent.slice(1).map((s) => s.message)).toEqual([
-      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true },
+      { type: 'show', screen: { kind: 'tabs' }, keys: true },
       { type: 'show', screen: null, keys: false },
-      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true, storage: { 'bingeit.list': '[1]' } },
-      { type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true },
+      { type: 'show', screen: { kind: 'tabs' }, keys: true, storage: { 'bingeit.list': '[1]' } },
+      { type: 'show', screen: { kind: 'tabs' }, keys: true },
     ]);
   });
 
@@ -85,7 +85,7 @@ describe('startHost', () => {
     surface.show(title, true);
     expect(style.visibility).toBe('visible');
     surface.previewing(true);
-    surface.hide({ kind: 'tab', tab: 'home' }); // not the one on top
+    surface.hide({ kind: 'tabs' }); // not the one on top
     surface.hide(title);
     surface.drop('title-1');
     expect(sent.slice(1).map((s) => s.message)).toEqual([
@@ -104,15 +104,15 @@ describe('startHost', () => {
     expect(sent.slice(1).map((s) => s.message)).toEqual([{ type: 'answer', answer: { picked: 'play' } }, { type: 'answer' }]);
   });
 
-  it('passes on what happens in a tab to those listening', () => {
+  it('passes on what happens in a screen to those listening', () => {
     const { worker, say } = fakeWorker();
     const surface = startHost({ canvas: { transferControlToOffscreen: () => ({}) as OffscreenCanvas, style: { visibility: '' } }, worker, keys: new EventTarget(), storage: localStorage, screen: { width: 1, height: 1 }, fonts: {}, atlases: {}, imagesThroughEngine: false, dev: false });
     const heard = vi.fn();
     const stop = surface.on(heard);
-    say({ type: 'up' });
-    stop();
     say({ type: 'ready' });
-    expect(heard.mock.calls).toEqual([[{ type: 'up' }]]);
+    stop();
+    say({ type: 'back' });
+    expect(heard.mock.calls).toEqual([[{ type: 'ready' }]]);
   });
 
   it('saves what the worker writes to storage', () => {

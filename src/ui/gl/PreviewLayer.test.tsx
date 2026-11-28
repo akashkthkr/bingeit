@@ -56,7 +56,7 @@ describe('PreviewLayer', () => {
     say({ type: 'preview' }); // focus moved on
     expect(sent[sent.length - 1]).toEqual({ target: 'bingeit-trailer', cmd: 'pause' });
     expect(spot.style.display).toBe('none');
-    say({ type: 'up' }); // not about previews
+    say({ type: 'ready' }); // not about previews
     expect(spot.style.display).toBe('none');
   });
 

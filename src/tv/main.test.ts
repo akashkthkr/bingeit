@@ -26,10 +26,11 @@ describe('the worker entry', () => {
     ]);
     // What the page shows, and its storage when it has changed, reach the app as they come.
     const link = vi.mocked(startApp).mock.calls[0]?.[3] as PageLink;
-    const home = { kind: 'tab', tab: 'home' };
+    const tabs = { kind: 'tabs' };
     expect([link.shown(), link.stored()]).toEqual([{ screen: null, keys: false }, undefined]);
-    send({ type: 'show', screen: home, keys: true });
-    expect([link.shown(), link.stored()]).toEqual([{ screen: home, keys: true }, undefined]);
+    send({ type: 'show', screen: tabs, keys: true });
+    expect([link.shown(), link.stored()]).toEqual([{ screen: tabs, keys: true }, undefined]);
+    expect(link.stacked()).toEqual([]); // the tabs are not stacked: they are always there
     send({ type: 'show', screen: null, keys: false, storage: { a: '1' } });
     expect([link.shown(), link.stored()]).toEqual([{ screen: null, keys: false }, { a: '1' }]);
     // A title's page is stacked from when the page first shows it until it drops it.

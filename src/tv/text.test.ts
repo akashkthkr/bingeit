@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TYPE } from '../ui/design/tokens';
-import { ascent, baselineRow, drawnLineHeight, layoutUnit, lineRuns, lineY, linesOf, normalLineHeight, textStyle, twoLines } from './text';
+import { ascent, baselineRow, drawnLineHeight, layoutUnit, lineRuns, lineY, linesOf, normalLineHeight, runWidth, textStyle, twoLines } from './text';
 
 describe('textStyle', () => {
   it('draws from the atlas of the family, weight and optical size', () => {
@@ -33,6 +33,7 @@ describe('textStyle', () => {
 
   it('finds the pixel row the page draws a baseline on: lengths in 64ths, half the leading without its fraction, then the nearest row', () => {
     expect(layoutUnit(37.7)).toBe(37.6875);
+    expect([runWidth(56.22), runWidth(70.5)]).toEqual([56.234375, 70.5]); // a run of text: up to the next 64th
     expect([drawnLineHeight(TYPE.desc), drawnLineHeight(TYPE.meta)]).toEqual([26 * 1.45, 36]);
     // The description's four lines, read off the page: 28, 66, 103 and 141 below its top (38, 37, 38 apart).
     const line = layoutUnit(26 * 1.45);

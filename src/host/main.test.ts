@@ -44,13 +44,13 @@ describe('the canvas under the page', () => {
     const surface = await startSurface(window, true);
     expect(posted[0]).toMatchObject({ type: 'init', screen: { width: window.innerWidth, height: window.innerHeight }, imagesThroughEngine: true, dev: true });
     const fonts = (posted[0] as { fonts: Record<string, string> }).fonts;
-    expect(Object.keys(fonts)).toEqual(['Manrope', 'Bricolage Grotesque', 'Fraunces']);
+    expect(Object.keys(fonts)).toEqual(['Manrope', 'Bricolage Grotesque', 'Fraunces', 'Fraunces Italic']); // the logo's italics are a file of their own
     expect(fonts.Manrope).toBe('blob:manrope');
     const atlases = (posted[0] as { atlases: Record<string, string> }).atlases;
     expect(Object.keys(atlases)).toContain('manrope-700.json');
     expect(Object.keys(atlases)).toContain('bricolage-grotesque-800-80.png');
-    surface.show({ kind: 'tab', tab: 'home' }, true);
-    expect(posted[1]).toMatchObject({ type: 'show', screen: { kind: 'tab', tab: 'home' }, keys: true });
+    surface.show({ kind: 'tabs' }, true);
+    expect(posted[1]).toMatchObject({ type: 'show', screen: { kind: 'tabs' }, keys: true });
     // On the TV the worker reads images itself.
     posted.length = 0;
     page();

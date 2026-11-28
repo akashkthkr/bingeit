@@ -21,7 +21,7 @@ const COUNT_DROP = ascent(TYPE.searchHeading) - ascent(TYPE.searchCount);
 
 export interface SearchProps extends SearchStateProps {
   image(url: string, hint?: Hint): string;
-  /** False while another screen is on top, or focus is in the page's top bar. */
+  /** False while another screen is on top, or focus is in the top bar. */
   enabled(): boolean;
   /** Whether this tab is the one on screen. */
   shown(): boolean;

@@ -1,11 +1,9 @@
 // Messages between the page and the worker (docs/tv-rendering.md). The page decides which screen is on top
-// and still draws some itself (the top bar, the player). The worker draws the others on a canvas under the
-// page (the tabs, a title's page, a person's titles) and has the remote while focus is in one of them.
+// and still draws some itself (the player). The worker draws the others on a canvas under the page (the
+// tabs under their top bar, a title's page, a person's titles) and has the remote while focus is in one of
+// them.
 import type { TitleCard, TitleDetail } from './catalog/catalog';
 import type { PlayRequest } from './play';
-
-/** The tabs the worker draws. */
-export type BrowseTabId = 'search' | 'home' | 'movies' | 'tv' | 'anime' | 'mylist';
 
 /** Everything the worker needs to start: the screen's canvas and what only the page can read. */
 export interface InitMessage {
@@ -36,10 +34,10 @@ export interface KeyMessage {
   up: boolean;
 }
 
-/** A browse tab: made when first shown, and kept. */
-export interface TabScreen {
-  kind: 'tab';
-  tab: BrowseTabId;
+/** The tabs under their top bar. Which tab is selected, and whether focus is in the bar or in the tab, is
+ * the worker's to keep: the page only says when the tabs are on top and whether the remote is theirs. */
+export interface TabsScreen {
+  kind: 'tabs';
 }
 
 /** A title's page, stacked over the tabs: kept under its key, with where focus was, until the page drops it. */
@@ -62,10 +60,10 @@ export interface PersonScreen {
 export type StackedScreen = TitleScreen | PersonScreen;
 
 /** A screen the worker draws. */
-export type ScreenAsk = TabScreen | StackedScreen;
+export type ScreenAsk = TabsScreen | StackedScreen;
 
-/** What tells one screen from another: a tab's name, a stacked screen's key. */
-export const screenId = (screen: ScreenAsk): string => (screen.kind === 'tab' ? screen.tab : screen.key);
+/** What tells one screen from another: the tabs are one, a stacked screen has its key. */
+export const screenId = (screen: ScreenAsk): string => (screen.kind === 'tabs' ? 'tabs' : screen.key);
 
 /** Which screen to draw (none while one of the page's covers the canvas) and whether it has the remote. */
 export interface ShowMessage {
@@ -134,8 +132,8 @@ export interface StorageMessage {
   value: string | null;
 }
 
-/** What happens in a tab that the page acts on: focus leaving upwards, a title chosen, Home having its first
- * row, where a trailer preview plays (nowhere, once focus moves on). */
+/** What happens in a tab that the page acts on: a title chosen, Home having its first row, where a trailer
+ * preview plays (nowhere, once focus moves on). */
 /** Where a trailer preview plays: over the widened tile of the title focus has rested on (design units). */
 export interface PreviewSpot {
   card: TitleCard;
@@ -148,7 +146,6 @@ export interface PreviewSpot {
 }
 
 export type SurfaceEvent =
-  | { type: 'up' }
   | { type: 'open'; card: TitleCard }
   | { type: 'resume'; card: TitleCard }
   | { type: 'ready' }

@@ -112,7 +112,7 @@ describe('Search on the WebGL screens', () => {
     expect([ring().x, ring().y, ring().w, ring().h, ring().scale, ring().alpha]).toEqual([-4, -4, 84, 84, 1.06, 1]);
     expect([key('B').x, key('G').y, key('B').w, key('B').h, parent(key('A')).y]).toEqual([88, 88, 76, 76, 84 + 26]);
     setEnabled(false);
-    press(OK); // focus is in the page's top bar
+    press(OK); // focus is in the top bar
     setEnabled(true);
     expect(written('a')).toHaveLength(0);
     times(3, RIGHT); press(OK); // d

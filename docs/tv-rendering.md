@@ -191,14 +191,20 @@ whatever draws it: a key between rows making nodes (10-83 ms), the tree update a
 ## The app in two halves (since 2026-11-27)
 
 The page is no longer a thin host. It decides which screen is on top (its stack of screens) and still
-draws the ones not yet moved: the top bar, the full trailer, the player with its sheets, its own screens'
-messages, the launch screen. Under it lies the canvas, on which the worker draws the tabs (Search among
-them), each title's page and each person's titles, one more screen at each step of the migration.
+draws the ones not yet moved: the full trailer, the player with its sheets, its own screens' messages, the
+launch screen. Under it lies the canvas, on which the worker draws the tabs under their top bar (Search
+among them), each title's page and each person's titles, one more screen at each step of the migration.
 
-- **Who has the remote:** the page, except while focus is in a tab the worker draws: then the page forwards
-  every key (`startHost`). The worker tells the page when focus leaves upwards and when a title is chosen.
-- **Who draws:** a `SurfaceScreen` stands where the page would draw a tab or a title's page. It says which
+- **Who has the remote:** the page, except while focus is in a screen the worker draws: then the page
+  forwards every key (`startHost`). The worker tells the page when a title is chosen.
+- **Who draws:** a `SurfaceScreen` stands where the page would draw the tabs or a title's page. It says which
   screen is on top and whether focus is in it; the canvas is hidden while one of the page's covers it.
+- **The tabs and their top bar are the worker's** (`src/tv/shell`): one screen to the page, which no longer
+  knows which tab is selected, nor whether focus is in the bar or in the tab. That is the shell's state
+  (`src/ui/shell/shell-state.ts`), the same for the page's own `Shell` (the DOM build) and the worker. Only
+  the launch screen stays the page's: it must be up before the worker has started.
+- **One key does one thing.** Who hears a key is settled when it arrives (`src/tv/keys.ts`): a tab that gives
+  focus to the bar (Up, Back) and the bar that then has it do not both act on that key.
 - **Stacked screens.** A title's page, or a person's titles, is told apart by a key the page gives it. The
   worker makes it when it is first shown and keeps it, with where focus was, until the page drops it (Back).
   They stack: a title opened from another's More like this or from a person's titles, and back.
@@ -208,8 +214,8 @@ them), each title's page and each person's titles, one more screen at each step 
   asks for a sheet of choices (a filter's, a title's versions) and waits for the answer, as before; the
   worker draws it over that screen and gives it the remote: the screen under it hears no key until it is
   answered or closed. A sheet stays with its screen: hidden while another is on top, gone when the page
-  drops it. Messages show one at a time over whatever the worker draws. The page's top bar still lies over
-  the canvas, so over a sheet too, until the worker draws the bar.
+  drops it. Messages show one at a time over whatever the worker draws. The top bar is drawn before the
+  sheets: a sheet's dimming lies over the bar too.
 - **A trailer under the canvas.** A title page's trailer plays in the one kept player, placed under the
   canvas over the whole screen. The page tells the worker while it plays, and the worker stops drawing its
   backdrop there: its text and shades stay over the video. (The canvas is transparent where nothing is
@@ -262,6 +268,15 @@ What it took, and holds for every screen to come:
 - **Tabular digits** (`font-variant-numeric: tabular-nums`, which badges inherit too): a face's tabular
   twin is the same atlas with the digits re-spaced to the font's `tnum` advance (`src/tv/fonts/tabular.ts`).
 - **CSS letter spacing follows the last letter too**, inside its box (the badges).
+- **What is made later is drawn later,** whatever its place among its siblings in the code: a node joins the
+  end of its parent's list when it is made. What must stay under something made earlier (a tab first
+  visited, under the top bar) goes in a container made once (`src/tv/App.tsx`, `src/tv/home/Rows.tsx`).
+- **Words set among shapes are drawn on a canvas** (the logo, `src/tv/shell/drawn.ts`): the browser's own
+  engine measures and draws them as the page does, and the shapes follow from those widths in one step.
+  The layout is still Chromium's, to the 64th: an inline box that hangs under its line makes the line taller
+  (the logo's reel: its name is 46.08 tall, not the 42 its line-height says); what is centred divides the
+  space left by two and drops the odd 64th; an SVG's box is painted on whole pixels and its drawing
+  stretched to them; a box's edges each go to the nearest pixel, so its size follows from where it starts.
 
 ## Risks and how we check them
 

@@ -110,21 +110,19 @@ describe('App', () => {
     say({ type: 'ready' });
     await vi.advanceTimersByTimeAsync(600);
     expect(screen.queryByTestId('splash')).toBeNull();
-    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'home' }, true);
-    say({ type: 'up' }); // focus to the top bar
-    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'home' }, false);
-    expect(document.querySelector('.tab.focused')?.textContent).toBe('Home');
-    press(RIGHT); // along the top bar: Movies is the worker's too
-    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'movies' }, false);
-    press(LEFT);
-    press(LEFT); // Search is the worker's too: the page draws no keyboard or results for it
-    expect(surface.show).toHaveBeenLastCalledWith({ kind: 'tab', tab: 'search' }, false);
-    expect(document.querySelector('.search')).toBeNull();
-    press(RIGHT);
+    // The tabs and their top bar are the worker's: one screen to the page, which draws nothing for them and
+    // does not know which tab is selected. The remote is theirs once the launch screen has gone.
+    // It is told once of each change: not again when the launch screen, already fading, is gone.
+    expect(surface.show.mock.calls).toEqual([[{ kind: 'tabs' }, false], [{ kind: 'tabs' }, true]]);
+    expect(document.querySelector('.nav')).toBeNull();
+    expect(visible()?.textContent).toBe('');
+    press(UP);
+    press(RIGHT); // the worker's to act on: the page does nothing with them
+    expect(surface.show).toHaveBeenCalledTimes(2);
     say({ type: 'open', card });
     await tick();
-    // The title's page is the worker's too: stacked over the tab, told apart by its key.
-    expect(surface.hide).toHaveBeenCalledWith({ kind: 'tab', tab: 'home' });
+    // The title's page is the worker's too: stacked over the tabs, told apart by its key.
+    expect(surface.hide).toHaveBeenCalledWith({ kind: 'tabs' });
     const title = { kind: 'title', key: 'title-1', card, bandwidthBps: DEFAULT_BANDWIDTH_BPS };
     expect(surface.show).toHaveBeenLastCalledWith(title, true);
     expect(visible()?.textContent).toBe(''); // the page draws nothing for it

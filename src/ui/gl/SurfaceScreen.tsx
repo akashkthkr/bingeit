@@ -1,7 +1,7 @@
-// A screen the worker draws, in the WebGL build (a tab, a title's page, a person's titles): the page draws
+// A screen the worker draws, in the WebGL build (the tabs, a title's page, a person's titles): the page draws
 // nothing for it (its sheets of choices and its messages are the worker's too). It tells the worker when
 // the screen is on top and whether focus is in it, and acts on what happens there.
-import { createEffect, on, onCleanup, useContext } from 'solid-js';
+import { createEffect, createMemo, on, onCleanup, useContext } from 'solid-js';
 import type { Surface } from '../../host/host';
 import type { TitleCard, TitleDetail } from '../../shared/catalog/catalog';
 import type { ScreenAsk } from '../../shared/host-protocol';
@@ -14,9 +14,7 @@ export interface SurfaceScreenProps {
   screen: ScreenAsk;
   surface: Surface;
   onOpen(card: TitleCard): void;
-  /** From a tab: focus leaving upwards; OK on Continue watching; its first row can be drawn (the launch
-   * screen waits for Home's). */
-  onUp?: (() => void) | undefined;
+  /** From the tabs: OK on Continue watching; Home's first row can be drawn (the launch screen waits for it). */
   onResume?: ((card: TitleCard) => void) | undefined;
   onReady?: (() => void) | undefined;
   /** From a title's page: Back (from a person's titles too); something to play; a person's titles; the
@@ -28,20 +26,21 @@ export interface SurfaceScreenProps {
 }
 
 export function SurfaceScreen(props: SurfaceScreenProps) {
-  const focused = useContext(KeysActive);
+  // By its value: what says so reads more than whether it is so (the launch screen fading, then gone), and
+  // each telling costs the page a copy of its storage.
+  const focused = createMemo(useContext(KeysActive));
   const onScreen = useContext(OnScreen);
   createEffect(() => onScreen() && props.surface.show(props.screen, focused()));
   createEffect(on(onScreen, (shown, was) => was && !shown && props.surface.hide(props.screen)));
   onCleanup(() => {
     props.surface.hide(props.screen);
     // A stacked screen goes for good with its place in the stack.
-    if (props.screen.kind !== 'tab') props.surface.drop(props.screen.key);
+    if (props.screen.kind !== 'tabs') props.surface.drop(props.screen.key);
   });
   onCleanup(
     props.surface.on((event) => {
       if (!onScreen()) return;
-      if (event.type === 'up') props.onUp?.();
-      else if (event.type === 'open') props.onOpen(event.card);
+      if (event.type === 'open') props.onOpen(event.card);
       else if (event.type === 'resume') props.onResume?.(event.card);
       else if (event.type === 'ready') props.onReady?.();
       else if (event.type === 'back') props.onBack?.();
