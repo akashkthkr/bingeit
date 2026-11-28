@@ -7,7 +7,7 @@ import { AIM_MS, BADGES_REST_MS, CALM_MS, PREVIEW_REST_MS, REST_MS, WIDEN_MS } f
 import { LAYOUT, SIZE } from '../../ui/design/tokens';
 import { withHint } from '../images/hint';
 import { Keys, createKeyHub } from '../keys';
-import { renderTv, screenText } from '../testing/render';
+import { renderTv, screenText, slidingWithoutSize } from '../testing/render';
 import { Home, type HomeProps } from './Home';
 import { Rows } from './Rows';
 import { createReady, widen } from './Wide';
@@ -231,6 +231,29 @@ describe('Home on the WebGL screens', () => {
 });
 
 describe('Rows on the WebGL screens', () => {
+  it('keeps every row and every strip drawn however far focus goes (each slides with its own size)', async () => {
+    const keys = createKeyHub(() => 0);
+    const ten = Array.from({ length: 10 }, (_, k) => card(`t${k}`));
+    dispose = renderTv(() => (
+      <Keys.Provider value={keys}>
+        <Rows
+          rows={() => [
+            { id: 'top', title: 'Top 10', type: 'top10', items: ten },
+            ...Array.from({ length: 6 }, (_, k) => ({ id: `r${k}`, title: `Row ${k}`, items: ten })),
+          ]}
+          image={(url) => url}
+          onOpen={() => {}}
+          onUp={() => {}}
+        />
+      </Keys.Provider>
+    ));
+    await vi.advanceTimersByTimeAsync(0);
+    for (let k = 0; k < 8; k++) keys.press(RIGHT, false);
+    for (let k = 0; k < 5; k++) keys.press(DOWN, false);
+    await vi.advanceTimersByTimeAsync(REST_MS);
+    expect(slidingWithoutSize()).toEqual([]);
+  });
+
   it('shows skeletons while a row loads, and a grid five across with the ring moving over it', async () => {
     const keys = createKeyHub(() => 0);
     let resolve: (cards: TitleCard[]) => void = () => {};

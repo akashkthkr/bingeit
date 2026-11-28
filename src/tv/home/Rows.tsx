@@ -88,7 +88,7 @@ export function Rows(props: RowsProps) {
         <Show when={state.settled().card}>{(card) => <Hero card={card()} badges={state.settledBadges()} image={props.image} />}</Show>
       </View>
       <View y={SIZE.rowsTop} w={CANVAS.width} h={CANVAS.height - SIZE.rowsTop} clipping>
-        <View y={-state.offset()} transition={{ y: slide }}>
+        <View y={-state.offset()} w={CANVAS.width} h={Math.max(1, state.height())} transition={{ y: slide }}>
           <Show when={props.header}>
             {(header) => (
               <View alpha={state.r() >= 0 ? 0 : 1} transition={{ alpha: fade }}>

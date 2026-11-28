@@ -121,7 +121,7 @@ export function Wide(props: WideProps) {
     ),
   );
   return (
-    <View ref={(node) => (root = node)} x={untrack(() => props.x)} h={SIZE.tileHeight} transition={{ x: widen }}>
+    <View ref={(node) => (root = node)} x={untrack(() => props.x)} w={SIZE.tileWideWidth} h={SIZE.tileHeight} transition={{ x: widen }}>
       {/* The small backdrop, fetched ahead, under the full one: a widened tile is never part empty. */}
       <Picture src={images().small} open={props.open} w={w()} />
       <Picture src={images().backdrop} open={props.open} w={w()} />

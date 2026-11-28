@@ -107,7 +107,7 @@ export function Episodes(props: EpisodesProps) {
   /** What an episode's two lines of text need to fall on the page's rows, from where the strip starts. */
   const text = createMemo(() => twoLines(TYPE.episodeText, top() + TEXT_TOP));
   return (
-    <View x={SIZE.gutter - Math.max(0, props.at - 1) * LAYOUT.episodeStep} y={y()} transition={{ x: slide }}>
+    <View x={SIZE.gutter - Math.max(0, props.at - 1) * LAYOUT.episodeStep} y={y()} w={Math.max(1, props.episodes.length) * LAYOUT.episodeStep} h={SIZE.episodesHeight} transition={{ x: slide }}>
       <For each={near()}>
         {({ episode: e, i }) => {
           const now = () => !!props.current && props.current.season === e.season && props.current.episode === e.episode;
@@ -170,7 +170,7 @@ export const rgba = (hex: string): number => Number.parseInt(`${hex.slice(1)}ff`
 
 export function Cast(props: { crew: Person[]; at: number; focused: boolean }) {
   return (
-    <View x={SIZE.gutter - Math.max(0, props.at - SIZE.personsBeforeScroll) * LAYOUT.personStep} y={LAYOUT.sectionContentTop} transition={{ x: slide }}>
+    <View x={SIZE.gutter - Math.max(0, props.at - SIZE.personsBeforeScroll) * LAYOUT.personStep} y={LAYOUT.sectionContentTop} w={Math.max(1, props.crew.length) * LAYOUT.personStep} h={SIZE.castHeight} transition={{ x: slide }}>
       <For each={props.crew}>
         {(person, i) => {
           const on = () => props.focused && props.at === i();

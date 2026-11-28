@@ -87,6 +87,12 @@ export function createBrowseState(props: BrowseStateProps) {
       return at;
     });
   });
+  /** The header and every row, top to bottom. */
+  const height = () => {
+    const all = rows();
+    const last = all[all.length - 1];
+    return last ? (tops()[all.length - 1] as number) + heightOf(last) : props.header ? props.header.height : 0;
+  };
 
   // Focus: -1 is the header (when there is one); 0.. the rows. Each row remembers its tile.
   const [want, setR] = createSignal(props.header ? -1 : 0);
@@ -228,5 +234,5 @@ export function createBrowseState(props: BrowseStateProps) {
   const offset = () => (r() < 0 ? 0 : (tops()[r()] as number));
   const stepOf = (line: Line) => (line.spec.type === 'top10' ? LAYOUT.rankedStep : LAYOUT.tileStep);
 
-  return { rows, tops, r, col, where, settled, aimed, calm, settledBadges, neighbours, inReach, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
+  return { rows, tops, height, r, col, where, settled, aimed, calm, settledBadges, neighbours, inReach, isFocused, isFocusedRow, resting, wideIn, offset, stepOf, key };
 }

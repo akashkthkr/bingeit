@@ -196,7 +196,7 @@ export function TitlePage(props: TitlePageProps) {
         </Show>
       </View>
 
-      <View x={SIZE.gutter} y={SIZE.titleInfoTop - (scrolled() ? SIZE.titleInfoRise : 0)} alpha={scrolled() ? 0 : 1} transition={{ alpha: fade, y: slide }}>
+      <View x={SIZE.gutter} y={SIZE.titleInfoTop - (scrolled() ? SIZE.titleInfoRise : 0)} w={CANVAS.width - SIZE.gutter} h={CANVAS.height - SIZE.titleInfoTop} alpha={scrolled() ? 0 : 1} transition={{ alpha: fade, y: slide }}>
         <Info title={title()} badges={state.badges()} seasons={state.seasonsLine()} actions={state.actions()} focused={s() === 0 ? state.focusedAction() : -1} image={props.image} />
       </View>
 

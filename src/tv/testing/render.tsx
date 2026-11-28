@@ -42,3 +42,17 @@ export const textNode = (text: string): ElementNode => nodes((node) => (node as 
 export function sayLoaded(node: ElementNode, w: number, h: number): void {
   (node.lng as unknown as { emit(name: string, data: unknown): void }).emit('loaded', { type: 'texture', dimensions: { w, h } });
 }
+
+/**
+ * Nodes that slide (a transition on x or y) but took their size from their parent when first placed. Such
+ * a node keeps that size wherever it slides to, and the renderer stops drawing it, children and all, once
+ * that box leaves the screen: a row of tiles went black from its seventh tile. Every sliding node states
+ * its own size. Flex containers size themselves and are left out.
+ */
+export function slidingWithoutSize(): string[] {
+  return nodes((node) => {
+    const moves = node.transition as { x?: unknown; y?: unknown } | undefined;
+    const sized = node as unknown as { _calcWidth?: boolean; _calcHeight?: boolean; display?: string };
+    return !!moves && (!!moves.x || !!moves.y) && sized.display !== 'flex' && (!!sized._calcWidth || !!sized._calcHeight);
+  }).map((node) => `${node.name ?? 'node'} at x ${node.x} y ${node.y}`);
+}

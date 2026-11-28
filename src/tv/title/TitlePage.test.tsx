@@ -10,7 +10,7 @@ import { COLOR, SIZE } from '../../ui/design/tokens';
 import { createLibrary } from '../../ui/library/library';
 import { BACKDROP_TRAILER_REST_MS } from '../../ui/title/title-state';
 import { Keys, createKeyHub } from '../keys';
-import { nodes, renderTv, sayLoaded, screenText, textNode } from '../testing/render';
+import { nodes, renderTv, sayLoaded, screenText, slidingWithoutSize, textNode } from '../testing/render';
 import { seasonsShift } from './Sections';
 import { TitlePage, backdropImages, createArt, type TitlePageProps } from './TitlePage';
 import { infoLayout } from './layout';
@@ -282,6 +282,8 @@ describe('a series\' page on the WebGL screens', () => {
     press(DOWN); // Cast & crew: the chips above fade
     await vi.advanceTimersByTimeAsync(700);
     expect(parent(chip('Season 1'), 2).alpha).toBe(0);
+    // However far each strip slid, it is still drawn: each slides with its own size.
+    expect(slidingWithoutSize()).toEqual([]);
   });
 
   it('draws nothing in an episode\'s still when neither it nor the title has a picture', async () => {

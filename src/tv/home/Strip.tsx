@@ -44,9 +44,11 @@ export function Strip(props: StripProps) {
   const place = (c: number, aside: boolean) => c * props.step + (aside ? LAYOUT.wideExtra : 0);
   /** The row's two widened views: one opens on the focused tile as the other closes on the tile focus left. */
   const views = createMemo<Slots>((was) => nextSlots(was, props.wide), NO_SLOTS);
+  const width = () => rank + Math.max(SKELETONS.length, props.items?.length ?? 0) * props.step + LAYOUT.wideExtra;
   return (
     <>
-      <View x={SIZE.gutter - (props.grid ? 0 : props.col * props.step)} y={SIZE.trackInset} transition={{ x: slide }}>
+      {/* Sized to hold every tile: a sliding node keeps the box it is given (docs/tv-rendering.md). */}
+      <View x={SIZE.gutter - (props.grid ? 0 : props.col * props.step)} y={SIZE.trackInset} w={width()} h={SIZE.tileHeight} transition={{ x: slide }}>
         <Show when={props.items} fallback={<For each={SKELETONS}>{(k) => <View x={k * LAYOUT.tileStep} w={SIZE.tileWidth} h={SIZE.tileHeight} color={COLOR.surface} borderRadius={SIZE.tileRadius} />}</For>}>
           {(list) => (
             <For each={list()}>
