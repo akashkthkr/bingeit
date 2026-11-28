@@ -81,6 +81,8 @@ export interface AppProps {
   startup?: Startup | undefined;
   /** Whether trailers play by themselves (AUTOPLAY_TRAILERS when not said). */
   autoplayTrailers?: boolean;
+  /** How long the launch screen has been on the screen already (the page's own, drawn before any script). */
+  splashShownMs?: number;
 }
 
 export function App(props: AppProps) {
@@ -99,7 +101,8 @@ export function App(props: AppProps) {
   const [splash, setSplash] = createSignal<'on' | 'leaving' | 'gone'>('on');
   const [minimumShown, setMinimumShown] = createSignal(false);
   const [homeReady, setHomeReady] = createSignal(false);
-  const minimum = setTimeout(() => setMinimumShown(true), SPLASH_MS);
+  // At least SPLASH_MS on the screen in all, counted from when the page itself first drew it.
+  const minimum = setTimeout(() => setMinimumShown(true), Math.max(0, SPLASH_MS - (props.splashShownMs ?? 0)));
   const longest = setTimeout(() => setHomeReady(true), SPLASH_MAX_MS);
   let fade: ReturnType<typeof setTimeout> | undefined;
   props.startup?.mark('app');

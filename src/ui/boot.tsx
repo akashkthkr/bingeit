@@ -51,5 +51,7 @@ export function boot(surface?: Surface, startup?: Startup): void {
   // The launch screen the page's HTML drew before any script ran (scripts/build.mjs) gives way to the app's
   // own, the same, in this same task: no frame is drawn between.
   document.getElementById('boot-splash')?.remove();
-  render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} surface={surface} startup={import.meta.env.BINGEIT_DEV ? startup : undefined} />, document.getElementById('root') as HTMLElement);
+  // Since when it has been on the screen (the page's first frame, noted by its loader).
+  const bootFrame = (window as { bootFrame?: number }).bootFrame;
+  render(() => <App connect={start} engine={engine} catalog={catalog} createPlayer={createPlayer} fetchText={fetchText} history={history} library={library} trailers={trailers} surface={surface} startup={import.meta.env.BINGEIT_DEV ? startup : undefined} splashShownMs={bootFrame === undefined ? 0 : performance.now() - bootFrame} />, document.getElementById('root') as HTMLElement);
 }

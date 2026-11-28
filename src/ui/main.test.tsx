@@ -28,6 +28,7 @@ describe('screens entry point', () => {
 
   it('renders the app, registers media keys and starts connecting', async () => {
     document.body.innerHTML = '<div id="root"><div id="boot-splash" class="splash"></div></div>'; // as the page's HTML holds it
+    vi.stubGlobal('bootFrame', performance.now() - 5000); // on the screen a while already: its minimum is up
     const registerKey = vi.fn();
     const launch = vi.fn();
     vi.stubGlobal('tizen', { tvinputdevice: { registerKey }, application: { launch } });
