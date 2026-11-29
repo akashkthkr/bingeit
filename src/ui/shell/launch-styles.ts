@@ -84,3 +84,25 @@ export function usedProperties(properties: Record<string, string>, css: string):
   read(css);
   return Object.fromEntries(Object.entries(properties).filter(([name]) => used.has(name)));
 }
+
+/** The launch screen's ground as styles.css paints it (.splash): over the whole screen. */
+export const SPLASH_GROUND = 'radial-gradient(80% 80% at 50% 45%,#1b1826,var(--bg))';
+
+/**
+ * The WebGL build's page paints that ground into a small canvas the GPU stretches over the screen, not as a
+ * CSS gradient: the TV's Chromium draws a page's layers on its CPU, and the page's thread waits for it. The
+ * gradient's 40 tiles took ~0.3-0.4 s each time the launch screen was painted (five times in a start), the
+ * worker's start message held behind it: Home came 2.15 s after the page began, 1.64 s with the canvas, 1.47
+ * s with a flat ground (median of 3 each, on the TV, 2026-11-28). The canvas matches the gradient within 2
+ * levels of 255. Each of the splash's tiles is then of one colour, which the TV does not draw.
+ * `css` is the launch screen's lowered sheet; returns it with a flat ground, and the canvas with its script.
+ */
+export function canvasGround(css: string, bg: string): { css: string; markup: string } {
+  if (css.split(SPLASH_GROUND).length !== 2) throw new Error('launch screen: the splash has not the ground canvasGround paints');
+  const [w, h] = [256, 144];
+  const script = `(function(){var c=document.getElementById("splash-ground"),x=c.getContext("2d");x.setTransform(${w},0,0,${h},0,0);var g=x.createRadialGradient(.5,.45,0,.5,.45,.8);g.addColorStop(0,"#1b1826");g.addColorStop(1,${JSON.stringify(bg)});x.fillStyle=g;x.fillRect(0,0,1,1);})();`;
+  return {
+    css: css.replace(SPLASH_GROUND, 'var(--bg)'),
+    markup: `<canvas id="splash-ground" width="${w}" height="${h}" style="position:absolute;top:0;left:0;width:100%;height:100%;z-index:-1"></canvas><script>${script}</script>`,
+  };
+}

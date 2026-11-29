@@ -53,8 +53,9 @@ export interface Booted {
   pageMay: Promise<void>;
   /** When Home was shown, on the page's clock, should it have been before the app's script took over. */
   revealedAt(): number | undefined;
-  /** When (page's clock) the loader started, and had the worker made: development builds time starting. */
-  times: { began: number; made: number };
+  /** When (page's clock) the loader started, had the worker made, had the page parsed, the canvas handed over,
+   * the storage read and the worker told to start: development builds time starting. */
+  times: { began: number; made: number; parsed: number; transferred: number; stored: number; sent: number };
 }
 
 export interface BootWindow {
@@ -95,6 +96,7 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
   // Started from the top of the page (scripts/boot-splash.mjs), it is made while the page is still being
   // read: the canvas is handed over once the page has it.
   if (win.document.readyState === 'loading') await new Promise<void>((resolve) => win.document.addEventListener('DOMContentLoaded', () => resolve()));
+  const parsed = win.performance.now();
   const canvas = win.document.getElementById('screen') as { transferControlToOffscreen(): OffscreenCanvas; style: { visibility: string } };
   // Home is shown from here the moment the worker has it ready, and the remote goes to it, before the app's
   // script is read (that script then takes over: host.ts). Waiting for it, Home waited for the page's script.
@@ -139,7 +141,9 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
   worker.addEventListener('message', keep);
   const offscreen = canvas.transferControlToOffscreen();
   canvas.style.visibility = 'hidden';
+  const transferred = win.performance.now();
   const storage = snapshot(win.localStorage);
+  const stored = win.performance.now();
   const init: InitMessage = {
     type: 'init',
     canvas: offscreen,
@@ -153,6 +157,7 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     atlasPort: atlasesCome.port2,
   };
   worker.postMessage(init, [offscreen, atlasesCome.port2]);
+  const sent = win.performance.now();
   return {
     worker,
     storage: JSON.stringify(storage),
@@ -165,6 +170,6 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     },
     pageMay,
     revealedAt: () => revealedAt,
-    times: { began, made },
+    times: { began, made, parsed, transferred, stored, sent },
   };
 }

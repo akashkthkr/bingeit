@@ -12,11 +12,11 @@ import { tsModule } from './ts-module.mjs';
 
 /** The design tokens, the stylesheet's unit conversion and the launch screen's rules, as the app has them. */
 const design = () =>
-  tsModule("export { designProperties } from './src/ui/design/tokens'; export { toUnits } from './src/ui/design/units'; export { launchRules, usedProperties, LAUNCH_LOWERING } from './src/ui/shell/launch-styles';");
+  tsModule("export { designProperties } from './src/ui/design/tokens'; export { toUnits } from './src/ui/design/units'; export { launchRules, usedProperties, canvasGround, LAUNCH_LOWERING } from './src/ui/shell/launch-styles';");
 
 /** `boot`: script run at once, before the first frame and before the scripts are asked for (the WebGL build's worker). */
 export async function withBootSplash(html, assetsDir, boot = '') {
-  const { designProperties, toUnits, launchRules, usedProperties, LAUNCH_LOWERING } = await design();
+  const { designProperties, toUnits, launchRules, usedProperties, canvasGround, LAUNCH_LOWERING } = await design();
   const assets = readdirSync(assetsDir);
   const css = readFileSync('src/ui/styles.css', 'utf8')
     // The fonts as built: ./fonts/Name.woff2 is assets/Name-hash.woff2.
@@ -31,9 +31,12 @@ export async function withBootSplash(html, assetsDir, boot = '') {
   // The WebGL build: the launch screen's rules, the canvas's and the page's, with the custom properties they
   // use. The page's script puts the whole stylesheet after them (Vite's, in the script) and the properties on
   // the page (applyDesign) before it draws anything else. The other build keeps the whole stylesheet here.
-  const sheet = boot ? (await transform(launchRules(css), LAUNCH_LOWERING)).code.trim() : css;
+  const lowered = boot ? (await transform(launchRules(css), LAUNCH_LOWERING)).code.trim() : css;
+  // The WebGL build's launch screen ground: a canvas, not a CSS gradient (launch-styles.ts: canvasGround).
+  const ground = boot ? canvasGround(lowered, designProperties()['--bg']) : undefined;
+  const sheet = ground ? ground.css : lowered;
   const vars = Object.entries(boot ? usedProperties(designProperties(), sheet) : designProperties()).map(([name, value]) => `${name}:${value}`).join(';');
-  const splash = readFileSync('src/ui/shell/splash.html', 'utf8').trim().replace('<div class="splash"', '<div id="boot-splash" class="splash"');
+  const splash = readFileSync('src/ui/shell/splash.html', 'utf8').trim().replace('<div class="splash" data-testid="splash">', `<div id="boot-splash" class="splash" data-testid="splash">${ground ? ground.markup : ''}`);
   // Every script the page had, in order, loaded after the first frame (dynamic scripts not async run in order).
   const scripts = [...html.matchAll(/\s*<script (?:defer )?src="([^"]+)"><\/script>/g)];
   // The WebGL build reads Samsung's webapis.js later, when the page is still (boot.tsx): only playing a film

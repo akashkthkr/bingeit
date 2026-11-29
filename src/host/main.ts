@@ -20,6 +20,10 @@ export async function startSurface(win: Window & typeof globalThis, dev: boolean
   const booted = await (started ?? bootstrap(win as unknown as BootWindow, { worker: APP_WORKER_URL, fonts: FONT_FILES, atlases: ATLAS_PACKS, dev }));
   startup?.mark('loader', booted.times.began);
   startup?.mark('worker made', booted.times.made);
+  startup?.mark('parsed', booted.times.parsed);
+  startup?.mark('canvas handed', booted.times.transferred);
+  startup?.mark('storage read', booted.times.stored);
+  startup?.mark('init sent', booted.times.sent);
   startup?.mark(started ? 'files (read from the start)' : 'files');
   return startHost({ canvas: win.document.getElementById('screen') as HTMLCanvasElement, booted, keys: win.document, storage: win.localStorage });
 }

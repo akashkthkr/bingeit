@@ -4,7 +4,7 @@ import { snapshot, type Booted } from './bootstrap';
 import { startHost } from './host';
 
 /** A worker the page's HTML started, which said `early` before the app's script listened. */
-const started = (worker: Booted['worker'], early: Array<MessageEvent<ToHost>> = [], revealedAt?: number): Booted => ({ worker, storage: JSON.stringify(snapshot(localStorage)), release: () => early.splice(0), pageMay: Promise.resolve(), times: { began: 0, made: 0 }, revealedAt: () => revealedAt });
+const started = (worker: Booted['worker'], early: Array<MessageEvent<ToHost>> = [], revealedAt?: number): Booted => ({ worker, storage: JSON.stringify(snapshot(localStorage)), release: () => early.splice(0), pageMay: Promise.resolve(), times: { began: 0, made: 0, parsed: 0, transferred: 0, stored: 0, sent: 0 }, revealedAt: () => revealedAt });
 
 function fakeWorker() {
   const sent: Array<{ message: ToWorker; transfer?: Transferable[] }> = [];

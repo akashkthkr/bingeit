@@ -75,7 +75,7 @@ describe('bootstrap', () => {
       },
     ]);
     expect(booted.storage).toBe('{"bingeit.list":"[]"}');
-    expect(booted.times).toEqual({ began: 2500, made: 2500 });
+    expect(booted.times).toEqual({ began: 2500, made: 2500, parsed: 2500, transferred: 2500, stored: 2500, sent: 2500 });
     say({ type: 'ready' });
     expect(booted.release().map((event) => event.data)).toEqual([{ type: 'ready' }]);
     expect(removed).toHaveBeenCalled();

@@ -12,7 +12,7 @@ afterEach(() => {
 
 function booted(): Booted {
   const posted: unknown[] = [];
-  return { worker: { postMessage: (m: unknown) => void posted.push(m), addEventListener: () => {}, removeEventListener: () => {} }, storage: '{}', release: () => [], pageMay: Promise.resolve(), times: { began: 0, made: 0 }, revealedAt: () => undefined };
+  return { worker: { postMessage: (m: unknown) => void posted.push(m), addEventListener: () => {}, removeEventListener: () => {} }, storage: '{}', release: () => [], pageMay: Promise.resolve(), times: { began: 0, made: 0, parsed: 0, transferred: 0, stored: 0, sent: 0 }, revealedAt: () => undefined };
 }
 
 describe('the canvas under the page', () => {

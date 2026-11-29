@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { LAUNCH_FACES, LAUNCH_RULES, launchRules, prelude, topRules, usedProperties } from './launch-styles';
+import { LAUNCH_FACES, LAUNCH_RULES, launchRules, prelude, topRules, usedProperties, canvasGround, SPLASH_GROUND } from './launch-styles';
 
 // Tests run from the repository root.
 const read = (name: string) => readFileSync(`src/ui/${name}`, 'utf8');
@@ -69,5 +69,18 @@ describe('the launch screen\'s stylesheet (the WebGL build\'s page)', () => {
     const properties = { '--u': '1px', '--w': 'calc(2 * var(--u))', '--bg': 'black', '--unused': 'red' };
     // --own is the stylesheet's own (as --body is), not the design's.
     expect(usedProperties(properties, '.a { width: var(--w); background: var(--bg); color: var(--bg); font: var(--own); }')).toEqual({ '--u': '1px', '--w': 'calc(2 * var(--u))', '--bg': 'black' });
+  });
+});
+
+describe('the launch screen ground as a canvas', () => {
+  it('takes the gradient off the splash and paints it into a canvas under its words', () => {
+    const css = `.splash{z-index:90;background:${SPLASH_GROUND};will-change:opacity}`;
+    const { css: flat, markup } = canvasGround(css, 'rgba(10, 10, 16, 1)');
+    expect(flat).toBe('.splash{z-index:90;background:var(--bg);will-change:opacity}');
+    expect(markup).toContain('<canvas id="splash-ground" width="256" height="144"');
+    expect(markup).toContain('z-index:-1');
+    expect(markup).toContain('createRadialGradient(.5,.45,0,.5,.45,.8)');
+    expect(markup).toContain('addColorStop(1,"rgba(10, 10, 16, 1)")');
+    expect(() => canvasGround('.splash{background:#000}', '#000')).toThrow(/ground/);
   });
 });
