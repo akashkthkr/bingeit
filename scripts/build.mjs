@@ -28,7 +28,19 @@ mkdirSync(`${out}/service`, { recursive: true });
 await vite({
   configFile: 'vite.config.ts',
   logLevel: 'warn',
-  define: { 'import.meta.env.BINGEIT_DEV': JSON.stringify(dev), 'import.meta.env.BINGEIT_APP': JSON.stringify(app) },
+  define: {
+    'import.meta.env.BINGEIT_DEV': JSON.stringify(dev),
+    'import.meta.env.BINGEIT_APP': JSON.stringify(app),
+    // The renderer's and Solid's build switches, each as it is at run time when left undefined: the code
+    // they turn off (the DOM renderer, compressed textures, the inspector) is then left out of the worker's
+    // script, not read and compiled at every start.
+    __DEV__: 'false',
+    __renderTextBatching__: 'true',
+    __enableCompressedTextures__: 'false',
+    __enableInspector__: 'false',
+    __emitBoundsEvents__: 'false',
+    SOLIDTV_DOM_RENDERING: 'false',
+  },
   build: {
     // One classic script: the TV loads the page from file://, where module scripts are not a safe bet.
     rollupOptions: { ...(gl ? { input: 'src/ui/gl.html' } : {}), output: { format: 'iife', entryFileNames: 'assets/[name]-[hash].js' } },
