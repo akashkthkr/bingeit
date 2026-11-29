@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { choosePlayer, createAvPlayer, createHtmlVideoPlayer, type AvPlayApi, type PlayerEvent } from './video-player';
+import { choosePlayer, createAvPlayer, createHtmlVideoPlayer, placeAvPlayer, type AvPlayApi, type PlayerEvent } from './video-player';
 
 function fakeAvPlay(overrides: Partial<AvPlayApi> = {}) {
   let listener: Parameters<AvPlayApi['setListener']>[0] = {};
@@ -195,5 +195,22 @@ describe('choosePlayer', () => {
     expect(api.open).toHaveBeenCalledWith('u');
     choosePlayer({}, document);
     expect(document.body.firstElementChild?.className).toBe('fallback-video');
+  });
+
+  it('puts AVPlay\'s element first in the page before AVPlay plays (the WebGL build\'s page holds none), once', () => {
+    document.body.innerHTML = '<canvas id="screen"></canvas><div id="root"></div>'; // as gl.html has it
+    choosePlayer({ webapis: { avplay: fakeAvPlay() } }, document);
+    choosePlayer({ webapis: { avplay: fakeAvPlay() } }, document);
+    expect([...document.body.children].map((e) => e.id)).toEqual(['av-player', 'screen', 'root']);
+    expect(document.body.firstElementChild?.getAttribute('type')).toBe('application/avplayer');
+  });
+
+  it('keeps the element the page holds (the DOM build\'s), and makes none for a <video> element', () => {
+    document.body.innerHTML = '<div id="root"></div><object id="av-player" type="application/avplayer"></object>';
+    placeAvPlayer(document);
+    expect([...document.body.children].map((e) => e.id)).toEqual(['root', 'av-player']);
+    document.body.innerHTML = '<div id="root"></div>';
+    choosePlayer({}, document);
+    expect(document.getElementById('av-player')).toBeNull();
   });
 });

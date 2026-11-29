@@ -7,7 +7,7 @@ import { createEffect, on, type JSX } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { PreviewSpot } from '../../shared/host-protocol';
 import type { BrowseTabProps } from '../../ui/browse/BrowseTab';
-import { SMALL_REACH, createBrowseState, type Line } from '../../ui/browse/browse-state';
+import { SMALL_REACH, createBrowseState, type BrowseStateProps, type Line } from '../../ui/browse/browse-state';
 import { EASE, SLIDE_MS } from '../../ui/design/motion';
 import { CANVAS, COLOR, LAYOUT, SIZE, TYPE } from '../../ui/design/tokens';
 import { useKeys } from '../keys';
@@ -43,6 +43,10 @@ export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty' | 'p
   image(url: string, hint?: Hint): string;
   /** Readies images ahead (images/prepare.ts). */
   prepare?: ((srcs: string[]) => void) | undefined;
+  /** How many rows, from the top, have their lists asked for now (browse-state.ts); all when not given. */
+  asking?: BrowseStateProps['asking'];
+  /** Its first screen with titles has been drawn (making.ts). */
+  onShown?: (() => void) | undefined;
 };
 
 export function Rows(props: RowsProps) {
@@ -50,6 +54,7 @@ export function Rows(props: RowsProps) {
   useKeys(state.key, () => props.enabled?.() ?? true);
   const making = createMaking(state, !!props.header);
   createEffect(on(() => state.settled().card !== undefined, (ready) => ready && props.onReady?.()));
+  createEffect(on(making.shown, (shown) => shown && props.onShown?.()));
   // The preview belongs to the tile focus has rested on, while focus is still there (the DOM's .pv). The
   // focused row always sits at the top of the rows, its focused tile at the gutter.
   createEffect(
@@ -148,6 +153,7 @@ function Row(p: { line: Line; i: () => number; state: ReturnType<typeof createBr
           progressOf={props.progressOf}
           image={props.image}
           made={making.tiles(line)}
+          viewsMade={making.shown() || state.isFocusedRow(i())}
         />
       </View>
     </View>

@@ -9,7 +9,7 @@ import { createLibrary } from './library/library';
 import { createTrailerAvailability } from './trailer/availability';
 import { applyDesign } from './design/tokens';
 import { loadWhenStill } from './later-script';
-import { choosePlayer, type AvPlayApi } from './player/video-player';
+import { choosePlayer, placeAvPlayer, type AvPlayApi } from './player/video-player';
 
 /** Samsung's web APIs (AVPlay among them), from the TV's own files. */
 export const WEBAPIS = '$WEBAPIS/webapis/webapis.js';
@@ -36,9 +36,10 @@ export function boot(surface?: Surface, startup?: Startup): void {
   window.addEventListener('error', (event) => engine.log(`ui error: ${event.message}`));
   window.addEventListener('unhandledrejection', (event) => engine.log(`ui rejection: ${String((event as PromiseRejectionEvent).reason)}`));
   const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(deps.fetch), sourceErrorLogger(engine.log)), engine.log));
-  // Samsung's player API, as it is when a film starts: the WebGL build's page reads it after Home is up.
+  // Samsung's player API, as it is when a film starts: the WebGL build's page reads it after Home is up, with
+  // the element AVPlay draws in place of put in the page just before it, as the other build's page has it.
   const createPlayer = choosePlayer.bind(null, tv, document);
-  if (surface && tv.tizen && !tv.webapis) loadWhenStill(document, WEBAPIS);
+  if (surface && tv.tizen && !tv.webapis) loadWhenStill(document, WEBAPIS, () => placeAvPlayer(document));
   const start = () => connect(deps);
   const fetchText = textFetcher(deps.fetch);
   const history = createHistory(window.localStorage);

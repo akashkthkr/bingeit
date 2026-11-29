@@ -199,11 +199,29 @@ export function createHtmlVideoPlayer(video: HTMLVideoElement): VideoPlayer {
   };
 }
 
+/**
+ * The element AVPlay draws its video plane in the place of, behind the page: first in the page, as the DOM
+ * build's HTML has it, with its rule in the stylesheet (legacy.css). The WebGL build's page holds none and
+ * has it made once its script needs Samsung's player (as Samsung's script is read, and as a film starts): in
+ * the page's HTML it was laid out before the worker started, an unstyled 300x150 plugin box with a line of
+ * the body's face and a placeholder document of its own.
+ */
+export function placeAvPlayer(doc: Document): void {
+  if (doc.getElementById('av-player')) return;
+  const object = doc.createElement('object');
+  object.id = 'av-player';
+  object.type = 'application/avplayer';
+  doc.body.prepend(object);
+}
+
 /** Samsung's player on the TV; a <video> element in a desktop browser during development. */
 /** `tv`: where Samsung's web APIs are, read when a film starts (the WebGL build's page reads them late). */
 export function choosePlayer(tv: { webapis?: { avplay?: AvPlayApi } | undefined }, doc: Document): VideoPlayer {
   const webapis = tv.webapis;
-  if (webapis?.avplay) return createAvPlayer(webapis.avplay);
+  if (webapis?.avplay) {
+    placeAvPlayer(doc);
+    return createAvPlayer(webapis.avplay);
+  }
   const video = doc.createElement('video');
   video.className = 'fallback-video';
   doc.body.prepend(video);

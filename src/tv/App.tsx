@@ -155,7 +155,7 @@ export function TvApp(deps: AppDeps) {
       const rows = () => [{ id: 'mylist', title: `My List · ${listed().length} ${listed().length === 1 ? 'title' : 'titles'}`, type: 'grid' as const, items: listed() }];
       return <Rows {...here} rows={rows} kindChips empty={<Empty strong="Your list is empty." line="On a title's page, choose ＋ My List to keep it here." />} />;
     }
-    return <Home {...here} catalog={catalog} history={() => mine().history} library={() => mine().library} onReady={() => {
+    return <Home {...here} catalog={catalog} warmed={deps.warmed} history={() => mine().history} library={() => mine().library} onReady={() => {
           deps.send({ type: 'ready' });
           homeUp = true;
           waitToMakeAhead();

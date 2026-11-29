@@ -19,6 +19,17 @@ describe('loadWhenStill', () => {
     vi.useRealTimers();
   });
 
+  it('puts what the script needs in the page just before it is asked for, once', () => {
+    vi.useFakeTimers();
+    document.head.innerHTML = '';
+    const scriptsBefore: number[] = [];
+    loadWhenStill(document, 'later.js', () => scriptsBefore.push(document.head.querySelectorAll('script').length));
+    vi.advanceTimersByTime(SCRIPT_MAX_MS * 2);
+    expect(scriptsBefore).toEqual([0]);
+    expect(document.head.querySelectorAll('script')).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
   it('reads it after SCRIPT_MAX_MS at the latest, however busy the remote', () => {
     vi.useFakeTimers();
     document.head.innerHTML = '';

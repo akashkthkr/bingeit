@@ -9,13 +9,15 @@ import { withHint } from '../images/hint';
 import { Keys, createKeyHub } from '../keys';
 import { nodes, renderTv, screenText, slidingWithoutSize } from '../testing/render';
 import { Home, type HomeProps } from './Home';
-import { SLICE_MS, STILL_MS, screenOfTiles } from './making';
+import { SLICE_MS, STILL_MS, screenOfTiles, tilesOnScreen } from './making';
 import { Rows } from './Rows';
 import { createReady, widen } from './Wide';
 
 const card = (id: string, extra: Partial<TitleCard> = {}): TitleCard => ({ id, kind: 'movie', name: `Title ${id}`, poster: `p/${id}`, background: `b/${id}`, ...extra });
 /** How many of a row's titles have a tile, by their posters' addresses. */
 const madeTiles = (poster: string) => new Set(nodes((node) => typeof node.src === 'string' && node.src.startsWith(poster)).map((node) => node.src)).size;
+/** How many widened views a row has made, by their backdrops' addresses (a view's full picture: Wide.tsx). */
+const madeViews = (backdrop: string) => nodes((node) => (node.textureOptions as { resizeMode?: { clipX?: number } } | undefined)?.resizeMode?.clipX === 0 && String(node.src).startsWith(backdrop)).length;
 const RIGHT = 39;
 const LEFT = 37;
 const DOWN = 40;
@@ -225,20 +227,53 @@ describe('Home on the WebGL screens', () => {
     expect(screenText()).toContain('SERIES'); // its poster's chip, Home mixing kinds
   });
 
-  it('makes only its first screen at once: the rows on it and the next one, and the rest once that screen is drawn', async () => {
+  it('makes for its first frame only what that frame shows, and the rest once it is drawn', async () => {
     const twenty = (key: string) => Array.from({ length: 20 }, (_, k) => card(`${key}${k}`));
     const lists = Object.fromEntries(['movie/top', 'movie/top/Drama', 'series/top', 'series/top/Crime', 'anime/kitsu-anime-trending', 'movie/imdbRating'].map((key) => [key, twenty(key)]));
     mount({}, lists);
     await vi.advanceTimersByTimeAsync(0); // the lists have come; no frame drawn yet
-    const later = ['TV for you', 'Top 10 TV right now', 'Trending anime', 'Highest rated films'];
-    for (const title of ['Top 10 films right now', 'Films for you', 'Trending TV']) expect(screenText()).toContain(title);
+    const later = ['Trending TV', 'TV for you', 'Top 10 TV right now', 'Trending anime', 'Highest rated films'];
+    for (const title of ['Top 10 films right now', 'Films for you']) expect(screenText()).toContain(title);
     for (const title of later) expect(screenText()).not.toContain(title);
-    // In each, the tiles on screen and four more.
-    expect(madeTiles('img:p/movie/top/Drama')).toBe(10);
+    expect(madeTiles('img:p/movie/top/Drama')).toBe(6); // the tiles on screen
     await vi.advanceTimersByTimeAsync(2000);
     for (const title of later) expect(screenText()).toContain(title);
     expect(madeTiles('img:p/movie/top/Drama')).toBe(20);
     expect(madeTiles('img:p/movie/imdbRating')).toBe(20);
+  });
+
+  it("asks for the lists of its first screen's rows and the next one's, and for the others once that screen is drawn", async () => {
+    const { catalog } = mount({}, { 'movie/top': [card('1')], 'movie/top/Drama': [card('2')], 'series/top': [card('3', { kind: 'series' })] });
+    const asked = () => catalog.list.mock.calls.map(([kind, id, options]) => `${kind}/${id}${options?.genre ? `/${options.genre}` : ''}`);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked()).toEqual(['movie/top', 'movie/top/Drama', 'series/top']);
+    vi.advanceTimersToNextFrame();
+    expect(asked()).toEqual(['movie/top', 'movie/top/Drama', 'series/top', 'series/top/Crime', 'series/top', 'anime/kitsu-anime-trending', 'movie/imdbRating']);
+  });
+
+  it('draws the rows whose lists came before it with their titles from its first pass, asking for those lists no more', () => {
+    const watched = card('9');
+    const entries = [{ card: watched, playKey: '9', positionMs: 600_000, durationMs: 6_000_000, savedAt: 1 }] as WatchEntry[];
+    const { catalog } = mount({ history: () => ({ continueWatching: () => entries }), warmed: new Map([['top10-films', [card('1', { name: 'One' })]]]) });
+    // Not a turn later: no list has answered yet.
+    expect(madeTiles('img:p/1')).toBe(1);
+    expect(screenText()).toContain('Top 10 films right now');
+    expect(catalog.list.mock.calls.map(([kind, id, options]) => `${kind}/${id}${options?.genre ? `/${options.genre}` : ''}`)).toEqual(['movie/top/Drama']);
+  });
+
+  it('gives a row its titles that way only when every row above it has its own: the rows show from the top down', async () => {
+    const { catalog } = mount({ warmed: new Map([['films-for-you-Drama', [card('2')]]]) }, { 'movie/top': [card('1')] });
+    expect(madeTiles('img:p/2')).toBe(0); // the Top 10 above it is still loading
+    expect(catalog.list).toHaveBeenCalledWith('movie', 'top', { genre: 'Drama' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(madeTiles('img:p/1')).toBe(1);
+  });
+
+  it("asks for the next rows' lists at once should those of its first screen come back empty", async () => {
+    mount({}, { 'anime/kitsu-anime-trending': [card('a', { kind: 'anime', name: 'Frieren' })] });
+    for (let k = 0; k < 4; k++) await vi.advanceTimersByTimeAsync(0); // three empty lists, then two more
+    expect(screenText()).toContain('Trending anime'); // the rows above it gone, it moved up into the first screen
+    expect(screenText()).toContain('Frieren');
   });
 
   it('follows My List and likes into its personal rows', async () => {
@@ -310,13 +345,15 @@ describe('Rows on the WebGL screens', () => {
 
 describe('Rows made a screen at a time', () => {
   const NAMES = 'ABCDEFGHIJKL'.split('');
-  /** Twelve rows of twenty titles, the second a Top 10. */
-  function mountRows() {
+  const titles = (name: string, k: number) => Array.from({ length: k === 1 ? 10 : 20 }, (_, t) => card(`${name}${t}`));
+  /** Twelve rows of twenty titles, the second a Top 10. Given `first`, each row loads its titles, the first's
+   * coming with it: until then every row waits for it. */
+  function mountRows(first?: Promise<TitleCard[]>) {
     const keys = createKeyHub(() => 0);
     dispose = renderTv(() => (
       <Keys.Provider value={keys}>
         <Rows
-          rows={() => NAMES.map((name, k) => ({ id: name, title: `Row ${name}`, ...(k === 1 ? { type: 'top10' as const } : {}), items: Array.from({ length: k === 1 ? 10 : 20 }, (_, t) => card(`${name}${t}`)) }))}
+          rows={() => NAMES.map((name, k) => ({ id: name, title: `Row ${name}`, ...(k === 1 ? { type: 'top10' as const } : {}), ...(first ? { load: () => (k === 0 ? first : Promise.resolve(titles(name, k))) } : { items: titles(name, k) }) }))}
           image={(url) => url}
           onOpen={() => {}}
           onUp={() => {}}
@@ -328,24 +365,62 @@ describe('Rows made a screen at a time', () => {
     };
     const rows = () => NAMES.filter((name) => nodes((node) => (node as { text?: string }).text === `Row ${name}`).length > 0);
     const tiles = (name: string) => madeTiles(`p/${name}`);
-    return { press, rows, tiles };
+    const views = (name: string) => madeViews(`b/${name}`);
+    return { press, rows, tiles, views };
   }
+  /** The first frame, and the one after it: what a key could bring is made by then. */
+  const firstFrames = () => {
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
+  };
 
-  it('makes at once the rows on screen and the next below, each with the tiles on screen and four more', () => {
-    const { rows, tiles } = mountRows();
-    expect(rows()).toEqual(['A', 'B', 'C']);
-    expect(tiles('A')).toBe(10); // six on screen (the sixth in part), four beyond
-    expect(tiles('B')).toBe(9); // a Top 10's wider tiles: five on screen
-    expect([screenOfTiles(LAYOUT.tileStep), screenOfTiles(LAYOUT.rankedStep)]).toEqual([10, 9]);
-    expect(tiles('C')).toBe(10);
-    expect(tiles('D')).toBe(0);
+  it("makes for the first frame only what it shows: the rows on screen with their tiles on screen, and the focused row's widened views", () => {
+    const { rows, tiles, views } = mountRows();
+    expect(rows()).toEqual(['A', 'B']); // the second's title and the top of its posters at the screen's foot
+    expect([tiles('A'), tiles('B')]).toEqual([6, 5]); // six on screen (the sixth in part); a Top 10's wider tiles, five
+    expect([tilesOnScreen(LAYOUT.tileStep), tilesOnScreen(LAYOUT.rankedStep)]).toEqual([6, 5]);
+    expect([views('A'), views('B')]).toEqual([2, 0]); // the one opened on the focused tile, and the one shut
   });
 
-  it('makes the rest a slice at a time once the first screen is drawn, the nearest the focus first', () => {
-    const { rows, tiles } = mountRows();
+  it("makes the other rows' widened views a frame after it, and a frame later the next row below and four tiles more in each", () => {
+    const { rows, tiles, views } = mountRows();
     vi.advanceTimersToNextFrame();
+    expect([views('A'), views('B')]).toEqual([2, 2]);
+    expect([rows(), tiles('A')]).toEqual([['A', 'B'], 6]);
+    vi.advanceTimersToNextFrame();
+    expect(rows()).toEqual(['A', 'B', 'C']);
+    expect([tiles('A'), tiles('B'), tiles('C'), tiles('D')]).toEqual([10, 9, 10, 0]); // a screen past the focused tile
+    expect([screenOfTiles(LAYOUT.tileStep), screenOfTiles(LAYOUT.rankedStep)]).toEqual([10, 9]);
+    expect(views('C')).toBe(2); // made with its row from then on
+  });
+
+  it('draws widened views made after the first frame over the tiles made before them', () => {
+    const { press } = mountRows();
+    vi.advanceTimersToNextFrame();
+    press(DOWN); // B's view opens over its first tile
+    const tags = [...document.querySelectorAll('#app *')].map((el) => el.outerHTML.slice(0, el.outerHTML.indexOf('>')));
+    const at = (src: string) => tags.findIndex((tag) => tag.includes(src));
+    expect(at('b/B0')).toBeGreaterThan(-1);
+    expect(at('p/B4')).toBeLessThan(at('b/B0'));
+  });
+
+  it('counts the first screen from the first frame with titles: before them, frames make nothing more', async () => {
+    let come: (cards: TitleCard[]) => void = () => {};
+    const { rows, tiles, views } = mountRows(new Promise((resolve) => (come = resolve)));
+    firstFrames();
+    expect([rows(), tiles('B')]).toEqual([['A', 'B'], 0]); // still loading: the rows on screen, empty tiles
+    come(titles('A', 0));
+    await vi.advanceTimersByTimeAsync(0);
+    expect([rows(), tiles('A'), tiles('B'), views('B')]).toEqual([['A', 'B'], 6, 5, 0]);
+    firstFrames();
+    expect([rows(), tiles('A'), views('B')]).toEqual([['A', 'B', 'C'], 10, 2]);
+  });
+
+  it('makes the rest a slice at a time once the first screen and what a key could bring are drawn, the nearest the focus first', () => {
+    const { rows, tiles } = mountRows();
+    firstFrames();
     vi.advanceTimersByTime(SLICE_MS - 1);
-    expect(tiles('A')).toBe(10); // the first slice comes a while after the first frame
+    expect(tiles('A')).toBe(10); // the first slice comes a while after
     vi.advanceTimersByTime(1);
     expect(tiles('A')).toBe(20); // the focused row first
     vi.advanceTimersByTime(SLICE_MS);
@@ -364,7 +439,7 @@ describe('Rows made a screen at a time', () => {
 
   it('makes no slice while keys come, until the remote has been still a while', () => {
     const { press, tiles } = mountRows();
-    vi.advanceTimersToNextFrame();
+    firstFrames();
     vi.advanceTimersByTime(SLICE_MS);
     expect(tiles('A')).toBe(20);
     press(0); // any key at all, even one that is no action of the app's
@@ -379,11 +454,11 @@ describe('Rows made a screen at a time', () => {
     expect(tiles('C')).toBe(20);
   });
 
-  it('draws a tile made by a later slice under its row\'s widened view, as one made with the row', () => {
+  it("draws a tile made by a later slice under its row's widened view, as one made with the row", () => {
     const { press, tiles } = mountRows();
-    vi.advanceTimersToNextFrame();
+    firstFrames();
     vi.advanceTimersByTime(SLICE_MS);
-    expect(tiles('A')).toBe(20); // the row's widened views were made before its tiles past the tenth
+    expect(tiles('A')).toBe(20); // the row's widened views were made before its tiles past the sixth
     press(RIGHT, 15);
     // In the order they are drawn: the tile (its poster), then the view widened over it (its backdrop).
     const tags = [...document.querySelectorAll('#app *')].map((el) => el.outerHTML.slice(0, el.outerHTML.indexOf('>')));
@@ -392,8 +467,22 @@ describe('Rows made a screen at a time', () => {
     expect(at('p/A15')).toBeLessThan(at('b/A15'));
   });
 
-  it('makes what a key could bring on screen with the key that moves focus there, before any slice', () => {
+  it('makes what a key brings on screen with that key, before the first screen is drawn', () => {
+    const { press, rows, tiles, views } = mountRows();
+    press(RIGHT, 3);
+    expect(tiles('A')).toBe(9); // the tiles on screen past the focused one
+    press(DOWN, 3); // to D: the screen shows D and E
+    expect(rows()).toEqual(['A', 'B', 'C', 'D', 'E']);
+    expect([tiles('D'), tiles('E')]).toEqual([6, 6]);
+    expect([views('B'), views('C'), views('D'), views('E')]).toEqual([2, 2, 2, 0]); // each row focus has been in keeps its own
+    firstFrames();
+    expect(rows()).toEqual(['A', 'B', 'C', 'D', 'E', 'F']); // and then, one key away from D: C or F
+    expect([tiles('D'), tiles('E'), tiles('F'), views('E')]).toEqual([10, 10, 10, 2]);
+  });
+
+  it('makes what a key could bring on screen with the key that moves focus there, once the first screen is drawn', () => {
     const { press, rows, tiles } = mountRows();
+    firstFrames();
     press(RIGHT, 3);
     expect(tiles('A')).toBe(13); // a screen past the focused tile
     press(DOWN, 3); // to D: the screen shows D and E; one key away, C or F

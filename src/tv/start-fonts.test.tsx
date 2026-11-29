@@ -21,7 +21,15 @@ describe('startApp, a face that does not load', () => {
       d.send({ type: 'ready' });
       return <Text>x</Text>;
     }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
-    await vi.waitFor(() => expect(sent).toContainEqual({ type: 'ready' }));
+    await vi.waitFor(async () => {
+      // The renderer's frames (frames.ts), from the module as it is (this file's mock copied its exports).
+      const { renderer } = await vi.importActual<{ renderer: { emit(event: string): void } }>('@solidtv/solid');
+      renderer.emit('frameTick');
+      expect(sent).toContainEqual({ type: 'ready' });
+    });
+    // Settled, the later faces load, and do not either: nothing comes of it.
+    await vi.waitFor(() => expect(sent).toContainEqual({ type: 'settled' }));
+    await vi.waitFor(() => expect(vi.mocked(loadFonts).mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
   it('hands the renderer each of Home\'s faces ready, its twin on the same texture', async () => {

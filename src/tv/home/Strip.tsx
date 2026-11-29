@@ -39,6 +39,9 @@ export interface StripProps {
   /** How many of its tiles are made, from the first (the rows make theirs a screen at a time: making.ts); all
    * when not given. Each stays at its own place: those not made yet leave theirs empty. */
   made?: number | undefined;
+  /** Whether its two widened views are made: the rows make them once focus is in the row, or once their first
+   * screen is drawn (making.ts); always when not given. Shut, a view shows nothing. Once made, they stay. */
+  viewsMade?: boolean | undefined;
 }
 
 export function Strip(props: StripProps) {
@@ -47,6 +50,7 @@ export function Strip(props: StripProps) {
   const place = (c: number, aside: boolean) => c * props.step + (aside ? LAYOUT.wideExtra : 0);
   /** The row's two widened views: one opens on the focused tile as the other closes on the tile focus left. */
   const views = createMemo<Slots>((was) => nextSlots(was, props.wide), NO_SLOTS);
+  const viewsMade = createMemo((was: boolean) => was || props.viewsMade !== false, false);
   const width = () => rank + Math.max(SKELETONS.length, props.items?.length ?? 0) * props.step + LAYOUT.wideExtra;
   const made = (list: TitleCard[]) => (props.made === undefined || props.made >= list.length ? list : list.slice(0, props.made));
   return (
@@ -75,26 +79,29 @@ export function Strip(props: StripProps) {
             )}
           </Show>
         </View>
-        {/* Over the tiles: what the focused tile shows wide, and what the one before it showed, closing. */}
-        <For each={[0, 1] as const}>
-          {(k) => {
-            const slot = () => views().slots[k];
-            return (
-              <Show when={props.grid ? undefined : props.items?.[slot().col]}>
-                {(card) => (
-                  <Wide
-                    card={card()}
-                    x={rank + place(slot().col, props.wide >= 0 && slot().col > props.wide)}
-                    from={rank + place(slot().col, slot().aside)}
-                    open={slot().open}
-                    progress={props.progressOf?.(card())}
-                    image={props.image}
-                  />
-                )}
-              </Show>
-            );
-          }}
-        </For>
+        {/* Over the tiles: what the focused tile shows wide, and what the one before it showed, closing. Made
+            later, they are still drawn over the tiles, which are in the container made before them. */}
+        <Show when={viewsMade()}>
+          <For each={[0, 1] as const}>
+            {(k) => {
+              const slot = () => views().slots[k];
+              return (
+                <Show when={props.grid ? undefined : props.items?.[slot().col]}>
+                  {(card) => (
+                    <Wide
+                      card={card()}
+                      x={rank + place(slot().col, props.wide >= 0 && slot().col > props.wide)}
+                      from={rank + place(slot().col, slot().aside)}
+                      open={slot().open}
+                      progress={props.progressOf?.(card())}
+                      image={props.image}
+                    />
+                  )}
+                </Show>
+              );
+            }}
+          </For>
+        </Show>
       </View>
       {/* The focus ring, drawn once and still: the focused tile always sits here (the strip slides under it). */}
       <Show when={props.focused}>

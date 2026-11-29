@@ -1,19 +1,22 @@
 // The launch screen in the page's HTML, drawn at the first paint, before any script runs: the TV showed
 // nothing for the first ~1.4 s after launch, until the app's script had run and drawn it (measured
 // 2026-11-28). The page gets the stylesheet inline, the design's custom properties as the app sets them,
-// and the launch screen's markup (src/ui/shell/splash.html, kept the same as Splash by its test). The scripts
-// (Samsung's webapis.js, then the app's) are only asked for once a frame with the launch screen is on the
-// screen: the web engine otherwise runs them, ~1 s of parsing on the TV, before its first paint. The app
-// removes this copy as it draws its own.
+// and the launch screen's markup (src/ui/shell/splash.html, kept the same as Splash by its test); the WebGL
+// build's page only the rules it draws with before its script, lowered for Chromium 85, as its script
+// brings the rest (src/ui/shell/launch-styles.ts). The scripts (Samsung's webapis.js, then the app's) are
+// only asked for once a frame with the launch screen is on the screen: the web engine otherwise runs them,
+// ~1 s of parsing on the TV, before its first paint. The app removes this copy as it draws its own.
+import { transform } from 'esbuild';
 import { readdirSync, readFileSync } from 'node:fs';
 import { tsModule } from './ts-module.mjs';
 
-/** The design tokens and the stylesheet's unit conversion, as the app has them. */
-const design = () => tsModule("export { designProperties } from './src/ui/design/tokens'; export { toUnits } from './src/ui/design/units';");
+/** The design tokens, the stylesheet's unit conversion and the launch screen's rules, as the app has them. */
+const design = () =>
+  tsModule("export { designProperties } from './src/ui/design/tokens'; export { toUnits } from './src/ui/design/units'; export { launchRules, usedProperties, LAUNCH_LOWERING } from './src/ui/shell/launch-styles';");
 
 /** `boot`: script run at once, before the first frame and before the scripts are asked for (the WebGL build's worker). */
 export async function withBootSplash(html, assetsDir, boot = '') {
-  const { designProperties, toUnits } = await design();
+  const { designProperties, toUnits, launchRules, usedProperties, LAUNCH_LOWERING } = await design();
   const assets = readdirSync(assetsDir);
   const css = readFileSync('src/ui/styles.css', 'utf8')
     // The fonts as built: ./fonts/Name.woff2 is assets/Name-hash.woff2.
@@ -25,7 +28,11 @@ export async function withBootSplash(html, assetsDir, boot = '') {
     .split('\n')
     .map((line) => (line.includes('px') && !line.trim().startsWith('/*') ? toUnits(line) : line))
     .join('\n');
-  const vars = Object.entries(designProperties()).map(([name, value]) => `${name}:${value}`).join(';');
+  // The WebGL build: the launch screen's rules, the canvas's and the page's, with the custom properties they
+  // use. The page's script puts the whole stylesheet after them (Vite's, in the script) and the properties on
+  // the page (applyDesign) before it draws anything else. The other build keeps the whole stylesheet here.
+  const sheet = boot ? (await transform(launchRules(css), LAUNCH_LOWERING)).code.trim() : css;
+  const vars = Object.entries(boot ? usedProperties(designProperties(), sheet) : designProperties()).map(([name, value]) => `${name}:${value}`).join(';');
   const splash = readFileSync('src/ui/shell/splash.html', 'utf8').trim().replace('<div class="splash"', '<div id="boot-splash" class="splash"');
   // Every script the page had, in order, loaded after the first frame (dynamic scripts not async run in order).
   const scripts = [...html.matchAll(/\s*<script (?:defer )?src="([^"]+)"><\/script>/g)];
@@ -49,7 +56,7 @@ export async function withBootSplash(html, assetsDir, boot = '') {
   // the page has been read (bootstrap.ts).
   return page
     .replace('<meta charset="utf-8" />', boot ? `<meta charset="utf-8" />\n    <script>${boot}</script>` : '<meta charset="utf-8" />')
-    .replace('</head>', `  <style>:root{${vars}}\n${css}</style>\n  </head>`)
+    .replace('</head>', `  <style>:root{${vars}}\n${sheet}</style>\n  </head>`)
     .replace('<div id="root"></div>', `<div id="root">${splash}</div>`)
     .replace('</body>', `  ${loader}\n  </body>`);
 }

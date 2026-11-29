@@ -49,13 +49,18 @@ describe('screens entry point', () => {
     const { boot, WEBAPIS } = await import('./boot');
     const surface = { show: vi.fn(), hide: vi.fn(), drop: vi.fn(), answer: vi.fn(), previewing: vi.fn(), film: vi.fn(), say: vi.fn(), on: vi.fn(() => () => {}) };
     boot(surface as never);
+    // AVPlay's element, which the page does not hold, comes with it: first in the page, as the DOM build's.
+    expect(document.getElementById('av-player')).toBeNull();
     await vi.advanceTimersByTimeAsync(SCRIPT_STILL_MS);
     expect([...document.head.querySelectorAll('script')].map((s) => s.getAttribute('src'))).toContain(WEBAPIS);
+    expect(document.body.firstElementChild?.id).toBe('av-player');
     document.head.innerHTML = '';
+    document.getElementById('av-player')?.remove();
     vi.stubGlobal('webapis', { avplay: {} });
     boot(surface as never);
     await vi.advanceTimersByTimeAsync(SCRIPT_MAX_MS);
     expect(document.head.querySelectorAll('script')).toHaveLength(0);
+    expect(document.getElementById('av-player')).toBeNull();
     vi.useRealTimers();
   });
 

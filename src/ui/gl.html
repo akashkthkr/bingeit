@@ -7,8 +7,7 @@
   </head>
   <!-- No ground of its own: a trailer may play under the canvas (the page's colour is the document's). -->
   <body class="gl">
-    <!-- Samsung AVPlay draws video on a plane behind the page, in this element's place. -->
-    <object id="av-player" type="application/avplayer"></object>
+    <!-- AVPlay's element is made by the page's script once it needs it (player/video-player.ts). -->
     <!-- The browse tabs, drawn by the worker (docs/tv-rendering.md), under the page's screens. -->
     <canvas id="screen"></canvas>
     <div id="root"></div>

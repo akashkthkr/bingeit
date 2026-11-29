@@ -35,6 +35,9 @@ const sameLine = (a: Line, b: Line) => heading(a) === heading(b) && sameTitles(a
 export type BrowseStateProps = Pick<BrowseTabProps, 'rows' | 'badgesOf' | 'onOpen' | 'onResume' | 'onUp'> & {
   /** Something above the rows that takes the keys while focused (the filter chips). */
   header?: Pick<NonNullable<BrowseTabProps['header']>, 'height' | 'key'> | undefined;
+  /** How many rows, from the top, have their lists asked for now; all when not said. The WebGL Home asks for
+   * its first screen's alone until that screen is drawn: lists parsed while it was being made held it back. */
+  asking?: (() => number) | undefined;
 };
 
 export function createBrowseState(props: BrowseStateProps) {
@@ -43,17 +46,6 @@ export function createBrowseState(props: BrowseStateProps) {
   const asked = new Set<string>();
   const patience: Array<ReturnType<typeof setTimeout>> = [];
   onCleanup(() => patience.forEach(clearTimeout));
-  createEffect(() => {
-    for (const spec of props.rows()) {
-      if (spec.items || asked.has(spec.id) || !spec.load) continue;
-      asked.add(spec.id);
-      patience.push(setTimeout(() => setLate(spec.id, true), ROW_PATIENCE_MS));
-      spec.load().then(
-        (list) => setLoaded(spec.id, list),
-        () => setLoaded(spec.id, []),
-      );
-    }
-  });
   const lines = (): Line[] => {
     // Rows show from the top down: one whose list has come waits for the rows above it (unless they are
     // late). Lists arrive in any order; shown as they came, the screen filled at random, the top section
@@ -78,6 +70,20 @@ export function createBrowseState(props: BrowseStateProps) {
       return was && sameLine(was, line) ? was : line;
     });
   }, []);
+  createEffect(() => {
+    const most = props.asking?.() ?? Infinity;
+    for (const spec of props.rows()) {
+      if (spec.items || asked.has(spec.id) || !spec.load) continue;
+      // By where the row stands now: should one above it come back empty, it is gone and this one moves up.
+      if (most < Infinity && rows().findIndex((line) => line.spec.id === spec.id) >= most) continue;
+      asked.add(spec.id);
+      patience.push(setTimeout(() => setLate(spec.id, true), ROW_PATIENCE_MS));
+      spec.load().then(
+        (list) => setLoaded(spec.id, list),
+        () => setLoaded(spec.id, []),
+      );
+    }
+  });
   const heightOf = (line: Line) => (!line.grid ? SIZE.rowHeight : line.title ? LAYOUT.gridFirstHeight : LAYOUT.gridLineHeight);
   const tops = createMemo(() => {
     let y = props.header ? props.header.height : 0;

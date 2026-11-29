@@ -4,7 +4,7 @@ import { createRenderer, loadFonts, registerDefaultShaders } from '@solidtv/soli
 import { createMemo, type JSX } from 'solid-js';
 import type { FilmStatus, InitMessage, ScreenAsk, SheetAnswer, StackedScreen, SurfaceEvent, ToHost } from '../shared/host-protocol';
 import { CANVAS_FACES, FIRST_CANVAS_FACES, FONT_METRICS, FONT_WEIGHTS, SDF_FACES, isLaterFace, type SdfFace } from '../ui/design/tokens';
-import { createCatalog, type Catalog } from '../shared/catalog/catalog';
+import { createCatalog, type Catalog, type TitleCard } from '../shared/catalog/catalog';
 import { rememberLists } from '../shared/catalog/remember';
 import { reportingCatalog, sourceErrorLogger } from '../ui/reporting';
 import { jsonFetcher } from '../ui/service-client';
@@ -29,6 +29,7 @@ import { gentleUploads, type UploadingManager } from './images/upload-policy';
 import { DecoderWorker } from './images/decoder-worker';
 import { imageSource } from './images/source';
 import { ENGINE, engineClient, type EngineClient } from '../ui/service-client';
+import { Frames, drawnBy, type Ticking } from './frames';
 import { Keys, createKeyHub, type KeyHub } from './keys';
 import { workerPlatform, type FontSet } from './platform';
 import { rendererSettings } from './settings';
@@ -79,6 +80,8 @@ export interface AppDeps {
   previewPace?: PreviewPace;
   /** The catalog, made before the fonts load so Home's lists are already on their way (home/warm.ts). */
   catalog?: Catalog;
+  /** The titles of Home's first rows, by row, as their lists came in (home/warm.ts). */
+  warmed?: ReadonlyMap<string, TitleCard[]>;
   /** The page's storage as last sent: what is watched, kept and liked. */
   storage(): Storage;
   shown(): Shown;
@@ -113,7 +116,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // The catalog, and Home's lists asked for first of all: they come over the network while the renderer is
   // made and the atlases load.
   const catalog = rememberLists(reportingCatalog(createCatalog(jsonFetcher(fetch), sourceErrorLogger(engine.log)), engine.log));
-  warmHome(catalog, init.storage);
+  const warmed = warmHome(catalog, init.storage);
   const { render, renderer } = createRenderer(rendererSettings(init.canvas, init.screen, workerPlatform(scope.fonts, new Set(Object.keys(init.files.fonts)))) as never, 'app');
   startup.mark('renderer');
   // Rounded corners, borders: without them nodes fall back to plain rectangles.
@@ -208,30 +211,34 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // told it is ready once a frame of it has been drawn, so it shows Home, not the frame before it. Told when
   // Home had its first row, the page showed the canvas ~0.3 s before Home's first frame reached it (traced on
   // the TV, 2026-11-28).
+  // (Known from the renderer's own frames: a frame asked of the worker may come before the renderer's: frames.ts.)
+  const afterDrawn = drawnBy(renderer as unknown as Ticking);
   let made = false;
   const homeMade = () => {
     if (made) return;
     made = true;
     if (init.dev) startup.mark('home');
-    // The frame after next: the next one draws Home.
-    scope.requestAnimationFrame(() =>
-      scope.requestAnimationFrame(() => {
-        scope.postMessage({ type: 'ready' });
-        homeShown();
-        // Drawn from now on, the screens' pictures go with the posters again, a frame at a time.
-        drawAtOnce(false);
-        void pictures.then((release) => release());
-        if (!init.dev) return;
-        startup.mark('drawn');
-        // The engine is launched once Home is up (host/bootstrap.ts): the line waits for it.
-        startup.report(patientLog((line) => scope.fetch(`${ENGINE}/api/log`, { method: 'POST', body: line }), scope.setTimeout.bind(scope)));
-      }),
-    );
+    afterDrawn(() => {
+      scope.postMessage({ type: 'ready' });
+      homeShown();
+      // Drawn from now on, the screens' pictures go with the posters again, a frame at a time.
+      drawAtOnce(false);
+      void pictures.then((release) => release());
+      if (!init.dev) return;
+      startup.mark('drawn');
+      // The engine is launched once Home is up (host/bootstrap.ts): the line waits for it.
+      startup.report(patientLog((line) => scope.fetch(`${ENGINE}/api/log`, { method: 'POST', body: line }), scope.setTimeout.bind(scope)));
+    });
   };
   const send = (message: ToHost) => (message.type === 'ready' ? homeMade() : scope.postMessage(message));
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
-    return <Keys.Provider value={keys}>{app({ catalog, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined, firstScreenIn) })}</Keys.Provider>;
+    // The screens know a frame is drawn from the renderer's own (frames.ts).
+    return (
+      <Keys.Provider value={keys}>
+        <Frames.Provider value={afterDrawn}>{app({ catalog, warmed, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined, firstScreenIn) })}</Frames.Provider>
+      </Keys.Provider>
+    );
   });
   return keys;
 }

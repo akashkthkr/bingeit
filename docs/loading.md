@@ -77,6 +77,22 @@ whenever focus moves. Work at P2 and below runs only while the viewer is at rest
     A key that moves focus makes what the next key could bring on screen (at most a row, or one tile). A
     row's tiles are made from its first, in order, and nothing made is unmade: once all is made, Home is
     what it was.
+  - **The first frame only what it shows (since 2026-11-28; checked in tests, not yet on the TV):** building
+    Home was still one task of 260-440 ms on the TV, most of it making nodes. Until the first frame with
+    titles is drawn, only the rows on screen are made, each with its tiles on screen, and the widened views
+    of the focused row alone (the others' are shut, and show nothing): 93 nodes instead of 209 (94 instead
+    of 179 with Continue watching). The frame after it brings the other rows' views; the frame after that,
+    what the first pass made before (the rows one key away, the next row below, four tiles beyond the
+    screen); then the slices as above. "Drawn" is the renderer's word (`src/tv/frames.ts`): a frame asked
+    for of the worker runs before the renderer's own once a screen has been made in one long task. Home
+    asks for the lists of its first screen's rows and the next row's alone (at the worker's start:
+    `home/warm.ts`) and for the others once that screen is drawn: asked for with them, they came in and
+    were parsed (1.6 MB of JSON) on the same thread while Home was being made. Should those first lists
+    come back empty, the rows under them move up into the first screen and theirs are asked for at once.
+    The rows whose lists came before Home was made are given their titles outright, from the top down to
+    the first still loading: a list that is in still answers a turn after it is asked for, and each of those
+    rows was first made with empty tiles, thrown away within the same task. In all, the nodes made for the
+    first frame (in tests, those thrown away included): 355 before, 137 now.
 
 ## Widening, step by step
 

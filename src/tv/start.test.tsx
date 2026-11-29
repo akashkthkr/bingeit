@@ -1,11 +1,12 @@
 /** @jsxImportSource @solidtv/solid */
-import { Text } from '@solidtv/solid';
+import { Text, renderer } from '@solidtv/solid';
 import { createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToHost } from '../shared/host-protocol';
 import { useKeys } from './keys';
 import { packFiles } from './fonts/atlas-pack';
 import { encodeAtlas } from './fonts/atlas-binary';
+import { useAfterDrawn, type AfterDrawn } from './frames';
 import { startApp, type AppDeps } from './start';
 import { screenText } from './testing/render';
 
@@ -14,8 +15,11 @@ function scope() {
   const sent: ToHost[] = [];
   // An atlas's data reads as one; everything else is empty.
   const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('')));
-  /** Runs the frames asked for so far. */
-  const frame = () => frames.splice(0).forEach((f) => f(0));
+  /** Runs the frames asked for so far, and the renderer's (which tells of each: frames.ts). */
+  const frame = () => {
+    frames.splice(0).forEach((f) => f(0));
+    (renderer as unknown as { emit(event: string): void }).emit('frameTick');
+  };
   return { frames, frame, sent, fetch, s: { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => frames.push(f), setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch } };
 }
 
@@ -35,6 +39,7 @@ describe('startApp', () => {
     }, { shown, stacked: () => [], film: () => ({}), previewing: () => false, said: () => ({ text: 'Hello' }), stored, request });
     expect(screenText()).toContain('Hello from the worker');
     expect(deps?.storage().getItem('a')).toBe('1');
+    expect(deps?.warmed).toBeInstanceOf(Map); // Home's first lists, by row, as they come
     expect(deps?.film('player-1')).toEqual({}); // what the page says of a film reaches the screens
     expect(deps?.said()).toEqual({ text: 'Hello' }); // and what it has to say over them
     deps?.storage().setItem('b', '2');
@@ -122,8 +127,24 @@ describe('startApp', () => {
     });
   });
 
+  it("tells the screens a frame is drawn by the renderer's own frames", async () => {
+    const { s } = scope();
+    let after: AfterDrawn | undefined;
+    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, () => {
+      after = useAfterDrawn();
+      return <Text>x</Text>;
+    }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
+    const run = vi.fn();
+    after?.(run);
+    const ticks = renderer as unknown as { emit(event: string, data: unknown): void };
+    ticks.emit('frameTick', {}); // the frame that draws what was made
+    expect(run).not.toHaveBeenCalled();
+    ticks.emit('frameTick', {});
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
-    const { frames, fetch, s } = scope();
+    const { frames, frame, fetch, s } = scope();
     let clock = 0;
     let deps: AppDeps | undefined;
     const app = (d: AppDeps) => {
@@ -145,8 +166,8 @@ describe('startApp', () => {
     keys.press(39, false); // a key without its press time (one from before the app was up) is not timed
     // Home's first row: this thread's starting, step by step, in one line.
     deps?.send({ type: 'ready' });
-    frames.splice(0).forEach((f) => f(0));
-    frames.splice(0).forEach((f) => f(0));
+    frame();
+    frame();
     await vi.waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/log')).map(([, init]) => String(init?.body)).at(-1)).toMatch(/^start \(worker, ms since launch at \d+\): created -?\d+, evaluated -?\d+, worker \d+, renderer \d+, (?=.*assets \d+)(?=.*fonts \d+)(?=.*atlases \d+).*home \d+, drawn \d+$/));
   });
 });
