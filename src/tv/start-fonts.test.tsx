@@ -16,7 +16,7 @@ describe('startApp, a face that does not load', () => {
   it('still tells the page Home is ready', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="app"></div>');
     const sent: ToHost[] = [];
-    const s = { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: () => {}, setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch: vi.fn(() => Promise.resolve(new Response(''))) };
+    const s = { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => setTimeout(() => f(0), 0), setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch: vi.fn(() => Promise.resolve(new Response(''))) };
     await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, (d) => {
       d.send({ type: 'ready' });
       return <Text>x</Text>;

@@ -20,8 +20,21 @@ export function pictureOf(ctx: Context, w: number, h: number, keep: (pixels: Ima
   return pixels;
 }
 
+/** While the screens start (start.tsx), what is drawn goes to the GPU as soon as it is drawn (the renderer's
+ * patch: `atOnce`), not paced a frame at a time with the posters. */
+let atOnce = false;
+export function drawAtOnce(on: boolean): void {
+  atOnce = on;
+}
+
 /**
  * A drawing as the renderer's image texture takes it: its type says pixels, but the texture hands what the
  * function returns straight to the GPU upload, which takes a bitmap as well (WebGlCtxTexture).
  */
-export const drawnSource = (draw: () => Picture): (() => ImageData) => draw as () => ImageData;
+export const drawnSource =
+  (draw: () => Picture): (() => ImageData) =>
+  () => {
+    const picture = draw();
+    if (atOnce) (picture as Picture & { atOnce?: boolean }).atOnce = true;
+    return picture as ImageData;
+  };

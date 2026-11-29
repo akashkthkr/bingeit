@@ -74,6 +74,10 @@ export interface LogoImage {
 
 let logo: Picture | undefined;
 
+/** The texture keys of the logo's and the Search tab's drawings (drawn ahead as the screens start: start-pictures.ts). */
+export const LOGO_KEY = 'logo';
+export const SEARCH_MARK_KEY = 'search-mark';
+
 export function logoImage(makeCanvas: MakeCanvas = offscreen): LogoImage {
   const measure = makeCanvas(1, 1).getContext('2d') as Canvas2D;
   /** A run as the page lays it out: each letter followed by the letter spacing, the last one too. */

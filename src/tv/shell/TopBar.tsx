@@ -11,7 +11,7 @@ import { createClock } from '../../ui/shell/clock-state';
 import { TABS, type TabId } from '../../ui/shell/shell-state';
 import { sized } from '../sized';
 import { lineY, normalLineHeight, runWidth, textStyle, type TypeToken } from '../text';
-import { logoImage, searchMark } from './drawn';
+import { LOGO_KEY, SEARCH_MARK_KEY, logoImage, searchMark } from './drawn';
 
 /** The CSS: a tab's ground and its colour change over 150 ms. */
 const change = { duration: 150, easing: 'ease' };
@@ -62,14 +62,14 @@ export interface TopBarProps {
 
 export function TopBar(props: TopBarProps) {
   const logo = logoImage();
-  const mark = renderer.createTexture('ImageTexture', { src: drawnSource(searchMark) }) as never;
+  const mark = renderer.createTexture('ImageTexture', { src: drawnSource(searchMark), key: SEARCH_MARK_KEY }) as never;
   const time = createClock(props.now);
   // A tab is as wide as its name, known once that is laid out (the Search tab: as its icon).
   const [held, setHeld] = createSignal<number[]>(TABS.map((tab) => (tab.id === 'search' ? SIZE.tabIcon : 0)));
   const boxes = createMemo(() => tabBoxes(logo.width, held()));
   return (
     <View w={CANVAS.width} h={SIZE.navHeight} colorTop={COLOR.navShade} colorBottom={NO_SHADE}>
-      <View x={logo.x} y={logo.y} w={logo.w} h={logo.h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: drawnSource(logo.src) }) as never} />
+      <View x={logo.x} y={logo.y} w={logo.w} h={logo.h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: drawnSource(logo.src), key: LOGO_KEY }) as never} />
       <For each={TABS}>
         {(tab, k) => {
           const box = () => boxes()[k()] as TabBox;

@@ -115,4 +115,7 @@ export interface LuminancePixels {
   luminance: Uint8Array;
   width: number;
   height: number;
+  /** Uploaded as soon as it is read, not paced with the pictures a frame at a time (Home's atlases: the
+   * renderer's patch). */
+  atOnce?: boolean;
 }

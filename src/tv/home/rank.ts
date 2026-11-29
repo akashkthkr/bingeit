@@ -33,11 +33,22 @@ type Canvas2D = Pick<OffscreenCanvasRenderingContext2D, 'font' | 'fillStyle' | '
 export type MakeCanvas = (w: number, h: number) => { getContext(type: '2d'): Canvas2D | null };
 
 const drawn = new Map<number, Picture>();
+const offscreen: MakeCanvas = (w, h) => new OffscreenCanvas(w, h) as never;
+/** One canvas to measure with, for each way of making canvases: one made for every Top 10 tile cost the TV a
+ * canvas and its context each (the two Top 10 rows made twenty). */
+const measuring = new WeakMap<MakeCanvas, Canvas2D>();
 
-export function rankImage(rank: number, makeCanvas: MakeCanvas = (w, h) => new OffscreenCanvas(w, h) as never): RankImage {
+/** The texture key of a rank's drawing: the drawing is the same wherever the rank is. */
+export const rankKey = (rank: number): string => `rank:${rank}`;
+
+export function rankImage(rank: number, makeCanvas: MakeCanvas = offscreen): RankImage {
   const font = canvasFont(TYPE.rank);
   const digits = String(rank).split('');
-  const measure = makeCanvas(1, 1).getContext('2d') as Canvas2D;
+  let measure = measuring.get(makeCanvas);
+  if (!measure) {
+    measure = makeCanvas(1, 1).getContext('2d') as Canvas2D;
+    measuring.set(makeCanvas, measure);
+  }
   measure.font = font;
   const advances = digits.map((d) => measure.measureText(d).width + TYPE.rank.spacing);
   const w = Math.ceil(advances.reduce((a, b) => a + b, 0) - TYPE.rank.spacing + 2 * PAD);

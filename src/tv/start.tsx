@@ -14,6 +14,8 @@ import { createStartup, patientLog } from '../shared/startup';
 import { warmClock } from '../ui/shell/clock-text';
 import { registerFonts, type MakeFace } from './fonts';
 import { decodeAtlas, type LuminancePixels } from './fonts/atlas-binary';
+import { drawAtOnce } from './picture';
+import { startPictures, type HeldTexture } from './start-pictures';
 import { unpack } from './fonts/atlas-pack';
 import { TABULAR } from './text';
 import { probeGpu, type StageLike } from './perf/gpu-probe';
@@ -137,6 +139,10 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // The faces drawn on a canvas register while the atlases load: neither waits for the other.
   // Home's canvas faces first; the families and the others with the later atlases, once Home is up.
   const registered = registerFonts(scope.fonts, init.files.fonts, FONT_WEIGHTS, makeFace, FIRST_CANVAS_FACES, false).then(() => startup.mark('fonts'));
+  // Home's canvas drawings, made and sent to the GPU as soon as their faces are in (start-pictures.ts).
+  drawAtOnce(true);
+  const txManager = (stage as unknown as { txManager?: { createTexture(type: string, props: object): HeldTexture } }).txManager;
+  const pictures = registered.then(() => startPictures((props) => txManager?.createTexture('ImageTexture', props) ?? { setRenderableOwner: () => {} }));
   // A pack of atlases (fonts/atlas-pack.ts), read: undefined should it not read.
   const readPack = (url: string) => scope.fetch(url).then((res) => (res.ok ? res.arrayBuffer() : undefined)).catch(() => undefined);
   // Home's atlases, as their own worker read them (host/worker-prelude.ts), or read here without it.
@@ -148,7 +154,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // it comes (fonts/atlas-binary.ts): its data made, its field one byte a pixel, both as the renderer takes
   // them (scripts/renderer-patches.mjs). Where figures line up, digits come from a face's tabular twin: the
   // same atlas (one texture: the same key), re-spaced (fonts/tabular.ts), packed beside it by the build.
-  const sdfFonts = (some: SdfFace[], pack: ArrayBuffer | undefined) => {
+  const sdfFonts = (some: SdfFace[], pack: ArrayBuffer | undefined, atOnce: boolean) => {
     let files: Record<string, Uint8Array> = {};
     try {
       if (pack) files = unpack(pack);
@@ -161,7 +167,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
       if (!glyphs || !luminance) return [];
       const data = decodeAtlas(glyphs);
       const size = data.common as { scaleW: number; scaleH: number };
-      const pixels: LuminancePixels = { luminance, width: size.scaleW, height: size.scaleH };
+      const pixels: LuminancePixels = { luminance, width: size.scaleW, height: size.scaleH, atOnce };
       const font = (fontFamily: string, atlasData: ReturnType<typeof decodeAtlas>) => ({ type: 'ssdf', fontFamily, atlasUrl: `atlas:${face.file}`, atlasData, atlasPixels: () => pixels, metrics: FONT_METRICS[face.family] });
       const twin = files[`${face.file}.tnum.glyphs`];
       return [font(face.name, data), ...(twin ? [font(face.name + TABULAR, decodeAtlas(twin))] : [])];
@@ -170,20 +176,19 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   // Home's faces first; the rest once Home is up (isLaterFace). Home is made once they are in: made while
   // they loaded, all of it, it held this thread from them and Home came 1.5-3 s later (measured on the TV,
   // 2026-11-28). The page hears Home is ready only once its text can be drawn.
-  const firstFaces = loadFonts(sdfFonts(SDF_FACES.filter((face) => !isLaterFace(face)), firstPack) as never);
+  // Home's go to the GPU at once: paced, they waited for frames drawn into the hidden canvas.
+  const firstFaces = loadFonts(sdfFonts(SDF_FACES.filter((face) => !isLaterFace(face)), firstPack, true) as never);
   // (Should one fail, Home is shown all the same, as before when a font did not come.)
   const textUp = firstFaces.then(
     () => void startup.mark('atlases'),
     () => undefined,
   );
   await Promise.all([registered, textUp]);
-  let laterFaces = false;
+  // Once, when Home's first screen is settled (below).
   const loadLaterFaces = () => {
-    if (laterFaces) return;
-    laterFaces = true;
     // A face that does not load leaves its text to the canvas engine, as for Home's.
     void readPack(init.files.atlases.later)
-      .then((pack) => loadFonts([...canvasFonts, ...sdfFonts(SDF_FACES.filter(isLaterFace), pack)] as never))
+      .then((pack) => loadFonts([...canvasFonts, ...sdfFonts(SDF_FACES.filter(isLaterFace), pack, false)] as never))
       .catch(() => undefined);
     void registerFonts(scope.fonts, init.files.fonts, FONT_WEIGHTS, makeFace, CANVAS_FACES.filter((face) => !FIRST_CANVAS_FACES.includes(face)));
   };
@@ -194,31 +199,39 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const firstScreenIn = shown.then(() => settled(stage.txManager as LoadingTextures | undefined, scope.requestAnimationFrame.bind(scope), scope.setTimeout.bind(scope)));
   void firstScreenIn.then(() => {
     scope.postMessage({ type: 'settled' });
-    // This thread's clock formatter, now Home's start is over (ui/shell/clock-text.ts).
+    // Home's start is over, its pictures in: the faces of later screens load now (loaded at 'ready', they
+    // held Home's first frames back on the TV), and this thread's clock formatter is made (ui/shell/clock-text.ts).
+    loadLaterFaces();
     warmClock();
   });
-  let drawable = false;
-  let readyHeld = false;
-  const send = (message: ToHost) => {
-    // Home is ready for the page to show once its text can be drawn too.
-    if (message.type === 'ready' && !drawable) return void (readyHeld = true);
-    scope.postMessage(message);
-    if (message.type !== 'ready') return;
-    homeShown();
-    // Home has its first row: this thread's part of starting is done; the faces of later screens load now.
-    loadLaterFaces();
-    if (!init.dev) return;
-    startup.mark('home');
-    // The engine is launched once Home is up (host/bootstrap.ts): the line waits for it.
-    startup.report(patientLog((line) => scope.fetch(`${ENGINE}/api/log`, { method: 'POST', body: line }), scope.setTimeout.bind(scope)));
+  // Home is drawn here from the start, under the page's launch screen (main.tsx shows the tabs): the page is
+  // told it is ready once a frame of it has been drawn, so it shows Home, not the frame before it. Told when
+  // Home had its first row, the page showed the canvas ~0.3 s before Home's first frame reached it (traced on
+  // the TV, 2026-11-28).
+  let made = false;
+  const homeMade = () => {
+    if (made) return;
+    made = true;
+    if (init.dev) startup.mark('home');
+    // The frame after next: the next one draws Home.
+    scope.requestAnimationFrame(() =>
+      scope.requestAnimationFrame(() => {
+        scope.postMessage({ type: 'ready' });
+        homeShown();
+        // Drawn from now on, the screens' pictures go with the posters again, a frame at a time.
+        drawAtOnce(false);
+        void pictures.then((release) => release());
+        if (!init.dev) return;
+        startup.mark('drawn');
+        // The engine is launched once Home is up (host/bootstrap.ts): the line waits for it.
+        startup.report(patientLog((line) => scope.fetch(`${ENGINE}/api/log`, { method: 'POST', body: line }), scope.setTimeout.bind(scope)));
+      }),
+    );
   };
+  const send = (message: ToHost) => (message.type === 'ready' ? homeMade() : scope.postMessage(message));
   render(() => {
     const storage = createMemo(() => workerStorage(link.stored() ?? init.storage, send));
     return <Keys.Provider value={keys}>{app({ catalog, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined, firstScreenIn) })}</Keys.Provider>;
-  });
-  void textUp.then(() => {
-    drawable = true;
-    if (readyHeld) send({ type: 'ready' });
   });
   return keys;
 }

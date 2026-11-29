@@ -11,7 +11,7 @@ import { COLOR, SIZE, TYPE } from '../../ui/design/tokens';
 import type { Hint } from '../images/hint';
 import { textStyle } from '../text';
 import { ProgressFoot, widen } from './Wide';
-import { rankImage } from './rank';
+import { rankImage, rankKey } from './rank';
 
 const R = SIZE.tileRadius;
 const COVER = { resizeMode: { type: 'cover' } } as const;
@@ -37,7 +37,7 @@ export function Tile(props: TileProps) {
   return (
     <View x={props.x} w={left + w()} h={SIZE.tileHeight} transition={props.near ? aside : false}>
       {/* Drawn in the worker, given as a texture: the binding's src takes URLs only. */}
-      <Show when={rank}>{(r) => <View x={r().x} y={r().y} w={r().w} h={r().h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: drawnSource(r().src) }) as never} />}</Show>
+      <Show when={rank}>{(r) => <View x={r().x} y={r().y} w={r().w} h={r().h} color={0xffffffff} texture={renderer.createTexture('ImageTexture', { src: drawnSource(r().src), key: rankKey(props.rank as number) }) as never} />}</Show>
       <View x={left} w={w()} h={SIZE.tileHeight} color={COLOR.surface} borderRadius={R} transition={{ w: widen }} />
       <Poster card={props.card} x={left} w={SIZE.tileWidth} h={SIZE.tileHeight} image={props.image} />
       <Show when={props.kindChip}>

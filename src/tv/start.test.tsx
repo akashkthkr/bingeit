@@ -14,13 +14,15 @@ function scope() {
   const sent: ToHost[] = [];
   // An atlas's data reads as one; everything else is empty.
   const fetch = vi.fn((_url: string, _init?: RequestInit) => Promise.resolve(new Response('')));
-  return { frames, sent, fetch, s: { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => frames.push(f), setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch } };
+  /** Runs the frames asked for so far. */
+  const frame = () => frames.splice(0).forEach((f) => f(0));
+  return { frames, frame, sent, fetch, s: { postMessage: (m: ToHost) => void sent.push(m), requestAnimationFrame: (f: (t: number) => void) => frames.push(f), setTimeout: (h: () => void, ms?: number) => setTimeout(h, ms), fetch } };
 }
 
 describe('startApp', () => {
   it('renders the app with storage, the engine and the remote; storage writes go to the page', async () => {
     document.body.insertAdjacentHTML('beforeend', '<div id="app"></div>');
-    const { sent, s } = scope();
+    const { sent, s, frame } = scope();
     let deps: AppDeps | undefined;
     const heard: string[] = [];
     const [stored, setStored] = createSignal<Record<string, string> | undefined>(undefined);
@@ -37,9 +39,11 @@ describe('startApp', () => {
     expect(deps?.said()).toEqual({ text: 'Hello' }); // and what it has to say over them
     deps?.storage().setItem('b', '2');
     deps?.send({ type: 'ready' });
-    deps?.send({ type: 'ready' }); // the faces of later screens are loaded once
-    await new Promise((r) => setTimeout(r, 0));
-    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'ready' }, { type: 'ready' }]);
+    deps?.send({ type: 'ready' }); // once
+    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }]); // not before Home is drawn
+    frame(); // drawn
+    frame(); // then told
+    expect(sent).toEqual([{ type: 'storage', key: 'b', value: '2' }, { type: 'ready' }]);
     expect(deps?.shown()).toEqual({ screen: { kind: 'tabs' }, keys: true });
     expect([deps?.stacked(), deps?.previewing()]).toEqual([[], false]);
     expect(await deps?.request({ type: 'back' })).toEqual({ picked: 7 });
@@ -56,7 +60,7 @@ describe('startApp', () => {
   });
 
   it('takes Home\'s atlases whole from their reader, and reads the others once Home is up', async () => {
-    const { s, fetch } = scope();
+    const { s, fetch, frame } = scope();
     const glyphs = encodeAtlas({ chars: [], kernings: [], info: { size: 48 }, common: { scaleW: 1, scaleH: 1 }, distanceField: {} });
     const atlasPort = { onmessage: null } as unknown as MessagePort;
     const started = startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false, atlasPort }, s, (d) => {
@@ -67,7 +71,11 @@ describe('startApp', () => {
     atlasPort.onmessage?.({ data: packFiles([['manrope-700.glyphs', glyphs], ['manrope-700.l8', Uint8Array.from([1])]]).buffer } as MessageEvent);
     await started;
     expect(fetch).not.toHaveBeenCalledWith('file:///first.pack');
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('file:///later.pack'));
+    // Once Home is drawn and its first screen settled (no textures here), the later faces are read.
+    await vi.waitFor(() => {
+      frame();
+      expect(fetch).toHaveBeenCalledWith('file:///later.pack');
+    });
   });
 
   it('waits for Home\'s atlases, and shows Home should they not read', async () => {
@@ -84,24 +92,34 @@ describe('startApp', () => {
     expect(sent).toEqual([]); // nothing made before the atlases come
     atlasPort.onmessage?.({ data: null } as MessageEvent); // they did not read
     await started;
-    await vi.waitFor(() => expect(sent).toContainEqual({ type: 'ready' })); // Home is shown all the same
-    // Two frames on, nothing left loading (no textures here): its first screen is settled.
-    const { frames } = scopeFrames;
-    frames.splice(0).forEach((f) => f(0));
-    await Promise.resolve();
-    frames.splice(0).forEach((f) => f(0));
-    await vi.waitFor(() => expect(sent).toContainEqual({ type: 'settled' }));
+    const { frame } = scopeFrames;
+    await vi.waitFor(() => {
+      frame();
+      expect(sent).toContainEqual({ type: 'ready' }); // Home is shown all the same
+    });
+    // Frames on, nothing left loading (no textures here): its first screen is settled.
+    await vi.waitFor(() => {
+      frame();
+      expect(sent).toContainEqual({ type: 'settled' });
+    });
   });
 
   it('reads Home\'s atlases itself without the prelude, and starts without them should the pack be no pack', async () => {
-    const { s, fetch, sent } = scope();
+    const { s, fetch, sent, frame } = scope();
     fetch.mockImplementation((url: string) => Promise.resolve(new Response(url === 'file:///first.pack' ? new Uint8Array([0, 0]) : '', { status: url === 'file:///later.pack' ? 404 : 200 })));
     await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, (d) => {
       d.send({ type: 'ready' });
       return <Text>x</Text>;
     }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
     expect(fetch).toHaveBeenCalledWith('file:///first.pack');
-    await vi.waitFor(() => expect(sent).toContainEqual({ type: 'ready' }));
+    await vi.waitFor(() => {
+      frame();
+      expect(sent).toContainEqual({ type: 'ready' });
+    });
+    await vi.waitFor(() => {
+      frame();
+      expect(fetch).toHaveBeenCalledWith('file:///later.pack'); // not there: no faces
+    });
   });
 
   it('in a development build, logs how smooth each burst of keys was, timed on one clock', async () => {
@@ -127,6 +145,8 @@ describe('startApp', () => {
     keys.press(39, false); // a key without its press time (one from before the app was up) is not timed
     // Home's first row: this thread's starting, step by step, in one line.
     deps?.send({ type: 'ready' });
-    await vi.waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/log')).map(([, init]) => String(init?.body)).at(-1)).toMatch(/^start \(worker, ms since launch at \d+\): created -?\d+, evaluated -?\d+, worker \d+, renderer \d+, (?=.*assets \d+)(?=.*fonts \d+)(?=.*atlases \d+).*home \d+$/));
+    frames.splice(0).forEach((f) => f(0));
+    frames.splice(0).forEach((f) => f(0));
+    await vi.waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/api/log')).map(([, init]) => String(init?.body)).at(-1)).toMatch(/^start \(worker, ms since launch at \d+\): created -?\d+, evaluated -?\d+, worker \d+, renderer \d+, (?=.*assets \d+)(?=.*fonts \d+)(?=.*atlases \d+).*home \d+, drawn \d+$/));
   });
 });

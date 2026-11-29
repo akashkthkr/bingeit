@@ -10,7 +10,9 @@ import { knowClock } from '../ui/shell/clock-text';
 export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<ToWorker>) => void) | null }): void {
   let keys: KeyHub | undefined;
   const waiting: Array<[number, boolean, number | undefined]> = [];
-  const [shown, setShown] = createSignal<Shown>({ screen: null, keys: false });
+  // The tabs from the start, without the remote: Home is drawn as it is made, under the page's launch screen,
+  // and the page shows the canvas once it has a frame of it (start.tsx). The page's 'show' gives the remote.
+  const [shown, setShown] = createSignal<Shown>({ screen: { kind: 'tabs' }, keys: false });
   // The screens stacked over the tabs: each from when the page first shows it until it drops it.
   const [stacked, setStacked] = createSignal<StackedScreen[]>([]);
   // What the page has said of the film each player screen is drawn over: all of it, as last heard.

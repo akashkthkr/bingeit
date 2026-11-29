@@ -31,7 +31,7 @@ describe('the worker entry', () => {
     // What the page shows, and its storage when it has changed, reach the app as they come.
     const link = vi.mocked(startApp).mock.calls[0]?.[3] as PageLink;
     const tabs = { kind: 'tabs' };
-    expect([link.shown(), link.stored()]).toEqual([{ screen: null, keys: false }, undefined]);
+    expect([link.shown(), link.stored()]).toEqual([{ screen: { kind: 'tabs' }, keys: false }, undefined]); // drawn, without the remote
     send({ type: 'show', screen: tabs, keys: true });
     expect([link.shown(), link.stored()]).toEqual([{ screen: tabs, keys: true }, undefined]);
     expect(link.stacked()).toEqual([]); // the tabs are not stacked: they are always there
