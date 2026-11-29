@@ -7,7 +7,6 @@
 // its atlases at ~0.9-1.0 s (measured 2026-11-28).
 import type { InitMessage, ToHost } from '../shared/host-protocol';
 import { actionFor } from '../ui/remote/keys';
-import { readClock } from '../ui/shell/clock-text';
 import { atlasReader, workerPrelude, workerScript } from './worker-prelude';
 
 /** The launch screen fades out over this long (styles.css: .splash), then goes. */
@@ -66,7 +65,6 @@ export interface BootWindow {
   innerHeight: number;
   performance: { timeOrigin: number; now(): number };
   setTimeout(handler: () => void, ms: number): unknown;
-  requestAnimationFrame(callback: () => void): unknown;
   URL: { new (url: string, base: string): { href: string }; createObjectURL(blob: Blob): string };
   Blob: new (parts: BlobPart[], options?: BlobPropertyBag) => Blob;
   MessageChannel: new () => { port1: MessagePort; port2: MessagePort };
@@ -155,9 +153,6 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     atlasPort: atlasesCome.port2,
   };
   worker.postMessage(init, [offscreen, atlasesCome.port2]);
-  // The time, read once the page has its first frame (the first reading makes its formatter: ~50 ms on the
-  // TV), while the worker starts: Home's top bar shows it without formatting it there (ui/shell/clock-text.ts).
-  win.requestAnimationFrame(() => win.setTimeout(() => worker.postMessage({ type: 'clock', reading: readClock() }), 0));
   return {
     worker,
     storage: JSON.stringify(storage),

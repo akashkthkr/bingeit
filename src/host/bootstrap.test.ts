@@ -12,7 +12,6 @@ function page() {
   const blobs: Blob[] = [];
   const workers: string[] = [];
   const texts: string[] = [];
-  const frames: Array<() => void> = [];
   const toReader: Array<{ message: unknown; transfer?: Transferable[] }> = [];
   const ports = { port1: { name: 'port1' } as unknown as MessagePort, port2: { name: 'port2' } as unknown as MessagePort };
   const keyListeners = new Map<string, (event: Event) => void>();
@@ -26,7 +25,6 @@ function page() {
     },
     // The launch screen's fade and the page's scripts after Home run at once here; their latest time waits.
     setTimeout: (handler: () => void, ms: number) => (ms <= 1000 ? handler() : later.push(handler)),
-    requestAnimationFrame: (callback: () => void) => void frames.push(callback),
     localStorage: storage,
     innerWidth: 1920,
     innerHeight: 1080,
@@ -58,12 +56,12 @@ function page() {
       removeEventListener = removed;
     },
   };
-  return { win, posted, offscreen, style, removed, splash, keyListeners, later, texts, workers, frames, toReader, ports, say: (data: ToHost) => say({ data } as MessageEvent<ToHost>) };
+  return { win, posted, offscreen, style, removed, splash, keyListeners, later, texts, workers, toReader, ports, say: (data: ToHost) => say({ data } as MessageEvent<ToHost>) };
 }
 
 describe('bootstrap', () => {
   it('makes the worker at once from its prelude, which reads its own files; hands it the canvas and its start, and keeps what it says until taken', async () => {
-    const { win, posted, offscreen, style, removed, say, texts, workers, frames, toReader, ports } = page();
+    const { win, posted, offscreen, style, removed, say, texts, workers, toReader, ports } = page();
     const booted = await bootstrap(win, { worker: './assets/main.js', fonts: { Manrope: './assets/Manrope.woff2' }, atlases: { first: './assets/a-first.pack', later: './assets/a-later.pack' }, dev: true });
     expect(workers).toEqual(['blob:1', 'blob:2']); // the drawing worker, and the atlases' reader
     expect(texts[0]).toContain('(self, "file:///assets/main.js")');
@@ -76,10 +74,6 @@ describe('bootstrap', () => {
         transfer: [offscreen, ports.port2],
       },
     ]);
-    // Its first frame drawn, the page reads the time for Home's top bar.
-    frames.splice(0).forEach((frame) => frame());
-    expect(posted[1]?.message).toEqual({ type: 'clock', reading: { minute: expect.any(Number), text: expect.stringMatching(/\d/) } });
-    posted.splice(1);
     expect(booted.storage).toBe('{"bingeit.list":"[]"}');
     expect(booted.times).toEqual({ began: 2500, made: 2500 });
     say({ type: 'ready' });

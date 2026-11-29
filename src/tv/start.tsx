@@ -11,7 +11,7 @@ import { jsonFetcher } from '../ui/service-client';
 import { warmHome } from './home/warm';
 import { createFrameProbe } from '../ui/perf/frame-probe';
 import { createStartup, patientLog } from '../shared/startup';
-import { warmClock } from '../ui/shell/clock-text';
+import { CLOCK_KEY, knowClock, learnClock } from '../ui/shell/clock-text';
 import { registerFonts, type MakeFace } from './fonts';
 import { decodeAtlas, type LuminancePixels } from './fonts/atlas-binary';
 import { drawAtOnce } from './picture';
@@ -111,6 +111,8 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   startup.mark('created', performance.timeOrigin - launchedAt);
   startup.mark('evaluated', performance.timeOrigin + EVALUATED - launchedAt);
   startup.mark('worker');
+  // The time, written the way it was learnt at a start before: no locale data is loaded for it now.
+  knowClock(init.storage[CLOCK_KEY]);
   const fetch = (url: string, options?: RequestInit) => scope.fetch(url, options);
   const engine = engineClient({ fetch });
   // The catalog, and Home's lists asked for first of all: they come over the network while the renderer is
@@ -203,9 +205,11 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   void firstScreenIn.then(() => {
     scope.postMessage({ type: 'settled' });
     // Home's start is over, its pictures in: the faces of later screens load now (loaded at 'ready', they
-    // held Home's first frames back on the TV), and this thread's clock formatter is made (ui/shell/clock-text.ts).
+    // held Home's first frames back on the TV), and the clock's formatter is made and the way it writes the time
+    // kept, for the next start (ui/shell/clock-text.ts).
     loadLaterFaces();
-    warmClock();
+    const learnt = learnClock();
+    if (learnt !== init.storage[CLOCK_KEY]) scope.postMessage({ type: 'storage', key: CLOCK_KEY, value: learnt });
   });
   // Home is drawn here from the start, under the page's launch screen (main.tsx shows the tabs): the page is
   // told it is ready once a frame of it has been drawn, so it shows Home, not the frame before it. Told when

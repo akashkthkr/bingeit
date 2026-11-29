@@ -6,6 +6,7 @@ import type { ToHost } from '../shared/host-protocol';
 import { useKeys } from './keys';
 import { packFiles } from './fonts/atlas-pack';
 import { encodeAtlas } from './fonts/atlas-binary';
+import { CLOCK_KEY, learnClock } from '../ui/shell/clock-text';
 import { useAfterDrawn, type AfterDrawn } from './frames';
 import { startApp, type AppDeps } from './start';
 import { screenText } from './testing/render';
@@ -102,17 +103,20 @@ describe('startApp', () => {
       frame();
       expect(sent).toContainEqual({ type: 'ready' }); // Home is shown all the same
     });
-    // Frames on, nothing left loading (no textures here): its first screen is settled.
+    // Frames on, nothing left loading (no textures here): its first screen is settled, and the way the clock
+    // writes the time is kept for the next start (ui/shell/clock-text.ts).
     await vi.waitFor(() => {
       frame();
       expect(sent).toContainEqual({ type: 'settled' });
     });
+    expect(sent).toContainEqual({ type: 'storage', key: CLOCK_KEY, value: learnClock() });
   });
 
   it('reads Home\'s atlases itself without the prelude, and starts without them should the pack be no pack', async () => {
     const { s, fetch, sent, frame } = scope();
     fetch.mockImplementation((url: string) => Promise.resolve(new Response(url === 'file:///first.pack' ? new Uint8Array([0, 0]) : '', { status: url === 'file:///later.pack' ? 404 : 200 })));
-    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: {}, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, (d) => {
+    // The clock's way kept from a start before: written from it, and not kept again.
+    await startApp({ type: 'init', canvas: {} as OffscreenCanvas, screen: { width: 1920, height: 1080 }, storage: { [CLOCK_KEY]: learnClock() }, files: { fonts: {}, atlases: { first: 'file:///first.pack', later: 'file:///later.pack' } }, imagesThroughEngine: true, dev: false }, s, (d) => {
       d.send({ type: 'ready' });
       return <Text>x</Text>;
     }, { shown: () => ({ screen: null, keys: false }), stacked: () => [], film: () => ({}), previewing: () => false, said: () => undefined, stored: () => undefined, request: () => Promise.resolve(undefined) });
@@ -125,6 +129,7 @@ describe('startApp', () => {
       frame();
       expect(fetch).toHaveBeenCalledWith('file:///later.pack'); // not there: no faces
     });
+    expect(sent.some((m) => m.type === 'storage')).toBe(false);
   });
 
   it("tells the screens a frame is drawn by the renderer's own frames", async () => {

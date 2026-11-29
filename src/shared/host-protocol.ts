@@ -5,7 +5,6 @@
 // in one of them.
 import type { Episode, TitleCard, TitleDetail } from './catalog/catalog';
 import type { AudioTrack, PlayRequest, VersionChoice } from './play';
-import type { ClockReading } from '../ui/shell/clock-text';
 
 /** Everything the worker needs to start: the screen's canvas and what only the page can read. */
 export interface InitMessage {
@@ -31,13 +30,6 @@ export interface InitMessage {
   /** Home's atlases come on it, whole, as a worker of their own read them (host/worker-prelude.ts); without it, the
    * worker reads them itself (`files.atlases.first`). */
   atlasPort?: MessagePort;
-}
-
-/** The time as the page read it, once it had its first frame: the top bar shows it without the worker
- * formatting it at its start (ui/shell/clock-text.ts). */
-export interface ClockMessage {
-  type: 'clock';
-  reading: ClockReading;
 }
 
 /** A key from the remote, as the page received it. */
@@ -256,7 +248,7 @@ export interface SayMessage {
   text: string;
 }
 
-export type ToWorker = InitMessage | ClockMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage | SayMessage;
+export type ToWorker = InitMessage | KeyMessage | ShowMessage | AnswerMessage | DropMessage | PreviewingMessage | FilmMessage | SayMessage;
 
 /** The worker wrote to storage; the page writes it to localStorage. `null` removes the key. */
 export interface StorageMessage {
