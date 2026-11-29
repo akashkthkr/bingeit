@@ -125,6 +125,8 @@ describe('bootstrap', () => {
       { type: 'key', keyCode: 12345, up: true, pressed: 1006, sent: 3500 },
     ]);
     expect(prevented).toHaveBeenCalledTimes(1); // an app key: not the page's
+    keyListeners.get('keydown')?.({ keyCode: 39, timeStamp: 105, preventDefault: prevented } as unknown as Event); // not released since: held
+    expect(posted[posted.length - 1]?.message).toEqual({ type: 'key', keyCode: 39, up: false, pressed: 1105, sent: 3500, repeat: true });
     let may = false;
     void booted.pageMay.then(() => (may = true));
     await Promise.resolve();

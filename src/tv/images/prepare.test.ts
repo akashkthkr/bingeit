@@ -5,15 +5,21 @@ describe('createPreparer', () => {
   it('loads what is not loaded yet, keeps the last two sets, and lets older ones go', () => {
     const made = new Map<string, PreparedTexture>();
     const loaded: string[] = [];
-    const prepare = createPreparer({
-      createTexture: (_type, { src }) => {
-        let t = made.get(src);
-        if (!t) made.set(src, (t = { state: src.startsWith('ready') ? 'loaded' : src.startsWith('busy') ? 'loading' : 'initial', preventCleanup: false }));
-        return t;
+    const ahead = new Set<string>();
+    const prepare = createPreparer(
+      {
+        createTexture: (_type, { src }) => {
+          let t = made.get(src);
+          if (!t) made.set(src, (t = { state: src.startsWith('ready') ? 'loaded' : src.startsWith('busy') ? 'loading' : 'initial', preventCleanup: false }));
+          return t;
+        },
+        loadTexture: (t) => loaded.push([...made].find(([, v]) => v === t)?.[0] as string),
       },
-      loadTexture: (t) => loaded.push([...made].find(([, v]) => v === t)?.[0] as string),
-    });
+      undefined,
+      ahead,
+    );
     prepare(['a', 'ready-b', 'busy-c']);
+    expect([...ahead]).toEqual(['a']); // what it starts loading is marked as readied ahead: the image thread takes it in its turn
     prepare(['d', 'a']);
     expect(loaded).toEqual(['a', 'd', 'a']);
     expect(made.get('a')?.preventCleanup).toBe(true);

@@ -29,7 +29,7 @@ export interface PersonPageProps extends PersonStateProps {
 
 export function PersonPage(props: PersonPageProps) {
   const state = createPersonState(props);
-  useKeys(state.key, props.enabled);
+  useKeys(state.key, props.enabled, true);
   return (
     <View w={CANVAS.width} h={CANVAS.height} color={COLOR.bg}>
       <View x={SIZE.gutter} y={SIZE.personHeadTop}>

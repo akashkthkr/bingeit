@@ -22,7 +22,9 @@ export type Preparer = ((srcs: string[]) => void) & { ready(src: string): boolea
  * `until`: readying waits for it, the latest sets kept (at launch, the first screen's own pictures come
  * first: readied ahead, the next titles' top sections held Home's posters ~2 s on the TV, 2026-11-28).
  */
-export function createPreparer(textures: TextureManagerLike | undefined, until?: Promise<void>): Preparer {
+/** `ahead`: told the address of each image it starts loading, so the image thread takes it in its turn, after
+ * those a screen needs now (decoder-thread.ts). */
+export function createPreparer(textures: TextureManagerLike | undefined, until?: Promise<void>, ahead?: Set<string>): Preparer {
   // The DOM renderer (under test) has no textures: nothing to ready, nothing ready.
   if (!textures) return Object.assign(() => {}, { ready: () => false });
   const sets: PreparedTexture[][] = [];
@@ -43,7 +45,10 @@ export function createPreparer(textures: TextureManagerLike | undefined, until?:
     const set = srcs.map((src) => {
       const texture = textures.createTexture('ImageTexture', { src });
       texture.preventCleanup = true;
-      if (texture.state !== 'loaded' && texture.state !== 'loading') void textures.loadTexture(texture);
+      if (texture.state !== 'loaded' && texture.state !== 'loading') {
+        ahead?.add(src);
+        void textures.loadTexture(texture);
+      }
       return texture;
     });
     sets.push(set);

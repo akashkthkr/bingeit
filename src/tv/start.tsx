@@ -126,7 +126,9 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   registerDefaultShaders(stage.shManager);
   // Every image decoded at the size it is shown (images/sized-texture.ts), on the image thread
   // (images/decoder-thread.ts). Not under test: the DOM renderer has no textures.
-  useSizedImages(stage, DecoderWorker);
+  // Images readied ahead wait their turn behind those a screen needs now (images/decoder-thread.ts).
+  const readiedAhead = new Set<string>();
+  useSizedImages(stage, DecoderWorker, readiedAhead);
   gentleUploads(stage.txManager as UploadingManager | undefined);
   // Development builds: one "perf:" line per burst of keys in the engine's log, as the DOM screens did.
   // A worker's frame timestamps use another clock origin than performance.now(): frames are stamped with
@@ -241,7 +243,7 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
     // The screens know a frame is drawn from the renderer's own (frames.ts).
     return (
       <Keys.Provider value={keys}>
-        <Frames.Provider value={afterDrawn}>{app({ catalog, warmed, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined, firstScreenIn) })}</Frames.Provider>
+        <Frames.Provider value={afterDrawn}>{app({ catalog, warmed, storage, shown: link.shown, stacked: link.stacked, film: link.film, previewing: link.previewing, said: link.said, send, request: link.request, engine, fetch, image: (url, hint = {}) => withHint(source(url), hint), prepare: createPreparer(stage.txManager as TextureManagerLike | undefined, firstScreenIn, readiedAhead) })}</Frames.Provider>
       </Keys.Provider>
     );
   });

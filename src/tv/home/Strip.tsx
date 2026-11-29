@@ -5,14 +5,17 @@ import { For, Show, View } from '@solidtv/solid';
 import { createMemo } from 'solid-js';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { Progress } from '../../ui/browse/Tile';
-import { EASE, SLIDE_MS, WIDEN_MS } from '../../ui/design/motion';
+import { EASE, GLIDE_EASE, GLIDE_MS, SLIDE_MS, WIDEN_MS } from '../../ui/design/motion';
 import { COLOR, LAYOUT, SIZE } from '../../ui/design/tokens';
 import type { Hint } from '../images/hint';
+import { useGliding } from '../keys';
 import { Tile } from './Tile';
 import { NO_SLOTS, nextSlots, type Slots } from './slots';
 import { Wide } from './Wide';
 
 const slide = { duration: SLIDE_MS, easing: EASE };
+/** Under a held Left or Right: one tile every GLIDE_MS, at one speed. */
+const glide = { duration: GLIDE_MS, easing: GLIDE_EASE };
 const widen = { duration: WIDEN_MS, easing: EASE };
 const SKELETONS = [0, 1, 2, 3, 4, 5];
 /** Tiles this close to the focused one are in or near the screen. */
@@ -53,10 +56,13 @@ export function Strip(props: StripProps) {
   const viewsMade = createMemo((was: boolean) => was || props.viewsMade !== false, false);
   const width = () => rank + Math.max(SKELETONS.length, props.items?.length ?? 0) * props.step + LAYOUT.wideExtra;
   const made = (list: TitleCard[]) => (props.made === undefined || props.made >= list.length ? list : list.slice(0, props.made));
+  const gliding = useGliding();
+  const along = () => gliding() === 'left' || gliding() === 'right';
   return (
     <>
       {/* Sized to hold every tile: a sliding node keeps the box it is given (docs/tv-rendering.md). */}
-      <View x={SIZE.gutter - (props.grid ? 0 : props.col * props.step)} y={SIZE.trackInset} w={width()} h={SIZE.tileHeight} transition={{ x: slide }}>
+      {/* (The transition before the place it governs: they are applied in this order.) */}
+      <View transition={{ x: along() ? glide : slide }} x={SIZE.gutter - (props.grid ? 0 : props.col * props.step)} y={SIZE.trackInset} w={width()} h={SIZE.tileHeight}>
         {/* A container made once, as big as the strip: tiles made later are drawn under the widened views all
             the same (a node made later is drawn later). */}
         <View w={width()} h={SIZE.tileHeight}>
@@ -94,6 +100,7 @@ export function Strip(props: StripProps) {
                       from={rank + place(slot().col, slot().aside)}
                       open={slot().open}
                       progress={props.progressOf?.(card())}
+                      sharp={!along()}
                       image={props.image}
                     />
                   )}

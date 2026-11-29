@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decoderClient, serveDecodes, useSizedImages, type DecodeReply, type DecodeRequest } from './decoder-thread';
+import { AHEAD_AT_ONCE, decoderClient, serveDecodes, useSizedImages, type DecodeReply, type DecodeRequest } from './decoder-thread';
 import type { Decoder } from './sized-texture';
 
 /** The two threads, joined: what one posts, the other hears. */
@@ -36,6 +36,36 @@ describe('the image thread', () => {
     expect(transfers).toEqual([[bitmap]]);
     await expect(load('https://x/missing')).rejects.toThrow('HTTP 404');
     toClient[0]?.({ data: { id: 99, error: 'unknown' } } as MessageEvent<DecodeReply>); // a reply nobody waits for
+  });
+
+  it('asks at once for an image a screen needs; those readied ahead a few at a time, the latest lot first', async () => {
+    const asked: DecodeRequest[] = [];
+    let reply: (event: MessageEvent<DecodeReply>) => void = () => {};
+    const ahead = new Set<string>();
+    let turnEnds = () => {};
+    const load = decoderClient({ postMessage: (message) => void asked.push(message), addEventListener: (_type, l) => void (reply = l) }, ahead, (run) => (turnEnds = run));
+    const answer = (src: string) => reply({ data: { id: (asked.find((a) => a.src === src) as DecodeRequest).id, bitmap: {} as ImageBitmap } } as MessageEvent<DecodeReply>);
+    const want = (lot: string[]) => {
+      lot.forEach((src) => ahead.add(src)); // as prepare.ts marks them
+      const all = lot.map((src) => load(src));
+      turnEnds();
+      return all;
+    };
+    const first = Array.from({ length: AHEAD_AT_ONCE + 2 }, (_, k) => `old-${k}`);
+    void want(first);
+    expect(asked.map((a) => a.src)).toEqual(first.slice(0, AHEAD_AT_ONCE)); // in their order, no more at once
+    expect(ahead.size).toBe(0);
+    void want(['new-0', 'new-1']); // a later lot: nearer to where the viewer now is
+    void load('needed'); // a screen's own: at once, whatever waits
+    expect(asked.map((a) => a.src).slice(AHEAD_AT_ONCE)).toEqual(['needed']);
+    answer('old-0');
+    answer('needed');
+    answer('old-1');
+    expect(asked.map((a) => a.src).slice(AHEAD_AT_ONCE + 1)).toEqual(['new-0', 'new-1']); // the latest lot first, in its order
+    answer('old-2');
+    answer('old-3');
+    expect(asked.map((a) => a.src).slice(AHEAD_AT_ONCE + 3)).toEqual([`old-${AHEAD_AT_ONCE}`, `old-${AHEAD_AT_ONCE + 1}`]); // then what was left of the one before
+    expect(asked).toHaveLength(AHEAD_AT_ONCE + 5);
   });
 
   it('starts serving when its entry loads', async () => {

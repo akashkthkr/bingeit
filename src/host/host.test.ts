@@ -50,12 +50,14 @@ describe('startHost', () => {
     const surface = startHost({ canvas: { style: { visibility: '' } }, booted: started(worker), keys, storage: localStorage });
     const early = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
     keys.dispatchEvent(early); // the page's own screens have the remote
+    keys.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 39 }));
     expect(early.defaultPrevented).toBe(false);
     surface.show({ kind: 'tabs' }, true);
     const right = new KeyboardEvent('keydown', { keyCode: 39, cancelable: true });
     keys.dispatchEvent(right);
     const other = new KeyboardEvent('keydown', { keyCode: 999, cancelable: true });
     keys.dispatchEvent(other);
+    keys.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 39 })); // not released since: the remote repeating a key held
     keys.dispatchEvent(Object.assign(new KeyboardEvent('keyup', { keyCode: 39 }), { pressed: 77 })); // from the laptop
     surface.show({ kind: 'tabs' }, false); // one of the page's own screens has the remote (the launch screen)
     keys.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 37 }));
@@ -65,6 +67,7 @@ describe('startHost', () => {
       { type: 'show', screen: { kind: 'tabs' }, keys: true },
       { type: 'key', keyCode: 39, up: false, pressed: performance.timeOrigin + right.timeStamp, sent: expect.any(Number) },
       { type: 'key', keyCode: 999, up: false, pressed: expect.any(Number), sent: expect.any(Number) },
+      { type: 'key', keyCode: 39, up: false, pressed: expect.any(Number), sent: expect.any(Number), repeat: true },
       { type: 'key', keyCode: 39, up: true, pressed: 77, sent: expect.any(Number) },
       { type: 'show', screen: { kind: 'tabs' }, keys: false },
     ]);

@@ -8,9 +8,9 @@ import type { TitleCard } from '../../shared/catalog/catalog';
 import type { PreviewSpot } from '../../shared/host-protocol';
 import type { BrowseTabProps } from '../../ui/browse/BrowseTab';
 import { SMALL_REACH, createBrowseState, type BrowseStateProps, type Line } from '../../ui/browse/browse-state';
-import { EASE, SLIDE_MS } from '../../ui/design/motion';
+import { EASE, GLIDE_EASE, GLIDE_ROW_MS, SLIDE_MS } from '../../ui/design/motion';
 import { CANVAS, COLOR, LAYOUT, SIZE, TYPE } from '../../ui/design/tokens';
-import { useKeys } from '../keys';
+import { useGliding, useKeys } from '../keys';
 import type { Hint } from '../images/hint';
 import { ascent, textStyle } from '../text';
 import { Hero, heroImages } from './Hero';
@@ -19,6 +19,15 @@ import { Strip } from './Strip';
 import { wideImages } from './Wide';
 
 const slide = { duration: SLIDE_MS, easing: EASE };
+/** Under a held Up or Down: one row every GLIDE_ROW_MS, at one speed. */
+const glide = { duration: GLIDE_ROW_MS, easing: GLIDE_EASE };
+/** At every step along a row, the pictures of its next tiles are readied (images/prepare.ts): the posters as
+ * far as two seconds of a held key take it beyond the screen's edge, and what the next tiles show widened. */
+export const POSTERS_AHEAD = 14;
+export const WIDE_AHEAD = 5;
+/** And those of the rows a held Up or Down brings next, each from its own place. */
+export const ROWS_AHEAD = 3;
+const ROW_POSTERS = 7;
 /** Rows above the focused one fade out under the hero (the CSS: 220 ms). */
 const fade = { duration: 220 };
 /** Between a row's title and its note. */
@@ -51,7 +60,9 @@ export type RowsProps = Omit<BrowseTabProps, 'preview' | 'header' | 'empty' | 'p
 
 export function Rows(props: RowsProps) {
   const state = createBrowseState(props);
-  useKeys(state.key, () => props.enabled?.() ?? true);
+  // A held key in steps (keys.ts).
+  useKeys(state.key, () => props.enabled?.() ?? true, true);
+  const gliding = useGliding();
   const making = createMaking(state, !!props.header);
   createEffect(on(() => state.settled().card !== undefined, (ready) => ready && props.onReady?.()));
   createEffect(on(making.shown, (shown) => shown && props.onShown?.()));
@@ -85,9 +96,35 @@ export function Rows(props: RowsProps) {
     return [wide.small, wide.backdrop, wide.logo, ...hero.art, hero.logo];
   };
   const prepare = (srcs: Array<string | undefined>) => props.prepare?.(srcs.filter((src): src is string => src !== undefined));
-  createEffect(on(state.aimed, (card) => card && prepare(shown(card))));
+  // (Not under a held key: every title it passes would have its large pictures cut, and the posters wait.)
+  createEffect(on([state.aimed, () => gliding() === undefined] as const, ([card, still]) => card && still && prepare(shown(card))));
   // The small ones first: they are what keeps a tile from opening empty; the full ones only sharpen it.
   createEffect(on(state.calm, () => prepare([...state.inReach(SMALL_REACH).map((card) => wideImages(card, props.image).small), ...state.neighbours().flatMap(shown)])));
+  // At every step, what the next steps the same way bring: a held key never reaches a tile without its picture.
+  const poster = (card: TitleCard) => (card.poster ? props.image(card.poster) : undefined);
+  const widened = (card: TitleCard) => {
+    const wide = wideImages(card, props.image);
+    return [wide.small, wide.logo];
+  };
+  createEffect(
+    on(state.where, (at, before) => {
+      if (at === undefined) return;
+      const [i, c] = at.split(':').map(Number) as [number, number];
+      const [wasRow, wasCol] = (before ?? at).split(':').map(Number) as [number, number];
+      const all = state.rows();
+      const line = all[i] as Line;
+      if (line.grid) return;
+      const items = line.items as TitleCard[]; // focus is on one of them
+      // Along the row, the way focus goes (to the right, when it has just come to the row).
+      const back = wasRow === i && wasCol > c;
+      const next = (count: number) => (back ? items.slice(Math.max(0, c - count), c).reverse() : items.slice(c + 1, c + 1 + count));
+      // And the rows the same way (below, when it has not changed row), each from its own place.
+      const down = wasRow > i ? -1 : 1;
+      const rows = Array.from({ length: ROWS_AHEAD }, (_, k) => all[i + down * (k + 1)]).filter((other): other is Line => !!other?.items && !other.grid);
+      const firsts = rows.map((other) => (other.items as TitleCard[]).slice(state.col(other), state.col(other) + ROW_POSTERS));
+      prepare([...next(WIDE_AHEAD).flatMap(widened), ...firsts.flatMap((cards) => [...widened(cards[0] as TitleCard), ...cards.map(poster)]), ...next(POSTERS_AHEAD).map(poster)]);
+    }),
+  );
   return (
     <View w={CANVAS.width} h={CANVAS.height} color={COLOR.bg}>
       {/* A container made once, so the hero is drawn under the rows. */}
@@ -95,7 +132,8 @@ export function Rows(props: RowsProps) {
         <Show when={state.settled().card}>{(card) => <Hero card={card()} badges={state.settledBadges()} image={props.image} />}</Show>
       </View>
       <View y={SIZE.rowsTop} w={CANVAS.width} h={CANVAS.height - SIZE.rowsTop} clipping>
-        <View y={-state.offset()} w={CANVAS.width} h={Math.max(1, state.height())} transition={{ y: slide }}>
+        {/* (The transition before the place it governs: they are applied in this order.) */}
+        <View transition={{ y: gliding() === 'up' || gliding() === 'down' ? glide : slide }} y={-state.offset()} w={CANVAS.width} h={Math.max(1, state.height())}>
           <Show when={props.header}>
             {(header) => (
               <View alpha={state.r() >= 0 ? 0 : 1} transition={{ alpha: fade }}>

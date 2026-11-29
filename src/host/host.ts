@@ -2,7 +2,7 @@
 // (bootstrap.ts), it tells it which of its screens is on top and whether it has the remote, forwards the
 // remote while it has, keeps localStorage for it, and passes on what happens there.
 import { screenId, type FilmStatus, type ScreenAsk, type SheetAnswer, type SurfaceEvent, type ToHost } from '../shared/host-protocol';
-import { actionFor } from '../ui/remote/keys';
+import { actionFor, heldKeys } from '../ui/remote/keys';
 import { snapshot, type Booted } from './bootstrap';
 
 export interface HostDeps {
@@ -41,7 +41,9 @@ export function startHost(deps: HostDeps): Surface {
   let sent = deps.booted.storage;
   let shown: ScreenAsk | undefined;
   let keys = false;
+  const held = heldKeys();
   const forward = (up: boolean) => (event: Event) => {
+    const repeat = held(event as KeyboardEvent, up);
     if (!keys) return; // the page's own screens have the remote
     const keyCode = (event as KeyboardEvent).keyCode;
     // The app's keys are the app's: not the page's (no scrolling, no going back in history).
@@ -49,7 +51,7 @@ export function startHost(deps: HostDeps): Surface {
     // When it was pressed: the event's time is on the page's clock, which starts at performance.timeOrigin;
     // a key from the laptop says when the engine got it (dev-remote.ts).
     const pressed = (event as { pressed?: number }).pressed ?? performance.timeOrigin + event.timeStamp;
-    worker.postMessage({ type: 'key', keyCode, up, pressed, sent: performance.timeOrigin + performance.now() });
+    worker.postMessage({ type: 'key', keyCode, up, pressed, sent: performance.timeOrigin + performance.now(), ...(repeat ? { repeat } : {}) });
   };
   deps.keys.addEventListener('keydown', forward(false));
   deps.keys.addEventListener('keyup', forward(true));

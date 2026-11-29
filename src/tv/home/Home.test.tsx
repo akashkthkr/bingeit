@@ -3,15 +3,15 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TitleCard } from '../../shared/catalog/catalog';
 import type { WatchEntry } from '../../ui/history/history';
-import { AIM_MS, BADGES_REST_MS, CALM_MS, PREVIEW_REST_MS, REST_MS, WIDEN_MS } from '../../ui/design/motion';
+import { AIM_MS, BADGES_REST_MS, CALM_MS, GLIDE_MS, GLIDE_ROW_MS, PREVIEW_REST_MS, REST_MS, WIDEN_MS } from '../../ui/design/motion';
 import { LAYOUT, SIZE } from '../../ui/design/tokens';
 import { withHint } from '../images/hint';
 import { Keys, createKeyHub } from '../keys';
-import { nodes, renderTv, screenText, slidingWithoutSize } from '../testing/render';
+import { nodes, renderTv, sayLoaded, screenText, slidingWithoutSize } from '../testing/render';
 import { Home, type HomeProps } from './Home';
 import { SLICE_MS, STILL_MS, screenOfTiles, tilesOnScreen } from './making';
-import { Rows } from './Rows';
-import { createReady, widen } from './Wide';
+import { POSTERS_AHEAD, ROWS_AHEAD, Rows, WIDE_AHEAD } from './Rows';
+import { createReady, onGpu, shut } from './Wide';
 
 const card = (id: string, extra: Partial<TitleCard> = {}): TitleCard => ({ id, kind: 'movie', name: `Title ${id}`, poster: `p/${id}`, background: `b/${id}`, ...extra });
 /** How many of a row's titles have a tile, by their posters' addresses. */
@@ -109,7 +109,7 @@ describe('Home on the WebGL screens', () => {
   it('readies a title\'s own images once focus pauses on it, and the small backdrop of every title in reach at rest', async () => {
     const prepare = vi.fn();
     const bg = (id: string) => `https://images.metahub.space/background/medium/${id}/img`;
-    const small = (id: string) => `img:https://images.metahub.space/background/small/${id}/img`;
+    const small = (id: string) => `img:https://images.metahub.space/background/small/${id}/img#fit=480x270`;
     const { keys } = mount({ prepare }, { 'movie/top': ['1', '2', '3'].map((id) => card(id, { background: bg(id) })) });
     await vi.advanceTimersByTimeAsync(REST_MS + CALM_MS);
     const lists = prepare.mock.calls.map(([list]) => list as string[]);
@@ -117,11 +117,12 @@ describe('Home on the WebGL screens', () => {
     expect((prepare.mock.lastCall?.[0] as string[]).slice(0, 3)).toEqual([small('1'), small('2'), small('3')]); // the small ones first
     prepare.mockClear();
     keys.press(RIGHT, false);
+    expect(prepare.mock.calls).toEqual([[[small('3'), 'img:p/3']]]); // with the step: what the next step the same way brings
     await vi.advanceTimersByTimeAsync(AIM_MS - 1);
-    expect(prepare).not.toHaveBeenCalled();
+    expect(prepare).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect((prepare.mock.lastCall?.[0] as string[])[0]).toBe(small('2'));
-    expect(prepare).toHaveBeenCalledTimes(1); // before the rest
+    expect(prepare).toHaveBeenCalledTimes(2); // before the rest
   });
 
   it('shows a backdrop only once it is both wanted and ready to draw, whichever title comes next', () => {
@@ -137,7 +138,7 @@ describe('Home on the WebGL screens', () => {
   it('opens on a picture that is ready, fades in one that comes late, and fades out as the tile closes', () => {
     let turnEnds = () => {};
     const picture = createReady((run) => (turnEnds = run));
-    expect(picture.fade(false)).toBe(widen);
+    expect(picture.fade(false)).toBe(shut);
     picture.loaded({ src: 'a' }); // readied long before the tile opens
     picture.opens();
     expect([picture.alpha(true, 'a'), picture.fade(true)]).toEqual([1, false]); // there at once
@@ -147,7 +148,19 @@ describe('Home on the WebGL screens', () => {
     turnEnds();
     picture.loaded({ src: 'c' }); // this one came after
     expect([picture.alpha(true, 'c'), picture.fade(true)]).toEqual([1, { duration: 300 }]);
-    expect(picture.fade(false)).toBe(widen);
+    expect(picture.fade(false)).toBe(shut);
+    // Late once is not late the next time the tile opens; nor is one heard of while the tile was shut.
+    picture.closes();
+    expect(picture.fade(true)).toBe(false);
+    picture.loaded({ src: 'd' }, false);
+    expect([picture.alpha(true, 'd'), picture.fade(true)]).toEqual([1, false]);
+  });
+
+  it('knows a picture that is on the GPU already', () => {
+    expect(onGpu({ lng: { texture: { state: 'loaded' } } } as never)).toBe(true);
+    expect(onGpu({ lng: { texture: { state: 'loading' } } } as never)).toBe(false);
+    expect(onGpu({ lng: { texture: null } } as never)).toBe(false);
+    expect(onGpu({ lng: {} } as never)).toBe(false);
   });
 
   it('draws the poster again over a widened tile, to dissolve into its picture', async () => {
@@ -493,5 +506,138 @@ describe('Rows made a screen at a time', () => {
     press(38, 3); // back up to A: nothing made is unmade
     expect(rows()).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
     expect(tiles('A')).toBe(13);
+  });
+});
+
+describe('Rows under a held key, and the pictures readied at every step', () => {
+  const bg = (id: string) => `https://images.metahub.space/background/medium/${id}/img`;
+  const small = (id: string) => `https://images.metahub.space/background/small/${id}/img#fit=480x270`;
+  const titles = (name: string, count = 20) => Array.from({ length: count }, (_, t) => card(`${name}${t}`, { background: bg(`${name}${t}`), logo: `l/${name}${t}` }));
+  /** Five rows of twenty titles, a grid of seven (two lines) and a row whose titles never come. */
+  function mountRows() {
+    const keys = createKeyHub(() => 0);
+    const prepare = vi.fn();
+    dispose = renderTv(() => (
+      <Keys.Provider value={keys}>
+        <Rows
+          rows={() => [
+            ...'ABCDE'.split('').map((name) => ({ id: name, title: `Row ${name}`, items: titles(name) })),
+            { id: 'G', title: 'Grid', type: 'grid' as const, items: titles('G', 7) },
+            { id: 'L', title: 'Late', load: () => new Promise<TitleCard[]>(() => {}) },
+          ]}
+          image={(url, hint) => withHint(url, hint ?? {})}
+          prepare={prepare}
+          onOpen={() => {}}
+          onUp={() => {}}
+        />
+      </Keys.Provider>
+    ));
+    const press = (code: number, times = 1) => {
+      for (let k = 0; k < times; k++) keys.press(code, false);
+    };
+    /** What the last step readied. */
+    const readied = () => {
+      const list = prepare.mock.lastCall?.[0] as string[];
+      prepare.mockClear();
+      return list;
+    };
+    /** A widened view's backdrop node (the small one, or the full one), by its address. */
+    const picture = (src: string) => nodes((node) => (node.textureOptions as { resizeMode?: { clipX?: number } } | undefined)?.resizeMode?.clipX === 0 && node.src === src);
+    return { keys, press, prepare, readied, picture };
+  }
+
+  it('readies at every step what the next steps the same way bring: the next tiles widened, the rows that way, the posters beyond the screen', () => {
+    const { press, readied, prepare } = mountRows();
+    prepare.mockClear();
+    press(RIGHT);
+    let list = readied();
+    expect(list.slice(0, 2)).toEqual([small('A2'), expect.stringMatching(/^l\/A2#fit=/)]); // the nearest first
+    expect(list.filter((src) => src.includes('/small/A'))).toEqual(Array.from({ length: WIDE_AHEAD }, (_, k) => small(`A${k + 2}`)));
+    expect(list.filter((src) => src.startsWith('p/A'))).toEqual(Array.from({ length: POSTERS_AHEAD }, (_, k) => `p/A${k + 2}`));
+    // The rows a held Down would bring, each from its own place: their first screens, and what their tile shows widened.
+    expect(ROWS_AHEAD).toBe(3);
+    for (const name of ['B', 'C', 'D']) {
+      expect(list).toContain(small(`${name}0`));
+      expect(list.filter((src) => src.startsWith(`p/${name}`))).toEqual(Array.from({ length: 7 }, (_, k) => `p/${name}${k}`));
+    }
+    expect(list.some((src) => src.startsWith('p/E'))).toBe(false);
+    // Going back: the tiles before, nearest first.
+    press(RIGHT, 2);
+    press(LEFT);
+    list = readied();
+    expect(list.slice(0, 2)).toEqual([small('A1'), expect.stringMatching(/^l\/A1#fit=/)]);
+    expect(list.filter((src) => src.startsWith('p/A'))).toEqual(['p/A1', 'p/A0']);
+    // Down a row: along it from its place, and the rows below it (a grid's lines and a row still loading have none).
+    press(DOWN, 3); // to D: below it E, then the grid's two lines
+    list = readied();
+    expect(list.filter((src) => src.startsWith('p/')).map((src) => src[2])).toEqual([...'EEEEEEE', ...'DDDDDDDDDDDDDD']);
+    // Up a row: the rows above it.
+    press(38);
+    list = readied();
+    expect(list.filter((src) => src.startsWith('p/')).map((src) => src[2])).toEqual([...'BBBBBBB', ...'AAAAAAA', ...'CCCCCCCCCCCCCC']);
+    // On a grid's line nothing widens: nothing is readied by the step.
+    press(DOWN, 3);
+    prepare.mockClear();
+    press(DOWN);
+    expect(prepare).not.toHaveBeenCalled();
+    press(RIGHT);
+    expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('glides at one speed while a key is held: a tile every GLIDE_MS along a row, a row every GLIDE_ROW_MS', async () => {
+    const { keys, press } = mountRows();
+    const sliding = (axis: 'x' | 'y') => nodes((node) => (node.transition as Record<string, { easing?: string }> | undefined)?.[axis]?.easing === 'linear').map((node) => (node.transition as Record<string, unknown>)[axis]);
+    expect([sliding('x'), sliding('y')]).toEqual([[], []]);
+    press(RIGHT);
+    keys.press(RIGHT, false, undefined, undefined, true); // held
+    expect(sliding('x')).toEqual(Array.from({ length: sliding('x').length }, () => ({ duration: GLIDE_MS, easing: 'linear' })));
+    expect(sliding('x').length).toBeGreaterThan(0);
+    expect(sliding('y')).toEqual([]);
+    keys.press(RIGHT, true); // released
+    expect(sliding('x')).toEqual([]);
+    press(DOWN);
+    keys.press(DOWN, false, undefined, undefined, true);
+    expect([sliding('x'), sliding('y')]).toEqual([[], [{ duration: GLIDE_ROW_MS, easing: 'linear' }]]);
+    keys.press(38, false, undefined, undefined, true);
+    expect(sliding('y')).toHaveLength(1);
+    keys.press(38, true);
+    expect(sliding('y')).toEqual([]);
+  });
+
+  it('asks for no title\'s large pictures under a held key: the small backdrop, readied ahead, until the key is released', async () => {
+    const { keys, press, prepare, picture } = mountRows();
+    await vi.advanceTimersByTimeAsync(REST_MS + CALM_MS);
+    const full = (id: string) => `${bg(id)}#size=${SIZE.tileWideWidth}x${SIZE.tileHeight}`;
+    expect(picture(full('A0')).length).toBeGreaterThan(0);
+    press(RIGHT);
+    expect(picture(full('A1')).length).toBeGreaterThan(0); // a press of its own: the full one, as ever
+    keys.press(RIGHT, false, undefined, undefined, true); // held: a step every GLIDE_MS
+    await vi.advanceTimersByTimeAsync(GLIDE_MS);
+    expect([picture(small('A2')).length > 0, picture(full('A2')).length]).toEqual([true, 0]);
+    prepare.mockClear();
+    await vi.advanceTimersByTimeAsync(AIM_MS);
+    expect(prepare).not.toHaveBeenCalled(); // focus has paused on it, the key still held
+    keys.press(RIGHT, true);
+    expect(picture(full('A2')).length).toBeGreaterThan(0);
+    expect(prepare.mock.lastCall?.[0]).toEqual(expect.arrayContaining([small('A2'), full('A2')])); // its own, once released
+  });
+
+  it('opens a tile on its picture at once when it is ready: on the GPU already, or heard of while the tile was shut', async () => {
+    const { press, picture } = mountRows();
+    vi.advanceTimersToNextFrame(); // the other rows' widened views are made
+    vi.advanceTimersToNextFrame();
+    const [ofB] = picture(small('B0'));
+    const [ofC] = picture(small('C0'));
+    expect([ofB?.alpha, ofC?.alpha]).toEqual([0, 0]);
+    // B's was readied ahead: on the GPU, its node not told yet (its row was not drawn over).
+    (ofB?.lng as unknown as { texture: unknown }).texture = { state: 'loaded' };
+    press(DOWN);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([ofB?.alpha, (ofB?.transition as { alpha?: unknown }).alpha]).toEqual([1, false]);
+    // C's node heard of its picture while its tile was shut.
+    sayLoaded(ofC as never, 480, 270);
+    press(DOWN);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([ofC?.alpha, (ofC?.transition as { alpha?: unknown }).alpha]).toEqual([1, false]);
   });
 });

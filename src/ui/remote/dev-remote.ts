@@ -49,7 +49,11 @@ export function startDevRemote(get: (url: string) => Promise<Response>, target: 
       const keys = (await (await get(`${ENGINE}/api/remote`)).json()) as Array<{ code: number; at: number }>;
       for (const { code, at } of keys) {
         if (code === DEV_MUTE) commands.mute();
-        else target.dispatchEvent(Object.assign(new KeyboardEvent('keydown', { keyCode: code, bubbles: true, cancelable: true }), { pressed: at }));
+        else {
+          target.dispatchEvent(Object.assign(new KeyboardEvent('keydown', { keyCode: code, bubbles: true, cancelable: true }), { pressed: at }));
+          // Each is a press of its own, released at once: the same key twice is not a key held (remote/keys.ts).
+          target.dispatchEvent(new KeyboardEvent('keyup', { keyCode: code, bubbles: true, cancelable: true }));
+        }
       }
     } catch {
       wait = RETRY_MS; // the engine is restarting

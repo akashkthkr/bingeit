@@ -13,10 +13,13 @@ describe('startDevRemote', () => {
       .mockImplementation(() => Promise.resolve(new Response('[]')));
     const seen: Array<[number, number]> = [];
     const target = new EventTarget();
+    const released: number[] = [];
     target.addEventListener('keydown', (e) => seen.push([(e as KeyboardEvent).keyCode, (e as unknown as { pressed: number }).pressed]));
+    target.addEventListener('keyup', (e) => released.push((e as KeyboardEvent).keyCode));
     const stop = startDevRemote(get, target, { mute: vi.fn() });
     await vi.advanceTimersByTimeAsync(0);
     expect(seen).toEqual([[13, 5], [40, 6]]);
+    expect(released).toEqual([13, 40]); // each a press of its own, released at once: never a key held
     expect(get).toHaveBeenCalledTimes(2); // asked again at once
     await vi.advanceTimersByTimeAsync(299);
     expect(get).toHaveBeenCalledTimes(2); // after a failure, a pause

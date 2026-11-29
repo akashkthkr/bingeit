@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MEDIA_KEYS, actionFor, registerMediaKeys } from './keys';
+import { HOLD_WINDOW_MS, MEDIA_KEYS, actionFor, heldKeys, registerMediaKeys } from './keys';
 
 describe('actionFor', () => {
   it('maps the Samsung remote and a desktop keyboard to actions', () => {
@@ -34,5 +34,18 @@ describe('registerMediaKeys', () => {
     });
     expect(() => registerMediaKeys({ tvinputdevice: { registerKey } })).not.toThrow();
     expect(() => registerMediaKeys(undefined)).not.toThrow();
+  });
+});
+
+describe('heldKeys', () => {
+  it('takes a keydown for a key held when the web engine says so, or when the key has not been released since its last, a moment ago', () => {
+    const held = heldKeys();
+    expect(held({ keyCode: 39, timeStamp: 0 }, false)).toBe(false);
+    expect(held({ keyCode: 39, timeStamp: 500 }, false)).toBe(true); // not released: the remote repeating it
+    expect(held({ keyCode: 40, timeStamp: 510 }, false)).toBe(false); // another key
+    expect(held({ keyCode: 39, timeStamp: 600 }, true)).toBe(false); // released
+    expect(held({ keyCode: 39, timeStamp: 650 }, false)).toBe(false); // pressed again: a press of its own
+    expect(held({ keyCode: 39, timeStamp: 650 + HOLD_WINDOW_MS }, false)).toBe(false); // its release was never heard: too long ago to be a repeat
+    expect(held({ keyCode: 37, timeStamp: 5000, repeat: true }, false)).toBe(true); // the web engine's word
   });
 });

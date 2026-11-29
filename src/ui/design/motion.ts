@@ -50,6 +50,20 @@ export const BADGES_REST_MS = 700;
 export const EASE = 'cubic-bezier(0.2, 0.7, 0.2, 1)';
 /** A row sliding to the next tile, and the column of rows to the next row. */
 export const SLIDE_MS = 320;
+/**
+ * A held key: a row glides one tile every this long, at one even speed (linear), for as long as the key is
+ * held. The remote repeats a held key about ten times a second; taken one step a repeat, the screens moved
+ * 8-10 tiles a second on the TV, faster than pictures can be had and than the worker can draw evenly: rows
+ * of empty tiles, uneven motion (the product owner's film of it beside Netflix, 2026-11-29). Netflix moves
+ * ~4.5 tiles a second under a held key (25 tiles in 5.6 s in that film), every picture there: the same here.
+ */
+export const GLIDE_MS = 220;
+/** A held Up or Down: one row every this long. */
+export const GLIDE_ROW_MS = 300;
+/** The curve of a glide: one speed, so a step runs into the next without a pulse. */
+export const GLIDE_EASE = 'linear';
+/** A glide is over this long after the remote's last repeat, should its release not be heard. */
+export const GLIDE_IDLE_MS = 400;
 /** A tile widening, and the tiles after it moving aside. */
 export const WIDEN_MS = 260;
 /** A grid of posters with names (search results, a person's titles) sliding to the next line. */

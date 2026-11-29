@@ -8,6 +8,11 @@
 //   ~110 ms for three frames drawn into the hidden canvas for them (traced on the TV, 2026-11-28).
 // - The renderer's two fixed buffers are filled without interpreted loops of 131k and 98k stores: on the TV
 //   they took ~60 ms and a synchronous optimisation of the renderer's constructor while it was made.
+// - A property set anew stops the animation still running on it. The renderer kept that one going when the
+//   new value came with other settings, and the binding when it came with none (set at once): the old one
+//   then wrote over the new value to its end. A widened tile closing fades its picture over 260 ms; opened
+//   again within that (every step of a held key, two quick presses), its picture was set to show at once,
+//   faded out by the fade still running, and stayed out: the tile stood on its poster (traced 2026-11-29).
 
 const LUMINANCE = 0x1909;
 const UNPACK_ALIGNMENT = 0x0cf5;
@@ -106,6 +111,39 @@ export const PATCHES = [
             indices[i + 5] = j + 3;
         }
     }`,
+      ],
+    ],
+  },
+  {
+    file: /@solidtv\/renderer\/dist\/src\/core\/CoreNode\.js$/,
+    edits: [
+      [
+        `        const animationProps = { [name]: value };
+        const controller = createAnimation(this.stage.animationManager, this, animationProps, settings);`,
+        `        if (animations[name]) {
+            animations[name].controller.stop();
+        }
+        const animationProps = { [name]: value };
+        const controller = createAnimation(this.stage.animationManager, this, animationProps, settings);`,
+      ],
+    ],
+  },
+  {
+    file: /@solidtv\/solid\/dist\/src\/core\/elementNode\.js$/,
+    edits: [
+      [
+        `        this.lng[name] =
+            value;
+    }
+    _fireAnimationEvents(`,
+        `        const running = this.lng._animations ? this.lng._animations[name] : undefined;
+        if (running) {
+            running.controller.stop();
+        }
+        this.lng[name] =
+            value;
+    }
+    _fireAnimationEvents(`,
       ],
     ],
   },

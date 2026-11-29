@@ -20,9 +20,11 @@ describe('the worker entry', () => {
     start({ press });
     await Promise.resolve();
     send({ type: 'key', keyCode: 37, up: true });
+    send({ type: 'key', keyCode: 39, up: false, repeat: true }); // the remote repeating a key held
     expect(press.mock.calls).toEqual([
-      [39, false, 5, 6],
-      [37, true, undefined, undefined],
+      [39, false, 5, 6, undefined],
+      [37, true, undefined, undefined, undefined],
+      [39, false, undefined, undefined, true],
     ]);
     // What the page shows, and its storage when it has changed, reach the app as they come.
     const link = vi.mocked(startApp).mock.calls[0]?.[3] as PageLink;

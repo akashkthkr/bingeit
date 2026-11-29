@@ -86,7 +86,7 @@ export interface TitlePageProps extends TitleStateProps {
 export function TitlePage(props: TitlePageProps) {
   const state = createTitleState(props, props.trailers);
   const { title, section, s } = state;
-  useKeys(state.key, () => props.enabled() && !state.sheet());
+  useKeys(state.key, () => props.enabled() && !state.sheet(), true);
   const scrolled = () => s() > 0;
   const has = (sec: Section) => state.sections().includes(sec);
   /** Sections above the focused one fade out (the season chips stay while focus is on their episodes). */

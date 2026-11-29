@@ -29,7 +29,7 @@ export interface SearchProps extends SearchStateProps {
 
 export function Search(props: SearchProps) {
   const state = createSearchState(props);
-  useKeys(state.key, props.enabled);
+  useKeys(state.key, props.enabled, true);
   /** What is said in the titles' place: that the search failed (alone), or that it found nothing (under the heading). */
   const said = () => (state.pane() === 'failed' ? { text: SEARCH_FAILED, top: 0 } : state.pane() === 'nothing' ? { text: nothingFound(state.typed()), top: HEADING_BLOCK } : undefined);
   return (

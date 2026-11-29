@@ -6,7 +6,7 @@
 // worker's script and the atlases itself before, and the worker was made 0.35-0.75 s after launch and had
 // its atlases at ~0.9-1.0 s (measured 2026-11-28).
 import type { InitMessage, ToHost } from '../shared/host-protocol';
-import { actionFor } from '../ui/remote/keys';
+import { actionFor, heldKeys } from '../ui/remote/keys';
 import { atlasReader, workerPrelude, workerScript } from './worker-prelude';
 
 /** The launch screen fades out over this long (styles.css: .splash), then goes. */
@@ -114,10 +114,12 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
     }
   });
   let revealedAt: number | undefined;
+  const held = heldKeys();
   const forward = (up: boolean) => (event: Event) => {
     const keyCode = (event as KeyboardEvent).keyCode;
+    const repeat = held(event as KeyboardEvent, up);
     if (actionFor({ keyCode }) !== undefined) event.preventDefault();
-    worker.postMessage({ type: 'key', keyCode, up, pressed: win.performance.timeOrigin + event.timeStamp, sent: win.performance.timeOrigin + win.performance.now() });
+    worker.postMessage({ type: 'key', keyCode, up, pressed: win.performance.timeOrigin + event.timeStamp, sent: win.performance.timeOrigin + win.performance.now(), ...(repeat ? { repeat } : {}) });
   };
   const down = forward(false);
   const up = forward(true);

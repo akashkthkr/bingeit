@@ -41,6 +41,8 @@ export interface KeyMessage {
   pressed?: number;
   /** When the page passed it on (milliseconds since 1970): how long it waited on the page's thread. */
   sent?: number;
+  /** The key is being held: this keydown is the remote repeating it (ui/remote/keys.ts: heldKeys). */
+  repeat?: boolean;
 }
 
 /** The tabs under their top bar. Which tab is selected, and whether focus is in the bar or in the tab, is
