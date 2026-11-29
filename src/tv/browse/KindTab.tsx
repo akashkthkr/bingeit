@@ -9,6 +9,7 @@ import type { RowSpec } from '../../ui/browse/BrowseTab';
 import { NO_FILTERS, SHEET_TITLE, chips, describeFilters, filterOptions, filterResults, isActive, peopleIn, type ChipKey, type Filters } from '../../ui/browse/filters';
 import { kindRows } from '../../ui/browse/rows';
 import { COLOR, SIZE, TYPE } from '../../ui/design/tokens';
+import { FIRST_ROWS } from '../home/making';
 import { Rows, type RowsProps } from '../home/Rows';
 import { textStyle } from '../text';
 import { Chips } from './Chips';
@@ -18,9 +19,13 @@ export interface KindTabProps extends Pick<RowsProps, 'progressOf' | 'badgesOf' 
   kind: Kind;
   /** Offers a chip's choices in a sheet; resolves with the one picked, or nothing when it was closed. */
   ask(sheet: SheetAsk): Promise<SheetAnswer | undefined>;
+  /** Whether the tab is on screen: made ahead, it asks only for its first screen's lists until it first is
+   * (each is parsed on the worker as it comes, up to ~0.6 MB of it). Always, when not given. */
+  shown?: (() => boolean) | undefined;
 }
 
 export function KindTab(props: KindTabProps) {
+  const seen = createMemo<boolean>((was) => was || (props.shown?.() ?? true), false);
   const [filters, setFilters] = createSignal<Filters>(NO_FILTERS);
   const [chip, setChip] = createSignal(0);
   // Every title the rows load, for the Cast & crew list.
@@ -72,6 +77,7 @@ export function KindTab(props: KindTabProps) {
   return (
     <Rows
       rows={rows}
+      asking={() => (seen() ? Infinity : FIRST_ROWS)}
       header={{ height: SIZE.chipsHeight, element: (focused) => <Chips keys={keys()} filters={filters()} focused={focused() ? at() : -1} />, key: chipKey }}
       empty={<Empty strong="Nothing matches these filters." line="Try another genre, a lower rating or Clear filters." />}
       enabled={props.enabled}

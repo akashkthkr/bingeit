@@ -11,7 +11,6 @@ import { Show, createEffect, createMemo, createSignal, on, onCleanup, onMount, u
 import type { Surface } from '../../host/host';
 import type { PreviewSpot } from '../../shared/host-protocol';
 import { Img } from '../browse/meta';
-import { PREVIEW_REST_MS } from '../design/motion';
 import { u } from '../design/tokens';
 import { Trailers } from '../trailer/availability';
 import type { TrailerCommand } from '../trailer/TrailerFrame';
@@ -30,44 +29,21 @@ export interface WholeTrailer {
   control(send: (command: TrailerCommand) => void): void;
 }
 
-/**
- * The player loads once the app is up (`after`) and the remote has then been still this long, or at once for
- * the full trailer (`whole`); without `after`, at once. Loading it is
- * about a second of YouTube's script on the page's thread, which is where the remote's keys arrive and which
- * starting the worker needs too: at launch it held the worker back ~0.9 s (measured on the TV, 2026-11-28).
- * As long as a preview's rest: made after 1.5 s, it held the page 1.1-3.4 s in blocks of up to ~750 ms
- * just as the viewer, having looked at Home a moment, began to browse (measured the same day).
- */
-export const PLAYER_QUIET_MS = PREVIEW_REST_MS;
-
 export function PreviewLayer(props: { surface: Surface; engine: string; whole?: (() => WholeTrailer | undefined) | undefined; after?: (() => boolean) | undefined }) {
   const trailers = useContext(Trailers);
-  const [loadPlayer, setLoadPlayer] = createSignal(!props.after);
-  let quiet: ReturnType<typeof setTimeout> | undefined;
-  const wait = () => {
-    clearTimeout(quiet);
-    quiet = setTimeout(() => {
-      setLoadPlayer(true);
-      window.removeEventListener('keydown', wait, true);
-    }, PLAYER_QUIET_MS);
-  };
-  // Asked for the full trailer: the player loads now, still or not.
-  createEffect(() => props.whole?.() && setLoadPlayer(true));
-  createEffect(() => {
-    if (loadPlayer() || !props.after?.()) return;
-    window.addEventListener('keydown', wait, true);
-    wait();
-  });
-  onCleanup(() => {
-    clearTimeout(quiet);
-    window.removeEventListener('keydown', wait, true);
-  });
-  let frame: HTMLIFrameElement | undefined;
   const [spot, setSpot] = createSignal<PreviewSpot | undefined>(undefined);
+  onCleanup(props.surface.on((event) => event.type === 'preview' && setSpot(event.spot)));
+  // The player loads when it is first wanted: for a preview (once the app is up: `after`) or for the full
+  // trailer; without `after`, at once. Loading it is about a second of YouTube's script on the page's thread,
+  // where the remote's keys arrive (1.1-3.4 s in blocks of up to ~750 ms on the TV, 2026-11-28). Loaded after
+  // 2.5 s of stillness wherever the viewer was, it held their next press on Search, where nothing previews:
+  // the press seemed lost, and acted with the next one.
+  const [loadPlayer, setLoadPlayer] = createSignal(!props.after);
+  createEffect(() => (props.whole?.() || (props.after?.() && spot())) && setLoadPlayer(true));
+  let frame: HTMLIFrameElement | undefined;
   /** The player has loaded; and the video it reports as showing. */
   const [ready, setReady] = createSignal(false);
   const [showing, setShowing] = createSignal<string | undefined>(undefined);
-  onCleanup(props.surface.on((event) => event.type === 'preview' && setSpot(event.spot)));
   const whole = () => props.whole?.();
   /** Whether the full trailer has the player: its video plays whole, under the canvas. */
   const lent = createMemo(() => !!whole());

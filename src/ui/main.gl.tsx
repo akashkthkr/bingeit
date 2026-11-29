@@ -14,4 +14,7 @@ if ((window as { webapis?: { avplay?: unknown } }).webapis?.avplay) startup.mark
 const bootFrame = (window as { bootFrame?: number }).bootFrame;
 if (bootFrame !== undefined) startup.mark('launch screen shown', bootFrame);
 startup.mark('script');
-void startSurface(window, import.meta.env.BINGEIT_DEV === true, startup).then((surface) => boot(surface, startup));
+// The page's screens in a task of their own, after the one that read this script and took the remote over:
+// in one, the page's thread was held long enough for a press made then to wait, seem lost, and act with the
+// next (reported on the TV, 2026-11-28); between them, a waiting key is handled.
+void startSurface(window, import.meta.env.BINGEIT_DEV === true, startup).then((surface) => setTimeout(() => boot(surface, startup), 0));

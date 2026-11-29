@@ -7,7 +7,6 @@ import type { SurfaceEvent } from '../shared/host-protocol';
 import { App, DEFAULT_BANDWIDTH_BPS, SPLASH_MAX_MS, SPLASH_MS, badgeTarget } from './App';
 import { progressOf } from './history/progress';
 import { BACKDROP_TRAILER_REST_MS } from './title/title-state';
-import { PLAYER_QUIET_MS } from './gl/PreviewLayer';
 import { PREVIEW_REST_MS } from './design/motion';
 import type { VideoPlayer } from './player/video-player';
 import { createHistory } from './history/history';
@@ -100,7 +99,7 @@ describe('App', () => {
     expect(screen.getByTestId('splash').classList.contains('gone')).toBe(true);
   });
 
-  it('in the WebGL build, loads the preview player once the app is up and still, while trailers play by themselves', async () => {
+  it('in the WebGL build, loads the preview player once the app is up and a preview is wanted, while trailers play by themselves', async () => {
     // As the host does: every listener hears it (the page's screens listen too, from the start).
     const listeners: Array<(event: SurfaceEvent) => void> = [];
     const say = (event: SurfaceEvent) => [...listeners].forEach((listener) => listener(event));
@@ -108,7 +107,9 @@ describe('App', () => {
     render(() => <App connect={() => Promise.resolve(health)} engine={engine()} catalog={catalog()} createPlayer={player} fetchText={fetchText} history={memory()} library={lib()} surface={surface} autoplayTrailers />);
     await vi.advanceTimersByTimeAsync(SPLASH_MS + 600);
     say({ type: 'ready' });
-    await vi.advanceTimersByTimeAsync(600 + PLAYER_QUIET_MS);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(screen.getByTestId('preview-spot').querySelector('iframe')).toBeNull(); // no preview wanted yet
+    say({ type: 'preview', spot: { card: { id: 'tt1', kind: 'movie', name: 'Dune', trailers: ['yt1'] }, x: 0, y: 0 } });
     expect(screen.getByTestId('preview-spot').querySelector('iframe')?.getAttribute('src')).toContain('/trailer.html?mode=kept');
   });
 
@@ -159,8 +160,7 @@ describe('App', () => {
     say({ type: 'ready' });
     await vi.advanceTimersByTimeAsync(600);
     expect(screen.queryByTestId('splash')).toBeNull();
-    await vi.advanceTimersByTimeAsync(PLAYER_QUIET_MS);
-    expect(screen.getByTestId('preview-spot').querySelector('iframe')).not.toBeNull(); // Home's trailers play by themselves (HOME_PREVIEWS): the player loads once the app is up and still
+    expect(screen.getByTestId('preview-spot').querySelector('iframe')).toBeNull(); // Home's trailers play by themselves (HOME_PREVIEWS): the player loads for the first
     // The tabs and their top bar are the worker's: one screen to the page, which draws nothing for them and
     // does not know which tab is selected. The remote is theirs once the launch screen has gone.
     // It is told once of each change: not again when the launch screen, already fading, is gone.

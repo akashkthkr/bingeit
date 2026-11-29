@@ -8,7 +8,7 @@ import { startApp, type Shown, type WorkerScope } from './start';
 
 export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<ToWorker>) => void) | null }): void {
   let keys: KeyHub | undefined;
-  const waiting: Array<[number, boolean, number | undefined]> = [];
+  const waiting: Array<[number, boolean, number | undefined, number | undefined]> = [];
   // The tabs from the start, without the remote: Home is drawn as it is made, under the page's launch screen,
   // and the page shows the canvas once it has a frame of it (start.tsx). The page's 'show' gives the remote.
   const [shown, setShown] = createSignal<Shown>({ screen: { kind: 'tabs' }, keys: false });
@@ -32,7 +32,7 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
     if (message.type === 'init') {
       void startApp(message, scope, TvApp, { shown, stacked, previewing, stored, said, request, film: (key) => films()[key] ?? {} }).then((hub) => {
         keys = hub;
-        for (const [code, up, pressed] of waiting.splice(0)) hub.press(code, up, pressed);
+        for (const [code, up, pressed, sent] of waiting.splice(0)) hub.press(code, up, pressed, sent);
       });
     } else if (message.type === 'show') {
       const screen = message.screen;
@@ -53,8 +53,8 @@ export function listen(scope: WorkerScope & { onmessage: ((event: MessageEvent<T
     else if (message.type === 'answer') {
       answered?.(message.answer);
       answered = undefined;
-    } else if (keys) keys.press(message.keyCode, message.up, message.pressed);
-    else waiting.push([message.keyCode, message.up, message.pressed]);
+    } else if (keys) keys.press(message.keyCode, message.up, message.pressed, message.sent);
+    else waiting.push([message.keyCode, message.up, message.pressed, message.sent]);
   };
 }
 

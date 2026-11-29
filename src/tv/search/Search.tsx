@@ -35,8 +35,10 @@ export function Search(props: SearchProps) {
   return (
     <View w={CANVAS.width} h={CANVAS.height} color={COLOR.bg}>
       <View x={SIZE.gutter} y={SIZE.searchTop} w={SIZE.searchLeftWidth} h={PANE_HEIGHT}>
-        <Field query={state.query()} cursor={state.zone() === 'keys'} blinking={props.shown()} />
-        <Keyboard at={state.zone() === 'keys' ? state.keyAt() : -1} />
+        {/* The key and the cursor are lit only while the keyboard has the remote: lit while it was still in the
+            top bar, the press that brought it here changed nothing, and seemed lost (reported 2026-11-28). */}
+        <Field query={state.query()} cursor={state.zone() === 'keys' && props.enabled()} blinking={props.shown()} />
+        <Keyboard at={state.zone() === 'keys' && props.enabled() ? state.keyAt() : -1} />
         <Show when={state.recentShown()}>
           <Recent list={props.recent()} at={state.zone() === 'recent' ? state.recentAt() : -1} />
         </Show>

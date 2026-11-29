@@ -42,8 +42,8 @@ import { TitlePage } from './title/TitlePage';
 import { Toast } from './Toast';
 import { Trailer } from './trailer/Trailer';
 
-/** The tabs made ahead, in the order a viewer is likeliest to go to them. */
-const TABS_AHEAD: TabId[] = ['movies', 'tv', 'search', 'anime', 'mylist'];
+/** The tabs made ahead, in the order a viewer is likeliest to go to them: Search is one key from Home. */
+const TABS_AHEAD: TabId[] = ['search', 'movies', 'tv', 'anime', 'mylist'];
 /** How long the remote is still before the next tab is made ahead. */
 export const TAB_AHEAD_QUIET_MS = 1500;
 
@@ -63,13 +63,14 @@ export function TvApp(deps: AppDeps) {
   const inBar = () => tabsOn() && shell.zone() === 'nav';
   useKeys(shell.key, () => inBar() && deps.shown().keys);
   // The tabs not yet visited are made ahead, one at a time, once Home is up and the remote has been still
-  // a while: a tab made inside the key that first moved onto it held that key 190-450 ms on the TV
-  // (measured 2026-11-28). Any key waits again.
+  // a while on Home: a tab made inside the key that first moved onto it held that key 190-450 ms on the TV
+  // (measured 2026-11-28). Any key waits again. Not on another tab: made while the viewer paused on Search,
+  // a tab held their next press, which seemed lost and then acted with the one after (reported 2026-11-28).
   let quiet: ReturnType<typeof setTimeout> | undefined;
   let homeUp = false;
   const makeAhead = () => {
     const next = TABS_AHEAD.find((id) => !shell.visited().includes(id));
-    if (!next) return;
+    if (!next || shown() !== 'home') return;
     shell.makeAhead(next);
     waitToMakeAhead();
   };
@@ -150,7 +151,7 @@ export function TvApp(deps: AppDeps) {
       return <Search catalog={catalog} recent={recent} image={deps.image} enabled={here.enabled} shown={() => on(id)} onSearched={remember} onOpen={here.onOpen} onUp={here.onUp} />;
     }
     const kind = KIND[id];
-    if (kind) return <KindTab {...here} catalog={catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} ask={(sheet) => sheets.ask(id, sheet)} />;
+    if (kind) return <KindTab {...here} catalog={catalog} kind={kind} progressOf={progress} badgesOf={badgesOf} ask={(sheet) => sheets.ask(id, sheet)} shown={() => on(id)} />;
     if (id === 'mylist') {
       const rows = () => [{ id: 'mylist', title: `My List · ${listed().length} ${listed().length === 1 ? 'title' : 'titles'}`, type: 'grid' as const, items: listed() }];
       return <Rows {...here} rows={rows} kindChips empty={<Empty strong="Your list is empty." line="On a title's page, choose ＋ My List to keep it here." />} />;

@@ -58,11 +58,16 @@ export function Posters(props: PostersProps) {
       { defer: true },
     ),
   );
-  // One cell per title for as long as the list itself lasts (typing on changes what is asked for, not
-  // yet the list), so only the cells that come near are made.
+  // A cell for each place near focus, kept as long as its place is near: a new list (each search typed)
+  // gives the cells there its titles, posters and names, rather than making them all anew. Made anew, a
+  // search's twenty cells took the worker ~70 ms on a slowed laptop, most of it collecting what they left
+  // (2026-11-28), and on the TV a key pressed meanwhile waited: it seemed lost, then acted with the next.
   const items = createMemo(() => props.items);
-  const cells = createMemo(() => items().map((card, i) => ({ card, i })));
-  const near = createMemo(() => cells().slice(Math.max(0, around() - BEFORE) * props.columns, (around() + AFTER + 1) * props.columns));
+  const near = createMemo(() => {
+    const from = Math.max(0, around() - BEFORE) * props.columns;
+    const to = Math.min(items().length, (around() + AFTER + 1) * props.columns);
+    return Array.from({ length: Math.max(0, to - from) }, (_, k) => from + k);
+  });
   const width = () => (props.columns - 1) * props.step + props.w;
   const place = (i: number) => ({ x: (i % props.columns) * props.step, y: Math.floor(i / props.columns) * props.lineStep });
   return (
@@ -72,15 +77,17 @@ export function Posters(props: PostersProps) {
       {/* Its size stated: the renderer skips what lies outside the screen by its box. */}
       <View x={SIZE.ringOutset} y={SIZE.ringOutset - props.top * props.lineStep} w={width()} h={Math.ceil(props.items.length / props.columns) * props.lineStep} transition={{ y: slide }}>
         <For each={near()}>
-          {({ card, i }) => {
+          {(i) => {
+            // (A list too short for this place takes the cell away first: it never reads past the list.)
+            const card = () => items()[i] as TitleCard;
             const on = () => props.focused && props.at === i;
             return (
               <View x={place(i).x} y={place(i).y} w={props.w} h={props.h + NAME_BLOCK}>
                 <View w={props.w} h={props.h} color={COLOR.surface} borderRadius={SIZE.tileRadius} />
-                <Poster card={card} x={0} w={props.w} h={props.h} cover image={props.image} />
-                <KindChip card={card} x={0} />
-                <Text y={lineY(TYPE.posterName, props.h + SIZE.searchNameGap)} maxWidth={props.w} maxLines={1} overflowSuffix="…" wordBreak="break-all" color={on() ? COLOR.text : COLOR.muted} {...textStyle(TYPE.posterName, card.name)}>
-                  {card.name}
+                <Poster card={card()} x={0} w={props.w} h={props.h} cover image={props.image} />
+                <KindChip card={card()} x={0} />
+                <Text y={lineY(TYPE.posterName, props.h + SIZE.searchNameGap)} maxWidth={props.w} maxLines={1} overflowSuffix="…" wordBreak="break-all" color={on() ? COLOR.text : COLOR.muted} {...textStyle(TYPE.posterName, card().name)}>
+                  {card().name}
                 </Text>
               </View>
             );

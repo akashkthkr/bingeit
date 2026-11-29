@@ -89,4 +89,19 @@ describe('createFrameProbe', () => {
     }
     expect(lines[0]).toMatch(/; press to frame p50 116 ms, p95 116 ms, max 116 ms$/);
   });
+
+  it('says how long presses waited on the page and then here, where it knows when the page passed them on', () => {
+    let now = 1000;
+    const queued: Array<(t: number) => void> = [];
+    const frames = { requestAnimationFrame: (f: (t: number) => void) => queued.push(f), now: () => now };
+    const lines: string[] = [];
+    const probe = createFrameProbe(frames, (line) => lines.push(line), () => {});
+    probe.key(1000, 2, 600, 900); // 300 ms on the page, 100 here
+    probe.key(1010, 2, 1000, 1004); // 4 ms on the page, 6 here
+    while (lines.length === 0) {
+      now += 16;
+      queued.shift()?.(now);
+    }
+    expect(lines[0]).toMatch(/; waited on the page p50 4 ms, max 300 ms, then here p50 6 ms, max 100 ms$/);
+  });
 });

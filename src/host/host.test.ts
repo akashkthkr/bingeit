@@ -63,9 +63,9 @@ describe('startHost', () => {
     expect(other.defaultPrevented).toBe(false);
     expect(sent.map((s) => s.message)).toEqual([
       { type: 'show', screen: { kind: 'tabs' }, keys: true },
-      { type: 'key', keyCode: 39, up: false, pressed: performance.timeOrigin + right.timeStamp },
-      { type: 'key', keyCode: 999, up: false, pressed: expect.any(Number) },
-      { type: 'key', keyCode: 39, up: true, pressed: 77 },
+      { type: 'key', keyCode: 39, up: false, pressed: performance.timeOrigin + right.timeStamp, sent: expect.any(Number) },
+      { type: 'key', keyCode: 999, up: false, pressed: expect.any(Number), sent: expect.any(Number) },
+      { type: 'key', keyCode: 39, up: true, pressed: 77, sent: expect.any(Number) },
       { type: 'show', screen: { kind: 'tabs' }, keys: false },
     ]);
   });

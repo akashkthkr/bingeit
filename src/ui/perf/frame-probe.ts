@@ -27,9 +27,10 @@ export interface FrameProbe {
   /**
    * A key arrived, at `at` (the frames' clock), and its handlers took `handledMs`. `pressed`, on the same
    * clock, is when the remote's key was pressed, where known: the first frame after is when its effect is
-   * drawn, and the time between is what the viewer waits.
+   * drawn, and the time between is what the viewer waits. `sent`, on the same clock, is when the page passed
+   * it on: a press waited that long on the page's thread, and from then to `at` on this one.
    */
-  key(at: number, handledMs: number, pressed?: number): void;
+  key(at: number, handledMs: number, pressed?: number, sent?: number): void;
 }
 
 export function createFrameProbe(frames: Frames, report: (line: string) => void, watchLongTasks: (onTask: (ms: number, where?: string) => void) => void): FrameProbe {
@@ -43,6 +44,9 @@ export function createFrameProbe(frames: Frames, report: (line: string) => void,
   /** From each key's press to the first frame drawn after it. */
   let lags: number[] = [];
   let pressedWaiting: number[] = [];
+  /** How long each press waited on the page's thread, and then on this one, before it was handled. */
+  let onPage: number[] = [];
+  let here: number[] = [];
   /** Long tasks by where they ran: "self" is this page; "cross-origin-descendant" a frame such as YouTube's. */
   let where: Record<string, number> = {};
   let last = 0;
@@ -64,15 +68,18 @@ export function createFrameProbe(frames: Frames, report: (line: string) => void,
     const s = summarise(settling);
     const total = Math.round(tasks.reduce((a, b) => a + b, 0));
     const lag = summarise(lags);
+    const page = summarise(onPage);
+    const self = summarise(here);
     report(
       `perf: ${keys} ${keys === 1 ? 'key' : 'keys'}, handlers p50 ${h.p50} ms max ${h.max} ms; moving ${m.frames} frames, p50 ${m.p50} ms, p95 ${m.p95} ms, ${m.slow} over ${SLOW_MS} ms; ` +
         `settling ${s.frames} frames, p50 ${s.p50} ms, p95 ${s.p95} ms, max ${s.max} ms, ${s.slow} over ${SLOW_MS} ms; long tasks ${tasks.length} (${total} ms)` +
         Object.entries(where).map(([w, ms]) => ` ${w} ${ms} ms`).join(',') +
-        (lag.frames ? `; press to frame p50 ${lag.p50} ms, p95 ${lag.p95} ms, max ${lag.max} ms` : ''),
+        (lag.frames ? `; press to frame p50 ${lag.p50} ms, p95 ${lag.p95} ms, max ${lag.max} ms` : '') +
+        (page.frames ? `; waited on the page p50 ${page.p50} ms, max ${page.max} ms, then here p50 ${self.p50} ms, max ${self.max} ms` : ''),
     );
   };
   return {
-    key(at, handledMs, pressed) {
+    key(at, handledMs, pressed, sent) {
       if (!running) {
         running = true;
         keys = 0;
@@ -81,12 +88,18 @@ export function createFrameProbe(frames: Frames, report: (line: string) => void,
         tasks = [];
         handlers = [];
         lags = [];
+        onPage = [];
+        here = [];
         where = {};
         last = at; // the first frame counts from the key, its handling included
         frames.requestAnimationFrame(frame);
       }
       handlers.push(handledMs);
       if (pressed !== undefined) pressedWaiting.push(pressed);
+      if (pressed !== undefined && sent !== undefined) {
+        onPage.push(sent - pressed);
+        here.push(at - sent);
+      }
       keys++;
       lastKey = at;
       restAt = lastKey + QUIET_MS;

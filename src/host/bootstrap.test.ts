@@ -121,8 +121,8 @@ describe('bootstrap', () => {
     keyListeners.get('keydown')?.({ keyCode: 39, timeStamp: 5, preventDefault: prevented } as unknown as Event);
     keyListeners.get('keyup')?.({ keyCode: 12345, timeStamp: 6, preventDefault: prevented } as unknown as Event);
     expect(posted.slice(-2).map((p) => p.message)).toEqual([
-      { type: 'key', keyCode: 39, up: false, pressed: 1005 },
-      { type: 'key', keyCode: 12345, up: true, pressed: 1006 },
+      { type: 'key', keyCode: 39, up: false, pressed: 1005, sent: 3500 }, // passed on at the page's now (2500)
+      { type: 'key', keyCode: 12345, up: true, pressed: 1006, sent: 3500 },
     ]);
     expect(prevented).toHaveBeenCalledTimes(1); // an app key: not the page's
     let may = false;

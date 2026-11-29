@@ -39,6 +39,8 @@ export interface KeyMessage {
   up: boolean;
   /** When the remote's key was pressed (milliseconds since 1970): to time a key to the frame that shows it. */
   pressed?: number;
+  /** When the page passed it on (milliseconds since 1970): how long it waited on the page's thread. */
+  sent?: number;
 }
 
 /** The tabs under their top bar. Which tab is selected, and whether focus is in the bar or in the tab, is

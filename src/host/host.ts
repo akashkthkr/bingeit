@@ -49,7 +49,7 @@ export function startHost(deps: HostDeps): Surface {
     // When it was pressed: the event's time is on the page's clock, which starts at performance.timeOrigin;
     // a key from the laptop says when the engine got it (dev-remote.ts).
     const pressed = (event as { pressed?: number }).pressed ?? performance.timeOrigin + event.timeStamp;
-    worker.postMessage({ type: 'key', keyCode, up, pressed });
+    worker.postMessage({ type: 'key', keyCode, up, pressed, sent: performance.timeOrigin + performance.now() });
   };
   deps.keys.addEventListener('keydown', forward(false));
   deps.keys.addEventListener('keyup', forward(true));

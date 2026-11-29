@@ -134,7 +134,8 @@ export async function startApp(init: InitMessage, scope: WorkerScope, app: (deps
   const probe = init.dev ? createFrameProbe({ requestAnimationFrame: (f) => scope.requestAnimationFrame(() => f(now())), now }, engine.log, watchWorkerTasks(scope as TaskScope, now)) : undefined;
   // A key's press time comes from the page as milliseconds since 1970; on this thread's clock it is that
   // less this thread's origin.
-  const keys = createKeyHub(now, probe ? (at, ms, pressed) => probe.key(at, ms, pressed === undefined ? undefined : pressed - performance.timeOrigin) : undefined);
+  const local = (time: number | undefined) => (time === undefined ? undefined : time - performance.timeOrigin);
+  const keys = createKeyHub(now, probe ? (at, ms, pressed, sent) => probe.key(at, ms, local(pressed), local(sent)) : undefined);
   if (init.dev) {
     // For looking inside from a debugger attached to the worker.
     (scope as { bingeit?: unknown }).bingeit = { stage };

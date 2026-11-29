@@ -115,7 +115,7 @@ export async function bootstrap(win: BootWindow, files: BootFiles): Promise<Boot
   const forward = (up: boolean) => (event: Event) => {
     const keyCode = (event as KeyboardEvent).keyCode;
     if (actionFor({ keyCode }) !== undefined) event.preventDefault();
-    worker.postMessage({ type: 'key', keyCode, up, pressed: win.performance.timeOrigin + event.timeStamp });
+    worker.postMessage({ type: 'key', keyCode, up, pressed: win.performance.timeOrigin + event.timeStamp, sent: win.performance.timeOrigin + win.performance.now() });
   };
   const down = forward(false);
   const up = forward(true);
