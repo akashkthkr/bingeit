@@ -15,7 +15,8 @@
     "install:tv-gl": "bash scripts/install.sh tv-gl",
     "dev:tv": "bash scripts/install.sh tv --dev",
     "dev:tv-gl": "bash scripts/install.sh tv-gl --dev",
-    "release": "bash scripts/release.sh"
+    "release": "bash scripts/release.sh",
+    "desktop": "node scripts/build.mjs --app desktop && electron scripts/desktop/main.mjs"
   },
   "devDependencies": {
     "@solidjs/testing-library": "^0.8.10",
@@ -23,6 +24,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "acorn": "^8.19.0",
     "create-torrent": "^5.0.9",
+    "electron": "^45.6.1",
     "esbuild": "^0.28.2",
     "jsdom": "^26.1.0",
     "typescript": "^7.0.2",
