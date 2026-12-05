@@ -1,0 +1,101 @@
+// A mouse or trackpad on a computer (the desktop app): the screens are driven by the remote's keys, each
+// keeping its own focus, so a click is turned into the keys that would bring focus there, then OK; the
+// wheel into the arrows; the right button into Back. No screen knows of the pointer.
+import type { Action } from './keys';
+
+/** What a click can land on: everything that can hold focus. */
+export const TARGETS = '.tile, .tab, .chip, .btn, .key, .opt, .ep, .cell, .person, .pbar';
+
+const CODES: Record<Action, number> = { left: 37, up: 38, right: 39, down: 40, select: 13, back: 27, playPause: 32, play: 415, pause: 19, stop: 413, forward: 417, rewind: 412 };
+
+/** The most keys a click is turned into: beyond it the click is given up (focus cannot get there). */
+export const MAX_STEPS = 80;
+/** The wheel moves focus once per this much scrolling (CSS pixels), and no faster than every WHEEL_MS. */
+export const WHEEL_STEP = 60;
+export const WHEEL_MS = 110;
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** The arrows that lead from `from` towards `to`, likeliest first: across rows before along one. */
+export function towards(from: Box, to: Box): Action[] {
+  const actions: Action[] = [];
+  if (to.bottom <= from.top) actions.push('up');
+  else if (to.top >= from.bottom) actions.push('down');
+  const [fromX, toX] = [(from.left + from.right) / 2, (to.left + to.right) / 2];
+  if (toX < fromX) actions.push('left');
+  else if (toX > fromX) actions.push('right');
+  return actions;
+}
+
+interface Page {
+  querySelectorAll(selector: string): ArrayLike<Element>;
+  dispatchEvent(event: Event): boolean;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  addEventListener(type: string, listener: (event: any) => void, options?: AddEventListenerOptions): void;
+}
+
+/** The element holding focus on the screen on top: the last one in the page that is laid out. */
+function focused(page: Page): Element | undefined {
+  const all = Array.from(page.querySelectorAll('.focused')).filter((el) => {
+    const box = el.getBoundingClientRect();
+    return box.width > 0 && box.height > 0;
+  });
+  return all[all.length - 1];
+}
+
+const same = (a: Element | undefined, b: Element) => !!a && (a === b || a.contains(b) || b.contains(a));
+
+/** Starts turning the pointer into keys on `page`. `now` is the clock (ms). */
+export function startPointer(page: Page, now: () => number = () => performance.now()): void {
+  const press = (action: Action) => {
+    const init = { keyCode: CODES[action], bubbles: true, cancelable: true };
+    page.dispatchEvent(new KeyboardEvent('keydown', init));
+    page.dispatchEvent(new KeyboardEvent('keyup', init));
+  };
+
+  /** Moves focus to `target`, key by key; false where it cannot get there. */
+  const reach = (target: Element): boolean => {
+    for (let steps = 0; steps < MAX_STEPS; steps++) {
+      const at = focused(page);
+      if (!at) return false;
+      if (same(at, target)) return true;
+      // The first arrow that moves focus at all: a row's end stops one, the next may still lead on.
+      const moved = towards(at.getBoundingClientRect(), target.getBoundingClientRect()).some((action) => {
+        press(action);
+        return focused(page) !== at;
+      });
+      if (!moved) return false;
+    }
+    return false;
+  };
+
+  page.addEventListener('click', (event: MouseEvent) => {
+    const target = (event.target as Element | null)?.closest?.(TARGETS);
+    if (target && reach(target)) press('select');
+  });
+  page.addEventListener('contextmenu', (event: MouseEvent) => {
+    event.preventDefault();
+    press('back');
+  });
+
+  let rolled = { x: 0, y: 0 };
+  let last = -Infinity;
+  page.addEventListener(
+    'wheel',
+    (event: WheelEvent) => {
+      rolled = { x: rolled.x + event.deltaX, y: rolled.y + event.deltaY };
+      const along = Math.abs(rolled.x) > Math.abs(rolled.y);
+      const far = along ? rolled.x : rolled.y;
+      if (Math.abs(far) < WHEEL_STEP || now() - last < WHEEL_MS) return;
+      last = now();
+      rolled = { x: 0, y: 0 };
+      press(along ? (far > 0 ? 'right' : 'left') : far > 0 ? 'down' : 'up');
+    },
+    { passive: true },
+  );
+}

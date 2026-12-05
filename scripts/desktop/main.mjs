@@ -3,23 +3,38 @@
 // The engine's cache lives in the app's own data folder (on a Mac: ~/Library/Application Support/BingeIt).
 import { app, BrowserWindow } from 'electron';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { serveApp } from '../serve-app.mjs';
+import { remuxRoutes } from './remux.mjs';
+
+// ffmpeg, as its package places it (packed apps keep it outside the archive: see package.json's build).
+const ffmpeg = createRequire(import.meta.url)('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
 
 app.setName('BingeIt');
 let running;
 
 async function open() {
-  running ??= await serveApp({ dataDir: join(app.getPath('userData'), 'data') });
+  running ??= await serveApp({
+    app: fileURLToPath(new URL('../../dist/app', import.meta.url)),
+    dataDir: join(app.getPath('userData'), 'data'),
+    routes: remuxRoutes(ffmpeg),
+    // Tells the page's player of the converter (src/ui/player/video-player.ts).
+    head: '<script>window.bingeitRemux = location.origin + "/remux";</script>',
+  });
   const window = new BrowserWindow({
     width: 1280,
     height: 720,
     minWidth: 640,
     minHeight: 360,
+    useContentSize: true,
     backgroundColor: '#0a0a10',
     autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   // The screens are a page like any other: nothing of this computer is handed to them.
+  // The screens are drawn on a 16:9 stage that scales with the window: the window keeps that shape.
+  window.setAspectRatio(16 / 9);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await window.loadURL(running.screens);
 }

@@ -10,9 +10,10 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 /**
  * Starts the engine and serves the screens from `app` (a built dist/app) on 127.0.0.1:`port` (0: any free one).
- * The engine keeps its cache in `dataDir`. Resolves with both addresses and a `stop`.
+ * The engine keeps its cache in `dataDir`. `routes(req, res)` may answer a request itself (true where it did);
+ * `head` is put into the page's head. Resolves with both addresses and a `stop`.
  */
-export async function serveApp({ app = 'dist/app', port = 0, dataDir }) {
+export async function serveApp({ app = 'dist/app', port = 0, dataDir, routes, head = '' }) {
   process.env.BINGEIT_DATA = dataDir;
   // The bundle is CommonJS, as on the TV; this repo's package.json says "type": "module".
   const copy = join(mkdtempSync(join(tmpdir(), 'bingeit-service-')), 'service.cjs');
@@ -21,6 +22,7 @@ export async function serveApp({ app = 'dist/app', port = 0, dataDir }) {
   const enginePort = await service.onStart();
 
   const screens = createServer((req, res) => {
+    if (routes?.(req, res)) return;
     const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
     let file = join(app, path === '/' ? 'index.html' : path);
     if (!existsSync(file) || statSync(file).isDirectory()) file = join(app, 'index.html');
@@ -29,7 +31,7 @@ export async function serveApp({ app = 'dist/app', port = 0, dataDir }) {
     let body = readFileSync(file);
     // The TV's video plane (AVPlay) draws nothing on the TV until it plays; a desktop browser shows the
     // unknown plugin as a pale box over the page. Without AVPlay the screens use an HTML video instead.
-    if (file.endsWith('index.html')) body = Buffer.from(body.toString().replace(/<object id="av-player"[^>]*><\/object>/, ''));
+    if (file.endsWith('index.html')) body = Buffer.from(body.toString().replace(/<object id="av-player"[^>]*><\/object>/, '').replace('<head>', `<head>${head}`));
     res.end(body);
   });
   await new Promise((resolve) => screens.listen(port, '127.0.0.1', resolve));
