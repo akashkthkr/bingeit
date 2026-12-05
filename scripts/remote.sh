@@ -2,11 +2,11 @@
 # Presses keys on the TV from the laptop, for a development build:
 #   scripts/remote.sh down down ok      (also: up left right back play pause ff rew stop)
 #   scripts/remote.sh mute              mutes the TV (see /api/log for the result)
-#   APP=webgl scripts/remote.sh ...     the WebGL app instead of the current one (scripts/app.sh)
+#   APP=tv-gl scripts/remote.sh ...     the TV-GL app instead of the TV app (scripts/app.sh)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/app.sh
-TV="${TV:-192.168.0.10}"
+
 codes=()
 for key in "$@"; do
   case "$key" in

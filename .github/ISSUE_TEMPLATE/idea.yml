@@ -1,0 +1,22 @@
+name: Idea
+description: A feature or a change you would like.
+labels: [idea]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do on the TV, and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you have in mind
+  - type: checkboxes
+    id: fit
+    attributes:
+      label: Fit
+      options:
+        - label: It needs no account, no server and nothing paid (see docs/ROADMAP.md)
+          required: true

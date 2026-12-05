@@ -1,0 +1,49 @@
+name: Bug report
+description: Something does not work, looks wrong or is not smooth.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected. A short video of the TV helps a lot.
+    validations:
+      required: true
+  - type: dropdown
+    id: app
+    attributes:
+      label: App
+      options:
+        - TV-GL (BingeIt WebGL)
+        - TV (BingeIt)
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: BingeIt version
+      description: The version in package.json, or the commit you built.
+    validations:
+      required: true
+  - type: input
+    id: tv
+    attributes:
+      label: TV model and Tizen version
+      placeholder: QN85QN90B, Tizen 6.5
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Home
+        2. Hold Down for three seconds
+        3. ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: From a development build, the engine's /api/log. Remove anything private first.
+      render: text

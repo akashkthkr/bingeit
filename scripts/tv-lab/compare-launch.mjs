@@ -2,9 +2,10 @@
 // page's start (performance.timeOrigin): its first paint, and when its launch screen is gone (Home shown).
 //   node compare-launch.mjs <package> <engine port> <local inspector port>
 import { execFileSync, spawn } from 'node:child_process';
+import { TV } from './tv.mjs';
 const [pkg, enginePort, localPort = '9301'] = process.argv.slice(2);
 const SDB = process.env.HOME + '/tizen-studio/tools/sdb';
-const TV = '192.168.0.10';
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sdb = (...a) => { try { return execFileSync(SDB, a, { encoding: 'utf8', timeout: 20000 }); } catch (e) { return String(e.stdout || ''); } };
 const connect = () => { for (let i = 0; i < 6; i++) { sdb('connect', TV); if (sdb('devices').includes(TV)) return; } };

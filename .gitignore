@@ -1,21 +1,19 @@
 node_modules/
 dist/
 coverage/
-*.wgt
+.tools/
 .DS_Store
-spike/**/*.wgt
+
+# Tizen packaging leftovers
+*.wgt
 .manifest.tmp
-spike/**/.sign/
 author-signature.xml
 signature*.xml
-spike/torrent/app/service/service.js
-spike/probe/service/probe.node
-spike/native-addon/target/
-spike/probe/service/sha1.wasm
-spike/wasm-sha1/target/
-spike/native-addon/Cargo.lock
-spike/wasm-sha1/Cargo.lock
-spike/sha1-race/app/*.wgt
-spike/sha1-race/node_modules/
-spike/sha1-race/app/service/race.json
-.tools/
+
+# Local settings: the TV's address (see .env.example)
+.env.local
+
+# Private working notes and experiments, not part of the repository
+notes/
+spike/
+design/

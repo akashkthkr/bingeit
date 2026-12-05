@@ -1,4 +1,4 @@
-// The BingeIt logo (chosen 2026-11-27, design/north-star/logos.js): the name in a
+// The BingeIt logo (chosen 2026-11-27): the name in a
 // cinema serif, the bowl of the g a film reel, a progress bar beneath it.
 let uid = 0;
 const ANGLES = [0, 72, 144, 216, 288].map((d) => ((d - 90) * Math.PI) / 180);

@@ -3,9 +3,9 @@ import apps from './apps.json';
 import { identityOf } from './identity';
 
 describe('identityOf', () => {
-  it('is the current app unless a build names another', () => {
-    expect(identityOf(undefined)).toEqual(apps.main);
-    expect(identityOf('webgl')).toEqual(apps.webgl);
+  it('is the TV app unless a build names another', () => {
+    expect(identityOf(undefined)).toEqual(apps.tv);
+    expect(identityOf('tv-gl')).toEqual(apps['tv-gl']);
   });
 
   it('refuses a name it does not know', () => {
@@ -19,6 +19,10 @@ describe('identityOf', () => {
     }
   });
 
+  it('draws with WebGL in the one app made for it', () => {
+    expect(Object.entries(apps).filter(([, app]) => app.gl).map(([name]) => name)).toEqual(['tv-gl']);
+  });
+
   it('keeps to what Tizen accepts as a package id: ten letters or digits', () => {
     for (const app of Object.values(apps)) expect(app.package).toMatch(/^[A-Za-z0-9]{10}$/);
   });
@@ -30,15 +34,15 @@ describe('the build’s own identity', () => {
     vi.resetModules();
   });
 
-  it('is the current app in an ordinary build', async () => {
+  it('is the TV app in an ordinary build', async () => {
     const protocol = await import('./protocol');
-    expect(protocol.APP).toEqual(apps.main);
+    expect(protocol.APP).toEqual(apps.tv);
     expect(protocol.SERVICE_PORT).toBe(8642);
     expect(protocol.SERVICE_APP_ID).toBe('BingeItApp.Engine');
   });
 
   it('is the app a build names (scripts/build.mjs --app)', async () => {
-    vi.stubEnv('BINGEIT_APP', 'webgl');
+    vi.stubEnv('BINGEIT_APP', 'tv-gl');
     vi.resetModules();
     const protocol = await import('./protocol');
     expect(protocol.SERVICE_PORT).toBe(8643);

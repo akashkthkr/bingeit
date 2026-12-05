@@ -2,7 +2,7 @@
 
 The TV opens Chromium's inspector for a development app: `inspect.sh` relaunches "BingeIt WebGL" with it,
 forwards it to `127.0.0.1:9300`, mutes the TV and checks the `dev: muted` line. The debug bridge drops once
-after the launch; the script connects again. (Keep the TV muted: `APP=webgl scripts/remote.sh mute`.)
+after the launch; the script connects again. (Keep the TV muted: `APP=tv-gl scripts/remote.sh mute`.)
 
 | Tool | What it tells |
 |---|---|
@@ -16,4 +16,4 @@ after the launch; the script connects again. (Keep the TV muted: `APP=webgl scri
 | `compare-launch.mjs`, `compare-images.mjs`, `compare-keys.mjs` | Either app (`BingeItApp` or `BingeItWGL`), cold-launched and timed the same way: launch screen and Home; each startup picture asked and arrived; key to frame and late frames for the same presses. (The inspector cannot take screenshots on this TV: the call never returns.) |
 | `browse.py` | A realistic browse of Home (60 presses, rests 0.25-6 s) and its press-to-frame from the worker's probe. |
 
-Findings and figures: `docs/ROADMAP.md` (2026-11-28).
+Every tool reads the TV's address from `TV` (the environment, or `.env.local`: see `.env.example`).

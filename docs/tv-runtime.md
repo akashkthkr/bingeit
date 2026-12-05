@@ -1,6 +1,7 @@
 # TV service runtime: what the probe found
 
-Measured on a Samsung QN85QN90B (2022, Tizen 6.5, armv7) with `spike/probe`,
+Measured on a Samsung QN85QN90B (2022, Tizen 6.5, armv7) with `spike/probe`
+(the `spike/` experiments named in this document are not part of this repository; their results are),
 a web app whose background service reports its own capabilities over HTTP.
 
 | Capability | Result |

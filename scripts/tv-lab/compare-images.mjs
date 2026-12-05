@@ -2,9 +2,10 @@
 // when its launch screen goes, and when each image it asks for during startup arrives (page and workers).
 //   node compare-images.mjs <package> <local inspector port> [seconds]
 import { execFileSync, spawn } from 'node:child_process';
+import { TV } from './tv.mjs';
 const [pkg, localPort = '9301', secondsArg = '10'] = process.argv.slice(2);
 const SDB = process.env.HOME + '/tizen-studio/tools/sdb';
-const TV = '192.168.0.10';
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sdb = (...a) => { try { return execFileSync(SDB, a, { encoding: 'utf8', timeout: 20000 }); } catch (e) { return String(e.stdout || ''); } };
 const connect = () => { for (let i = 0; i < 6; i++) { sdb('connect', TV); if (sdb('devices').includes(TV)) return; } };

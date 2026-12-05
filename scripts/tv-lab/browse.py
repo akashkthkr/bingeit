@@ -1,7 +1,7 @@
 # A realistic browse of Home on the TV: ~60 presses, mostly along rows, some between rows, with rests
 # from a quick skim to watching a preview; then every press's press-to-frame from the worker's perf lines.
-import json, random, re, sys, time, urllib.request
-TV = 'http://192.168.0.10:8643'
+import json, os, random, re, sys, time, urllib.request
+TV = 'http://%s:8643' % os.environ['TV']  # the TV's address (see .env.example)
 CODES = {'left': 37, 'right': 39, 'up': 38, 'down': 40}
 def log():
     with urllib.request.urlopen(TV + '/api/log', timeout=5) as r: return json.load(r)

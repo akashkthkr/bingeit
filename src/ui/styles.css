@@ -1,6 +1,6 @@
 
 /* BingeIt on the TV: a 1920x1080 page seen from a sofa. Built to match the north-star
-   mock (design/north-star). Top tabs; a fixed hero; rows scroll inside a clipped
+   mock. Top tabs; a fixed hero; rows scroll inside a clipped
    region under the hero and never over it. Chromium 85: no aspect-ratio, no :is(). */
 @import './legacy.css';
 
@@ -389,7 +389,7 @@ img.fade.still { transition: none; }
 .splash .word.big { font-size: 150px; }
 .tagline { font-family: Fraunces, Georgia, serif; font-style: italic; font-weight: 900; font-size: 40px; color: var(--muted); letter-spacing: 0.5px; }
 
-/* The logo (design/north-star/logos.js, chosen): serif name, reel g, progress bar beneath. */
+/* The logo: serif name, reel g, progress bar beneath. */
 .word { font-family: 'Fraunces', Georgia, serif; font-weight: 900; letter-spacing: -0.03em; line-height: 1; white-space: nowrap; color: var(--text); }
 .word .it { color: var(--accent); font-style: italic; }
 .word.big { font-size: 104px; }

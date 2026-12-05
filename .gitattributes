@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.woff2 binary
+*.png binary
+*.wasm binary
+# Generated text atlases: kept out of diffs and language statistics.
+src/tv/fonts/sdf/*.json linguist-generated=true -diff

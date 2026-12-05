@@ -9,8 +9,13 @@
     "typecheck": "tsc -p .",
     "build": "node scripts/build.mjs",
     "check:node12": "node scripts/build.mjs && node scripts/check-node12.mjs",
-    "deploy": "bash scripts/deploy.sh",
-    "local": "node scripts/build.mjs && node scripts/local.mjs"
+    "local": "node scripts/build.mjs && node scripts/local.mjs",
+    "local:gl": "node scripts/build.mjs --app tv-gl && node scripts/local.mjs",
+    "install:tv": "bash scripts/install.sh tv",
+    "install:tv-gl": "bash scripts/install.sh tv-gl",
+    "dev:tv": "bash scripts/install.sh tv --dev",
+    "dev:tv-gl": "bash scripts/install.sh tv-gl --dev",
+    "release": "bash scripts/release.sh"
   },
   "devDependencies": {
     "@solidjs/testing-library": "^0.8.10",

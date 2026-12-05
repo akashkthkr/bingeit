@@ -1,5 +1,5 @@
-// Which installed app a build is. Two builds can sit side by side on the TV (the current app and the
-// WebGL one, while it is measured): each needs its own Tizen package, name, engine port and peer port, and
+// Which installed app a build is. Two apps can sit side by side on the TV: `tv` (screens as web pages) and
+// `tv-gl` (screens drawn with WebGL). Each needs its own Tizen package, name, engine port and peer port, and
 // with its own package comes its own storage and cache folder. scripts/build.mjs --app picks one.
 import apps from './apps.json';
 
@@ -14,13 +14,15 @@ export interface Identity {
   servicePort: number;
   /** Where the engine takes connections from torrent peers. */
   peerPort: number;
+  /** Whether its screens are drawn with WebGL, from a worker (docs/tv-rendering.md). */
+  gl: boolean;
 }
 
 const APPS: Record<string, Identity> = apps;
 
-/** The named app; the current one when a build names none. */
+/** The named app; `tv` when a build names none. */
 export function identityOf(app: string | undefined): Identity {
-  const identity = APPS[app ?? 'main'];
+  const identity = APPS[app ?? 'tv'];
   if (!identity) throw new Error(`unknown app "${app}"`);
   return identity;
 }
