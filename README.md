@@ -6,8 +6,8 @@
 A streaming app for Samsung Tizen TVs. Browse films, series and anime with the TV's remote and play them
 on the TV itself. Everything runs on the TV: there is no server, no account and nothing to pay for.
 
-> **Status: early development (0.x).** It runs daily on one 2022 Samsung QN90B (Tizen 6.5). Other models
-> are untested. Expect rough edges.
+> **Status: early development (0.x).** Both apps have known issues and are being worked on. So far they
+> have been built and tested on one TV only, a 2022 Samsung QN90B (Tizen 6.5); other models are untested.
 
 ## What it does
 
@@ -27,8 +27,10 @@ The same code builds two apps. They install side by side, each with its own name
 
 | App | On the TV | Screens |
 |---|---|---|
-| `tv` | BingeIt | Web pages (HTML and CSS). The original; no longer developed. |
-| `tv-gl` | BingeIt WebGL | Drawn with WebGL from a worker thread, for smoother motion. Where the work happens now. |
+| `tv` | BingeIt | Web pages (HTML and CSS). |
+| `tv-gl` | BingeIt WebGL | Drawn with WebGL from a worker thread, aiming for smoother motion. |
+
+Both are under development.
 
 Why there are two, and how the WebGL one is built: [`docs/tv-rendering.md`](docs/tv-rendering.md).
 
