@@ -51,8 +51,10 @@ the first time.
    git clone https://github.com/dhanurk/bingeit.git
    cd bingeit
    npm install
-   cp .env.example .env.local    # then put your TV's IP address in .env.local
    ```
+   The first install asks for your TV's IP address and certificate profile and keeps them in
+   `.env.local`, a file that is never committed. (Or write it yourself from `.env.example`.) If Tizen
+   Studio is not in your home folder, set `TIZEN` and `SDB` to its `tizen` and `sdb` tools there too.
 5. **Install an app.**
    ```sh
    npm run install:tv-gl    # BingeIt WebGL

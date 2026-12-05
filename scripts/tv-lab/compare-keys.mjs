@@ -6,7 +6,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { TV } from './tv.mjs';
 const [pkg, enginePort, localPort, keysArg, gapArg, waitArg = '14'] = process.argv.slice(2);
-const SDB = process.env.HOME + '/tizen-studio/tools/sdb';
+const SDB = process.env.SDB || process.env.HOME + '/tizen-studio/tools/sdb';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sdb = (...a) => { try { return execFileSync(SDB, a, { encoding: 'utf8', timeout: 20000 }); } catch (e) { return String(e.stdout || ''); } };

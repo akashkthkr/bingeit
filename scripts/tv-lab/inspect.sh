@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Relaunches the WebGL app on the TV with its web inspector, forwards it to 127.0.0.1:9300 and mutes the TV.
-SDB="$HOME/tizen-studio/tools/sdb"; TV="${TV:?set TV to the address of your TV}"
+SDB="${SDB:-$HOME/tizen-studio/tools/sdb}"; TV="${TV:?set TV to the address of your TV}"
 for i in 1 2 3 4 5; do "$SDB" connect $TV >/dev/null 2>&1; "$SDB" devices | grep -q "^$TV" && break; sleep 1; done
 "$SDB" shell "0 kill BingeItWGL" >/dev/null 2>&1; sleep 2
 OUT=$(mktemp); ("$SDB" shell "0 debug BingeItWGL.BingeIt" > "$OUT" 2>&1 &)

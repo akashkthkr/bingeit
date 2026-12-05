@@ -5,7 +5,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { TV } from './tv.mjs';
 const [secondsArg = '7', outFile] = process.argv.slice(2);
-const SDB = process.env.HOME + '/tizen-studio/tools/sdb';  const localPort = '9304';
+const SDB = process.env.SDB || process.env.HOME + '/tizen-studio/tools/sdb';  const localPort = '9304';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const sdb = (...a) => { try { return execFileSync(SDB, a, { encoding: 'utf8', timeout: 20000 }); } catch (e) { return String(e.stdout || ''); } };
 const connect = () => { for (let i = 0; i < 6; i++) { sdb('connect', TV); if (sdb('devices').includes(TV)) return; } };
