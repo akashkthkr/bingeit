@@ -10,6 +10,8 @@ export const TARGETS = '.tile, .tab, .chip, .btn, .key, .opt, .ep, .cell, .perso
 /** What a first click only brings focus to; a click on it with focus opens it. */
 export const FIRST_CHOSEN = '.tile';
 
+/** A tab of the top bar: Back always leads to them. */
+export const TAB = '.tab';
 /** The screen a film plays on. */
 export const FILM = '.player';
 
@@ -108,7 +110,10 @@ export function startPointer(page: Page, now: () => number = () => performance.n
     // A title's tile is chosen by the first click (it widens, the top section shows it) and opened by the
     // next; anything else acts at once.
     const chosen = same(focused(page), target);
-    if (reach(target) && (chosen || !target.matches(FIRST_CHOSEN))) press('select');
+    // A screen can hold focus where nothing shows it (an empty list): focus cannot be led from there. Back
+    // brings it to the tabs, and a tab is reached from them.
+    const reached = reach(target) || (target.matches(TAB) && (press('back'), reach(target)));
+    if (reached && (chosen || !target.matches(FIRST_CHOSEN))) press('select');
   });
   page.addEventListener('contextmenu', (event: MouseEvent) => {
     event.preventDefault();

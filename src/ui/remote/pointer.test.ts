@@ -82,6 +82,29 @@ describe('the pointer, as keys', () => {
     expect(p.keys).toEqual(['playPause']);
   });
 
+  it('reaches a tab from a screen that shows no focus, by Back', () => {
+    // Focus is nowhere to be seen (an empty list) until Back brings it to the tabs.
+    document.body.innerHTML = '<div class="tab" id="a"></div><div class="tab" id="b"></div><div class="btn" id="c"></div>';
+    const [a, b, c] = ['a', 'b', 'c'].map((id) => document.getElementById(id) as HTMLElement) as [HTMLElement, HTMLElement, HTMLElement];
+    [a, b, c].forEach((el, i) => (el.getBoundingClientRect = () => ({ ...box(i * 120, 0), width: 100, height: 100 }) as DOMRect));
+    const keys: string[] = [];
+    const onKey = (event: KeyboardEvent) => {
+      if (event.type !== 'keydown') return;
+      const action = actionFor(event) as string;
+      keys.push(action);
+      if (action === 'back') a.classList.add('focused');
+      if (action === 'right' && a.classList.contains('focused')) (a.classList.remove('focused'), b.classList.add('focused'));
+    };
+    document.addEventListener('keydown', onKey);
+    stop = () => document.removeEventListener('keydown', onKey);
+    const { page: on, send } = listenOn();
+    startPointer(on);
+    send(new MouseEvent('click'), c); // not a tab: given up, no Back
+    expect(keys).toEqual([]);
+    send(new MouseEvent('click'), b);
+    expect(keys).toEqual(['back', 'right', 'select']);
+  });
+
   it('acts at once on what is not a tile', () => {
     const p = page([3]);
     stop = p.stop;
