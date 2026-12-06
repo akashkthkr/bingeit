@@ -8,8 +8,8 @@ import { createRequire } from 'node:module';
 import { serveApp } from '../serve-app.mjs';
 import { remuxRoutes } from './remux.mjs';
 
-// ffmpeg, as its package places it (packed apps keep it outside the archive: see package.json's build).
-const ffmpeg = createRequire(import.meta.url)('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
+// ffmpeg: beside the packed app's other resources (package.json's build), or as its package places it.
+const ffmpeg = app.isPackaged ? join(process.resourcesPath, 'ffmpeg') : createRequire(import.meta.url)('ffmpeg-static');
 
 app.setName('BingeIt');
 let running;

@@ -6,6 +6,11 @@ What changed for a viewer, release by release. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A desktop app** (`npm run desktop`): the screens in a window on a computer, driven by mouse, trackpad
+  or keyboard, playing every file through a converter. An early version: a fixed 16:9 picture, Mac only so far.
+
 ## [0.1.0] - 2026-12-05
 
 The first public version: two apps from one codebase, running on a 2022 Samsung QN90B (Tizen 6.5).

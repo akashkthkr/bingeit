@@ -32,6 +32,16 @@ The same code builds two apps. They install side by side, each with its own name
 
 Both are under development.
 
+A third, `desktop`, runs on a computer and is at an earlier stage:
+
+```sh
+npm run desktop         # opens it in a window (mouse, trackpad or keyboard)
+npm run desktop:pack    # a Mac app in dist/desktop
+```
+
+It is the web-page screens in an Electron window with the engine inside, and it converts files a browser
+cannot play as they play (with ffmpeg). The window is a fixed 16:9 picture for now.
+
 Why there are two, and how the WebGL one is built: [`docs/tv-rendering.md`](docs/tv-rendering.md).
 
 ## Install it on your TV

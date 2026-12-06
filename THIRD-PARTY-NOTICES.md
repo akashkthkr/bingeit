@@ -21,6 +21,9 @@ The text atlases in `src/tv/fonts/sdf/` are generated from these fonts.
 | @solidtv/renderer, @solidtv/solid | Apache-2.0 |
 | bittorrent-protocol, parse-torrent, torrent-discovery, ut_metadata, ut_pex, bitfield | MIT |
 
+The desktop app is built with Electron (MIT) and carries a copy of ffmpeg as a separate program
+(GPL-3.0-or-later, from the ffmpeg-static package; its licence is beside it in the app).
+
 Each library's full licence text is in its folder under `node_modules/` after `npm install`.
 `scripts/renderer-patches.mjs` changes a few lines of `@solidtv/renderer` and `@solidtv/solid` at build
 time; the changes are listed in that file.
