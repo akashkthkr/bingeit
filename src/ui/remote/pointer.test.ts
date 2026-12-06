@@ -57,14 +57,27 @@ describe('the pointer, as keys', () => {
     };
   };
 
-  it('brings focus to what is clicked, then presses OK', () => {
+  it('brings focus to what is clicked', () => {
     const p = page([4, 4, 4]);
     stop = p.stop;
     const { page: on, send } = listenOn();
     startPointer(on);
     send(new MouseEvent('click'), p.tile(2, 3).querySelector('img') as Element);
     expect(p.where()).toEqual({ row: 2, col: 3 });
+    // A tile: the first click chooses it, the next opens it.
+    expect(p.keys).toEqual(['down', 'down', 'right', 'right', 'right']);
+    send(new MouseEvent('click'), p.tile(2, 3));
     expect(p.keys).toEqual(['down', 'down', 'right', 'right', 'right', 'select']);
+  });
+
+  it('acts at once on what is not a tile', () => {
+    const p = page([3]);
+    stop = p.stop;
+    for (const tile of Array.from(document.querySelectorAll('.tile'))) tile.className = tile.className.replace('tile', 'btn');
+    const { page: on, send } = listenOn();
+    startPointer(on);
+    send(new MouseEvent('click'), p.tile(0, 2));
+    expect(p.keys).toEqual(['right', 'right', 'select']);
   });
 
   it('presses OK alone on what already has focus, and nothing for a click on anything else', () => {

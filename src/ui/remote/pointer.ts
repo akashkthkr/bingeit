@@ -1,10 +1,14 @@
 // A mouse or trackpad on a computer (the desktop app): the screens are driven by the remote's keys, each
-// keeping its own focus, so a click is turned into the keys that would bring focus there, then OK; the
+// keeping its own focus, so a click is turned into the keys that would bring focus there, then OK (a title's
+// tile: focus at the first click, OK at the next); the
 // wheel into the arrows; the right button into Back. No screen knows of the pointer.
 import type { Action } from './keys';
 
 /** What a click can land on: everything that can hold focus. */
 export const TARGETS = '.tile, .tab, .chip, .btn, .key, .opt, .ep, .cell, .person, .pbar';
+
+/** What a first click only brings focus to; a click on it with focus opens it. */
+export const FIRST_CHOSEN = '.tile';
 
 const CODES: Record<Action, number> = { left: 37, up: 38, right: 39, down: 40, select: 13, back: 27, playPause: 32, play: 415, pause: 19, stop: 413, forward: 417, rewind: 412 };
 
@@ -76,7 +80,11 @@ export function startPointer(page: Page, now: () => number = () => performance.n
 
   page.addEventListener('click', (event: MouseEvent) => {
     const target = (event.target as Element | null)?.closest?.(TARGETS);
-    if (target && reach(target)) press('select');
+    if (!target) return;
+    // A title's tile is chosen by the first click (it widens, the top section shows it) and opened by the
+    // next; anything else acts at once.
+    const chosen = same(focused(page), target);
+    if (reach(target) && (chosen || !target.matches(FIRST_CHOSEN))) press('select');
   });
   page.addEventListener('contextmenu', (event: MouseEvent) => {
     event.preventDefault();
