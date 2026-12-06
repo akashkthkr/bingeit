@@ -10,6 +10,9 @@ export const TARGETS = '.tile, .tab, .chip, .btn, .key, .opt, .ep, .cell, .perso
 /** What a first click only brings focus to; a click on it with focus opens it. */
 export const FIRST_CHOSEN = '.tile';
 
+/** The screen a film plays on. */
+export const FILM = '.player';
+
 const CODES: Record<Action, number> = { left: 37, up: 38, right: 39, down: 40, select: 13, back: 27, playPause: 32, play: 415, pause: 19, stop: 413, forward: 417, rewind: 412 };
 
 /** The most keys a click is turned into: beyond it the click is given up (focus cannot get there). */
@@ -97,7 +100,11 @@ export function startPointer(page: Page, now: () => number = () => performance.n
 
   page.addEventListener('click', (event: MouseEvent) => {
     const target = (event.target as Element | null)?.closest?.(TARGETS);
-    if (!target) return;
+    if (!target) {
+      // Over a film, a click anywhere else pauses it, or plays it on.
+      if (page.querySelectorAll(FILM).length > 0) press('playPause');
+      return;
+    }
     // A title's tile is chosen by the first click (it widens, the top section shows it) and opened by the
     // next; anything else acts at once.
     const chosen = same(focused(page), target);

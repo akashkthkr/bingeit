@@ -17,6 +17,8 @@ if (process.env.BINGEIT_USERDATA) app.setPath('userData', process.env.BINGEIT_US
 let running;
 
 async function open() {
+  // A trailer's sound comes with its picture (the page shows it late: see the styles below).
+  process.env.BINGEIT_TRAILER_QUIET_MS = '4400';
   running ??= await serveApp({
     app: fileURLToPath(new URL('../../dist/app', import.meta.url)),
     dataDir: join(app.getPath('userData'), 'data'),

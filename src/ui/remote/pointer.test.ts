@@ -70,6 +70,18 @@ describe('the pointer, as keys', () => {
     expect(p.keys).toEqual(['down', 'down', 'right', 'right', 'right', 'select']);
   });
 
+  it('pauses or plays a film at a click anywhere but its controls', () => {
+    const p = page([2]);
+    stop = p.stop;
+    const { page: on, send } = listenOn();
+    startPointer(on);
+    const film = document.createElement('div');
+    film.className = 'player';
+    document.body.append(film);
+    send(new MouseEvent('click'), film);
+    expect(p.keys).toEqual(['playPause']);
+  });
+
   it('acts at once on what is not a tile', () => {
     const p = page([3]);
     stop = p.stop;
