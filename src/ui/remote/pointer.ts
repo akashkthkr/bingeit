@@ -54,8 +54,25 @@ function focused(page: Page): Element | undefined {
 
 const same = (a: Element | undefined, b: Element) => !!a && (a === b || a.contains(b) || b.contains(a));
 
-/** Starts turning the pointer into keys on `page`. `now` is the clock (ms). */
-export function startPointer(page: Page, now: () => number = () => performance.now()): void {
+/** A pointer that moves wakes the screen (the player's bar comes back, as for any key) at most this often. */
+export const WAKE_MS = 400;
+/** Not a key of the app's: the screens take any such key as "somebody is there". */
+export const WAKE_CODE = 255;
+/** A pointer still for this long is marked idle on the page (IDLE_CLASS): a film hides it then. */
+export const IDLE_MS = 2500;
+export const IDLE_CLASS = 'pointer-idle';
+
+interface Timers {
+  set(run: () => void, ms: number): unknown;
+  clear(timer: unknown): void;
+}
+const TIMERS: Timers = { set: (run, ms) => setTimeout(run, ms), clear: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>) };
+
+/**
+ * Starts turning the pointer into keys on `page`. `now` is the clock (ms); `root` is marked while the
+ * pointer is idle.
+ */
+export function startPointer(page: Page, now: () => number = () => performance.now(), root?: { classList: { toggle(name: string, on: boolean): unknown } }, timers: Timers = TIMERS): void {
   const press = (action: Action) => {
     const init = { keyCode: CODES[action], bubbles: true, cancelable: true };
     page.dispatchEvent(new KeyboardEvent('keydown', init));
@@ -89,6 +106,17 @@ export function startPointer(page: Page, now: () => number = () => performance.n
   page.addEventListener('contextmenu', (event: MouseEvent) => {
     event.preventDefault();
     press('back');
+  });
+
+  let woke = -Infinity;
+  let idle: unknown;
+  page.addEventListener('mousemove', () => {
+    root?.classList.toggle(IDLE_CLASS, false);
+    timers.clear(idle);
+    idle = timers.set(() => root?.classList.toggle(IDLE_CLASS, true), IDLE_MS);
+    if (now() - woke < WAKE_MS) return;
+    woke = now();
+    page.dispatchEvent(new KeyboardEvent('keydown', { keyCode: WAKE_CODE, bubbles: true, cancelable: true }));
   });
 
   let rolled = { x: 0, y: 0 };

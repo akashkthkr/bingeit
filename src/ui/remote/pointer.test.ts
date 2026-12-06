@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { actionFor } from './keys';
-import { MAX_STEPS, TARGETS, WHEEL_MS, WHEEL_STEP, startPointer, towards } from './pointer';
+import { IDLE_CLASS, IDLE_MS, MAX_STEPS, TARGETS, WAKE_CODE, WAKE_MS, WHEEL_MS, WHEEL_STEP, startPointer, towards } from './pointer';
 
 const box = (left: number, top: number, w = 100, h = 100) => ({ left, top, right: left + w, bottom: top + h });
 
@@ -163,6 +163,47 @@ describe('the pointer, as keys', () => {
     time += WHEEL_MS;
     send(new WheelEvent('wheel', { deltaX: -WHEEL_STEP }));
     expect(p.keys).toEqual(['down', 'up', 'right', 'left']);
+  });
+
+  it('wakes the screen when the pointer moves, now and then, and marks the page once it rests', () => {
+    const p = page([2]);
+    stop = p.stop;
+    const woken: number[] = [];
+    const onWake = (event: KeyboardEvent) => event.keyCode === WAKE_CODE && woken.push(event.keyCode);
+    document.addEventListener('keydown', onWake);
+    const { page: on, send } = listenOn();
+    let time = 0;
+    const waiting: Array<{ run: () => void; ms: number; off?: boolean }> = [];
+    const timers = { set: (run: () => void, ms: number) => waiting[waiting.push({ run, ms }) - 1], clear: (t: unknown) => void (t && ((t as { off?: boolean }).off = true)) };
+    const root = document.createElement('div');
+    startPointer(on, () => time, root, timers);
+    send(new MouseEvent('mousemove'));
+    send(new MouseEvent('mousemove')); // at once: no second wake
+    expect(woken.length).toBe(1);
+    time += WAKE_MS;
+    send(new MouseEvent('mousemove'));
+    expect(woken.length).toBe(2);
+    expect(actionFor({ keyCode: WAKE_CODE })).toBeUndefined();
+    // Only the last rest's timer is left; when it runs the page is marked, and a move unmarks it.
+    expect(waiting.map((w) => [w.ms, !!w.off])).toEqual([[IDLE_MS, true], [IDLE_MS, true], [IDLE_MS, false]]);
+    (waiting[2] as { run: () => void }).run();
+    expect(root.classList.contains(IDLE_CLASS)).toBe(true);
+    send(new MouseEvent('mousemove'));
+    expect(root.classList.contains(IDLE_CLASS)).toBe(false);
+    document.removeEventListener('keydown', onWake);
+  });
+
+  it('marks nothing where it is given no page root, with timers of its own', () => {
+    vi.useFakeTimers();
+    const p = page([2]);
+    stop = p.stop;
+    const { page: on, send } = listenOn();
+    startPointer(on);
+    send(new MouseEvent('mousemove'));
+    send(new MouseEvent('mousemove'));
+    vi.advanceTimersByTime(IDLE_MS);
+    vi.useRealTimers();
+    expect(p.keys).toEqual([undefined]); // the wake: no action
   });
 
   it('reads the clock itself unless given one', () => {

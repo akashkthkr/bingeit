@@ -32,7 +32,7 @@ export function boot(surface?: Surface, startup?: Startup): void {
   const deps = browserDeps(tv.tizen);
   registerMediaKeys(tv.tizen);
   // On a computer (the desktop app, a browser): a mouse or trackpad, as the remote's keys.
-  if (!tv.tizen) startPointer(document);
+  if (!tv.tizen) startPointer(document, undefined, document.documentElement);
 
   const engine = engineClient(deps);
   // Nobody can open developer tools on the TV: send script errors to the engine's log.

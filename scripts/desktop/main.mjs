@@ -22,11 +22,14 @@ async function open() {
     dataDir: join(app.getPath('userData'), 'data'),
     routes: remuxRoutes(ffmpeg),
     // Tells the page's player of the converter (src/ui/player/video-player.ts).
-    // And keeps the 16:9 stage in the middle of a window of another shape (full screen on most laptops),
-    // black around it: the screens are laid out from the stage's top left corner.
+    // And lets the stage fill a window of any shape (the screens are sized from these two); shows what can
+    // be clicked; and hides a resting pointer over a film (src/ui/remote/pointer.ts marks the page).
     head:
       '<script>window.bingeitRemux = location.origin + "/remux";</script>' +
-      '<style>html { background: #000; } body { position: absolute; overflow: hidden; width: calc(1920 * var(--u)); height: calc(1080 * var(--u)); left: calc((100vw - 1920 * var(--u)) / 2); top: calc((100vh - 1080 * var(--u)) / 2); transform: translateZ(0); }</style>',
+      // (the TV's wide side margin keeps clear of a television's edges: a window needs far less)
+      '<style>html { --canvas-w: 100vw !important; --canvas-h: 100vh !important; --gutter: calc(48 * var(--u)) !important; } ' +
+      '.tile, .tab, .chip, .btn, .key, .opt, .ep, .cell, .person, .pbar { cursor: pointer; } ' +
+      'html.pointer-idle body.playing, html.pointer-idle body.playing * { cursor: none !important; }</style>',
   });
   const window = new BrowserWindow({
     width: 1280,
@@ -39,8 +42,6 @@ async function open() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   // The screens are a page like any other: nothing of this computer is handed to them.
-  // The screens are drawn on a 16:9 stage that scales with the window: the window keeps that shape.
-  window.setAspectRatio(16 / 9);
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await window.loadURL(running.screens);
 }
