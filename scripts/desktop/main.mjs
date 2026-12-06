@@ -17,8 +17,6 @@ if (process.env.BINGEIT_USERDATA) app.setPath('userData', process.env.BINGEIT_US
 let running;
 
 async function open() {
-  // A trailer's sound comes with its picture (the page shows it late: see the styles below).
-  process.env.BINGEIT_TRAILER_QUIET_MS = '4400';
   running ??= await serveApp({
     app: fileURLToPath(new URL('../../dist/app', import.meta.url)),
     dataDir: join(app.getPath('userData'), 'data'),
@@ -31,10 +29,7 @@ async function open() {
       // (the TV's wide side margin keeps clear of a television's edges: a window needs far less)
       '<style>html { --canvas-w: 100vw !important; --canvas-h: 100vh !important; --gutter: calc(48 * var(--u)) !important; } ' +
       '.tile, .tab, .chip, .btn, .key, .opt, .ep, .cell, .person, .pbar { cursor: pointer; } ' +
-      'html.pointer-idle body.playing, html.pointer-idle body.playing * { cursor: none !important; } ' +
-      // YouTube draws its own title and buttons over a trailer for about 4 s after every start: a trailer
-      // shows once they are gone (its sound starts at once; the still picture stays until then).
-      '.yt.on { transition: opacity 600ms ease-out 4400ms, visibility 0s 4400ms !important; }</style>',
+      'html.pointer-idle body.playing, html.pointer-idle body.playing * { cursor: none !important; }</style>',
   });
   const window = new BrowserWindow({
     width: 1280,
@@ -47,6 +42,18 @@ async function open() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   // The screens are a page like any other: nothing of this computer is handed to them.
+  // YouTube's player draws its own title, buttons and links over a trailer. A page cannot reach into
+  // another site's frame; this app can: in YouTube's frames, everything but the picture is hidden.
+  window.webContents.on('frame-created', (_event, { frame }) => {
+    frame?.on('dom-ready', () => {
+      if (!/^https:\/\/www\.youtube(-nocookie)?\.com\/embed\//.test(frame.url)) return;
+      void frame.executeJavaScript(`(() => {
+        const style = document.createElement('style');
+        style.textContent = 'body > :not(#player), .html5-video-player > :not(.html5-video-container) { display: none !important; }';
+        document.documentElement.append(style);
+      })()`).catch(() => {});
+    });
+  });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   await window.loadURL(running.screens);
 }
